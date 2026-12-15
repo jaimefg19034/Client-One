@@ -1,3 +1,5 @@
+import hashlib
+
 import pytest
 
 from app.storage import AuthenticationError, ClientOneStore, ConflictError
@@ -83,7 +85,7 @@ def test_password_is_not_stored_in_plaintext_and_session_expires(store):
         ).fetchone()
         db.execute(
             "UPDATE auth_sessions SET expires_at='2000-01-01T00:00:00+00:00' WHERE token_hash=?",
-            (__import__("hashlib").sha256(result["access_token"].encode()).hexdigest(),),
+            (hashlib.sha256(result["access_token"].encode()).hexdigest(),),
         )
     assert user["password_hash"] != "long-password-123"
     assert user["password_hash"].startswith("scrypt$")
