@@ -24,7 +24,11 @@ def call_context(store):
         language="es-ES",
         timezone="Europe/Madrid",
         tone="profesional y cercano",
-        opening_hours={"monday": "09:00-18:00"},
+        opening_hours={
+            "monday": [{"start": "09:00", "end": "18:00"}],
+            "tuesday": [], "wednesday": [], "thursday": [],
+            "friday": [], "saturday": [], "sunday": [],
+        },
         services=["reparación", "mantenimiento"],
     )
     call = store.create_livekit_call(tenant_id, room_name="agent-tools-room")
@@ -43,7 +47,11 @@ def test_agent_operations_resolve_business_context_from_trusted_room(call_contex
         "language": "es-ES",
         "timezone": "Europe/Madrid",
         "tone": "profesional y cercano",
-        "opening_hours": {"monday": "09:00-18:00"},
+        "opening_hours": {
+            "monday": [{"start": "09:00", "end": "18:00"}],
+            "tuesday": [], "wednesday": [], "thursday": [],
+            "friday": [], "saturday": [], "sunday": [],
+        },
         "services": ["reparación", "mantenimiento"],
     }
     assert "tenant_id" not in context
