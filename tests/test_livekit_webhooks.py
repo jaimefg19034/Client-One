@@ -1,5 +1,6 @@
 import base64
 import hashlib
+import sqlite3
 from datetime import timedelta
 
 import pytest
@@ -159,5 +160,58 @@ def test_room_name_is_globally_unique_across_tenants(api):
     )
     store.create_livekit_call(first["organization"]["id"], room_name="globally-unique-room")
 
-    with pytest.raises(Exception):
+    with pytest.raises(sqlite3.IntegrityError):
         store.create_livekit_call(second["organization"]["id"], room_name="globally-unique-room")
+
+
+def test_room_finished_event_does_not_overwrite_existing_final_outcome(api):
+    client, store = api
+    organization = store.register_owner(
+        company_name="Empresa", slug="empresa-final-call-state",
+        email="final-call@example.com", password="a-long-test-password-123",
+    )
+    tenant_id = organization["organization"]["id"]
+    call = store.create_livekit_call(tenant_id, room_name="already-missed-room")
+    store.finish_call(tenant_id, call["id"], outcome="missed", summary="No contestó")
+    body = (
+        '{"id":"evt-already-final-001","event":"room_finished",'
+        '"room":{"name":"already-missed-room"}}'
+    )
+
+    response = send(client, body, sign(body))
+
+    assert response.status_code == 200
+    saved = store.get_call(tenant_id, call["id"])
+    assert saved["outcome"] == "missed"
+    assert saved["summary"] == "No contestó"
+
+
+def test_non_room_webhook_is_recorded_without_mutating_calls(api):
+    client, store = api
+    organization = store.register_owner(
+        company_name="Empresa", slug="empresa-participant-event",
+        email="participant-event@example.com", password="a-long-test-password-123",
+    )
+    call = store.create_livekit_call(
+        organization["organization"]["id"], room_name="participant-event-room"
+    )
+    body = (
+        '{"id":"evt-participant-001","event":"participant_joined",'
+        '"room":{"name":"participant-event-room"}}'
+    )
+
+    response = send(client, body, sign(body))
+
+    assert response.status_code == 200
+    assert response.json()["processing"] == "processed"
+    assert store.get_call(organization["organization"]["id"], call["id"])["outcome"] == "in_progress"
+
+
+def test_room_finished_event_with_no_room_is_ignored(api):
+    client, store = api
+    body = '{"id":"evt-no-room-001","event":"room_finished"}'
+
+    response = send(client, body, sign(body))
+
+    assert response.status_code == 200
+    assert response.json()["processing"] == "ignored"
