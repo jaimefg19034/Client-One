@@ -1,0 +1,62 @@
+"""Safe business operations exposed to a LiveKit agent runtime.
+
+The room name is supplied by trusted server-side session context, never by the
+language model. Tenant identity is resolved only through the persisted room map.
+"""
+from __future__ import annotations
+
+from typing import Any
+
+from app.storage import ClientOneStore, ConflictError
+
+
+class AgentOperations:
+    """A narrow capability object bound to exactly one active LiveKit room."""
+
+    def __init__(self, store: ClientOneStore, *, room_name: str):
+        clean_room = room_name.strip()
+        if not clean_room or len(clean_room) > 128:
+            raise ValueError("invalid LiveKit room name")
+        self._store = store
+        self._room_name = clean_room
+
+    def get_business_context(self) -> dict[str, Any]:
+        """Return only the company context needed to handle this call."""
+        context = self._store.get_livekit_call_context(self._room_name)
+        if context["outcome"] != "in_progress":
+            raise ConflictError("call is no longer active")
+        return {
+            "business_name": context["organization_name"],
+            "sector": context["sector"],
+            "language": context["language"],
+            "timezone": context["timezone"],
+            "tone": context["tone"],
+            "opening_hours": context["opening_hours"],
+            "services": context["services"],
+        }
+
+    def create_service_request(
+        self,
+        *,
+        operation_id: str,
+        category: str,
+        description: str,
+        urgency: str = "normal",
+        preferred_contact_time: str | None = None,
+    ) -> dict[str, Any]:
+        """Record a caller request without accepting a tenant or call ID from the LLM."""
+        item = self._store.create_livekit_service_request(
+            self._room_name,
+            operation_id=operation_id,
+            category=category,
+            description=description,
+            urgency=urgency,
+            preferred_contact_time=preferred_contact_time,
+        )
+        return {
+            "created": True,
+            "request_id": item["id"],
+            "status": item["status"],
+            "category": item["category"],
+            "urgency": item["urgency"],
+        }
