@@ -70,3 +70,37 @@ def test_registration_requires_long_password(store):
             company_name="Empresa", slug="empresa",
             email="user@example.com", password="short",
         )
+
+
+def test_password_is_not_stored_in_plaintext_and_session_expires(store):
+    result = store.register_owner(
+        company_name="Empresa", slug="empresa",
+        email="user@example.com", password="long-password-123",
+    )
+    with store._connect() as db:
+        user = db.execute(
+            "SELECT password_hash FROM users WHERE id=?", (result["user"]["id"],)
+        ).fetchone()
+        db.execute(
+            "UPDATE auth_sessions SET expires_at='2000-01-01T00:00:00+00:00' WHERE token_hash=?",
+            (__import__("hashlib").sha256(result["access_token"].encode()).hexdigest(),),
+        )
+    assert user["password_hash"] != "long-password-123"
+    assert user["password_hash"].startswith("scrypt$")
+    with pytest.raises(AuthenticationError):
+        store.authenticate(result["access_token"])
+
+
+def test_duplicate_company_slug_rolls_back_new_account(store):
+    store.register_owner(
+        company_name="Empresa", slug="empresa",
+        email="first@example.com", password="long-password-123",
+    )
+    with pytest.raises(ConflictError):
+        store.register_owner(
+            company_name="Empresa duplicada", slug="empresa",
+            email="second@example.com", password="different-password-456",
+        )
+    with store._connect() as db:
+        count = db.execute("SELECT COUNT(*) AS n FROM users").fetchone()["n"]
+    assert count == 1
