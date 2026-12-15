@@ -32,6 +32,14 @@ SQLite is used only to keep local development free and simple. The current store
 
 Every business query requires a `tenant_id`. Composite foreign keys prevent a request from referencing another tenant's contact or call. The API now exposes a small authenticated profile surface: `GET /api/v1/me`, plus tenant-scoped profile read/update routes. The requested tenant ID is never accepted as proof of access; the server resolves the authenticated user from a hashed session token and checks their membership in that tenant. Owners/admins may update the profile; other roles are read-only. Unknown profile fields are rejected.
 
+## LiveKit bridge and agent capability boundary
+
+The backend now includes a signed webhook receiver at `POST /webhooks/livekit`. It uses the official `livekit-api` SDK to validate the JWT and SHA-256 hash against the exact raw request body, rejects oversized payloads, and fails closed when project credentials are absent. A globally unique `livekit_room_bindings` table maps each room to one tenant and call. Webhook event IDs are persisted for idempotency; concurrent retries are serialized. A verified `room_finished` event can finalize only the call mapped to that room. Unknown room names are recorded but never assigned to a tenant.
+
+The backend also includes `AgentOperations`, a narrow service object bound to a trusted server-side room name. It resolves company context through the room mapping and can create service requests without accepting tenant or call IDs from the model. Requests and outbox events are committed atomically, tool retries are idempotent, finished calls reject new actions, and a per-call request cap contains accidental tool loops.
+
+These are backend capabilities, not a completed voice integration. The Alex agent does not yet register these methods as LiveKit function tools. Client One does not yet create rooms, dispatch Alex, mint caller tokens, receive phone calls, or configure a public webhook URL. Those steps require a secure deployment and a verified end-to-end test.
+
 ## Authentication foundation and production gate
 
 The current code now includes an account/owner registration service, scrypt password hashes, opaque random bearer sessions stored only as SHA-256 hashes, 12-hour expiry, and server-side session revocation. Registration creates the company, owner membership and first session in one database transaction. The API supports explicit logout and prunes sessions expired or revoked for more than 30 days at startup, while preserving active sessions.
