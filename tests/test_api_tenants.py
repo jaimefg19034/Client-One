@@ -47,7 +47,11 @@ def test_member_can_read_and_update_own_business_profile(api):
             "sector": "climatizacion",
             "tone": "cercano y profesional",
             "services": ["instalación", "mantenimiento"],
-            "opening_hours": {\n                "monday": [{"start": "09:00", "end": "18:00"}],\n                "tuesday": [], "wednesday": [], "thursday": [],\n                "friday": [], "saturday": [], "sunday": [],\n            },
+            "opening_hours": {
+            "monday": [{"start": "09:00", "end": "18:00"}],
+            "tuesday": [], "wednesday": [], "thursday": [],
+            "friday": [], "saturday": [], "sunday": [],
+        },
         },
     )
     assert updated.status_code == 200
