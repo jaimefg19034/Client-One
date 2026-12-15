@@ -1013,6 +1013,7 @@ class ClientOneStore:
     def change_request_status(
         self, tenant_id: str, request_id: str, new_status: str
     ) -> dict[str, Any]:
+        """Change a request state and enqueue its automation event atomically."""
         transitions = {
             "new": {"in_progress", "cancelled"},
             "in_progress": {"waiting", "resolved", "cancelled"},
@@ -1021,20 +1022,50 @@ class ClientOneStore:
             "cancelled": set(),
         }
         with self._connect() as db:
+            # Serialize read/validate/write so concurrent operators cannot both
+            # apply a transition based on the same stale status.
+            db.execute("BEGIN IMMEDIATE")
             row = db.execute(
                 """SELECT * FROM service_requests WHERE id=? AND tenant_id=?""",
                 (request_id, tenant_id),
             ).fetchone()
             if row is None:
                 raise NotFoundError("service request not found")
-            if new_status not in transitions[row["status"]]:
+            previous_status = row["status"]
+            if new_status not in transitions[previous_status]:
                 raise ConflictError(
-                    f"cannot change request from {row['status']} to {new_status}"
+                    f"cannot change request from {previous_status} to {new_status}"
                 )
+
+            now = _now()
             db.execute(
                 """UPDATE service_requests SET status=?,updated_at=?
                    WHERE id=? AND tenant_id=?""",
-                (new_status, _now(), request_id, tenant_id),
+                (new_status, now, request_id, tenant_id),
+            )
+            # Keep the event in the same transaction as the state transition.
+            # Only identifiers and state values are emitted; no customer PII.
+            db.execute(
+                """INSERT INTO automation_events(
+                    id,tenant_id,event_type,payload_json,idempotency_key,
+                    status,attempts,created_at,updated_at
+                ) VALUES(?,?,?,?,?,'pending',0,?,?)""",
+                (
+                    _id(),
+                    tenant_id,
+                    "service_request.status_changed",
+                    json.dumps(
+                        {
+                            "request_id": request_id,
+                            "previous_status": previous_status,
+                            "status": new_status,
+                        },
+                        ensure_ascii=False,
+                    ),
+                    f"service_request.status_changed:{request_id}:{now}",
+                    now,
+                    now,
+                ),
             )
             updated = db.execute(
                 "SELECT * FROM service_requests WHERE id=? AND tenant_id=?",
