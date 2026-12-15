@@ -25,6 +25,11 @@ class ServiceRequestCreate(BaseModel):
     preferred_contact_time: str | None = Field(default=None, max_length=120)
 
 
+class ServiceRequestStatusUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    status: Literal["in_progress", "waiting", "resolved", "cancelled"]
+
+
 class ProfileUpdate(BaseModel):
     """Allowlisted business profile fields; unknown input is rejected."""
     model_config = ConfigDict(extra="forbid")
@@ -180,6 +185,34 @@ async def create_service_request(
         ) from exc
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {"organization": membership, "item": item}
+
+
+@app.patch(
+    "/api/v1/organizations/{tenant_id}/requests/{request_id}/status",
+    tags=["requests"],
+)
+async def update_service_request_status(
+    tenant_id: str,
+    request_id: str,
+    payload: ServiceRequestStatusUpdate,
+    request: Request,
+    identity: dict[str, Any] = Depends(current_identity),
+) -> dict[str, Any]:
+    """Apply a valid request state transition within the authenticated tenant."""
+    try:
+        membership = request.app.state.store.get_membership(
+            identity["user"]["id"], tenant_id
+        )
+        if membership["role"] == "viewer":
+            raise HTTPException(status_code=403, detail="insufficient permissions")
+        item = request.app.state.store.change_request_status(
+            tenant_id, request_id, payload.status
+        )
+    except NotFoundError as exc:
+        raise HTTPException(status_code=404, detail="service request not found") from exc
+    except ConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     return {"organization": membership, "item": item}
 
 
