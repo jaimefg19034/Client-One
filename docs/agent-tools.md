@@ -40,9 +40,9 @@ business = operations.get_business_context()
 
 ### Direct integration with the existing Agent Builder
 
-LiveKit Agent Builder supports server-side HTTP tools and secret/metadata template values. Client One now exposes `GET /internal/v1/livekit/builder/context` and `POST /internal/v1/livekit/builder/requests`. The authenticated session dispatcher adds the generated room name to trusted job metadata. Configure a string metadata field named `room_name` in the Builder Advanced tab, then configure both HTTP tools with these headers: `Authorization: Bearer {{secrets.CLIENT_ONE_AGENT_BUILDER_SECRET}}` and `X-Client-One-Room: {{metadata.room_name}}`. Do not add `room_name` as a model-facing tool parameter. The API resolves the tenant only from the room mapping created before dispatch.
+LiveKit Agent Builder supports server-side HTTP tools and secret/metadata template values. Client One now exposes `GET /internal/v1/livekit/builder/context`, `POST /internal/v1/livekit/builder/requests`, and `GET /internal/v1/livekit/builder/availability`. The authenticated session dispatcher adds the generated room name to trusted job metadata. Configure a string metadata field named `room_name` in the Builder Advanced tab, then configure both HTTP tools with these headers: `Authorization: Bearer {{secrets.CLIENT_ONE_AGENT_BUILDER_SECRET}}` and `X-Client-One-Room: {{metadata.room_name}}`. Do not add `room_name` as a model-facing tool parameter. The API resolves the tenant only from the room mapping created before dispatch.
 
-For the Builder request tool, expose only `category`, `description`, `urgency`, and `preferred_contact_time`. The backend creates an idempotency fingerprint from the normalized request payload and room mapping, so identical payloads within one call are deduplicated without asking the model to invent an operation ID. Trade-off: two intentionally identical requests in the same call will also be merged. Set the same random secret (at least 32 UTF-8 bytes) as `CLIENT_ONE_AGENT_BUILDER_SECRET` in the API environment and in LiveKit Agent Builder's secrets store. The secret is a bearer credential and must never be exposed to the browser or model prompt.
+For the Builder request tool, expose only `category`, `description`, `urgency`, and `preferred_contact_time`. For the availability tool, expose only `date_from`, `date_to`, `duration_minutes`, and optional `slot_step_minutes`; keep `max_slots` at its server default. The API derives the tenant and timezone from the trusted room, verifies the call is active, and returns a small list of UTC slots. It does not accept a tenant, call, resource, or room identifier from model arguments. The backend creates an idempotency fingerprint from the normalized request payload and room mapping, so identical payloads within one call are deduplicated without asking the model to invent an operation ID. Trade-off: two intentionally identical requests in the same call will also be merged. Set the same random secret (at least 32 UTF-8 bytes) as `CLIENT_ONE_AGENT_BUILDER_SECRET` in the API environment and in LiveKit Agent Builder's secrets store. The secret is a bearer credential and must never be exposed to the browser or model prompt.
 
 ### Custom worker bridge
 
@@ -54,9 +54,9 @@ The suite verifies that business context is resolved from the room, requests att
 
 ## Remaining integration work
 
-- Configure the Builder metadata field and two HTTP tools, or use the HMAC client in a custom worker.
+- Configure the Builder metadata field and three HTTP tools (context, request creation and availability), or use the HMAC client in a custom worker.
 - Store the Builder bearer secret in the LiveKit secrets store and API environment; never expose it to the caller.
-- Test an end-to-end session and confirm that the correct company context and service request appear in Client One.
+- Test an end-to-end session and confirm that the correct company context, availability and service request appear in Client One.
 - Obtain the stable tool-call ID from the runtime and bind the room from `ctx.room.name`.
 - Add explicit conversational rules: ask for missing details, repeat the summary once for confirmation, then create the request; never say “booked” or “sent” unless a separate integration confirms it.
 - Test end-to-end in a local or staging agent before connecting any production phone number.
