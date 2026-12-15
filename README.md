@@ -15,6 +15,10 @@ Client One será un SaaS multisectorial: un núcleo común de recepción convers
 ## Estado
 Fase inicial: backend multiempresa con sesiones, permisos por rol y rutas privadas para perfiles, contactos, solicitudes e historial de llamadas. El receptor de webhooks de LiveKit verifica firmas y procesa eventos de sala de forma idempotente; el cierre de llamada genera un evento `call.completed` en la outbox dentro de la misma transacción. El endpoint privado de sesiones crea la vinculación empresa/sala, despacha explícitamente el agente configurado y emite un token de participante limitado a esa sala durante diez minutos. Existe una capa `AgentOperations` y dos vías de integración: un puente HMAC para workers propios y endpoints compatibles con las HTTP tools del LiveKit Agent Builder. El despacho añade el nombre aleatorio de sala a metadata de servidor; el Builder puede inyectarlo en un header no controlado por el modelo. El endpoint de solicitudes genera la idempotencia en el backend. Todavía falta configurar el secreto y las HTTP tools en LiveKit Agent Builder y probar una llamada extremo a extremo. El agente de voz de prueba vive en LiveKit Cloud, separado de esta API. Las sesiones solo aceptan `wss://` fuera de localhost; `ws://` queda limitado al desarrollo local.
 
+## Catálogo de servicios
+
+El backend ya permite definir servicios por empresa con duración y márgenes de preparación posteriores/anteriores. El catálogo está aislado por tenant; solo owner/admin puede modificarlo y los servicios se desactivan sin borrar su historial. Alex recibe los servicios activos en el contexto de llamada. La duración aún no está conectada al cálculo de disponibilidad ni a la confirmación de reservas.
+
 ## Arquitectura prevista
 
 Decisiones técnicas y límites de seguridad: [docs/architecture.md](docs/architecture.md).  
