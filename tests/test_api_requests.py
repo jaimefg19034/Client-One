@@ -14,7 +14,7 @@ def api(tmp_path, monkeypatch):
 def create_owner(store, email="owner@example.com"):
     return store.register_owner(
         company_name="ClimaNova",
-        slug="climanova",
+        slug="climanova-" + email.split("@")[0].replace(".", "-"),
         email=email,
         password="a-long-test-password-123",
     )
