@@ -215,3 +215,17 @@ def test_appointment_cannot_reference_another_tenants_contact(api):
         json=payload(start, end, contact_id=foreign["id"]),
     )
     assert response.status_code == 404
+
+def test_past_appointments_are_rejected(api):
+    client, store = api
+    owner = create_owner(store)
+    tenant = owner["organization"]["id"]
+    end = datetime.now(timezone.utc).replace(second=0, microsecond=0) - timedelta(hours=1)
+    start = end - timedelta(minutes=45)
+    response = client.post(
+        f"/api/v1/organizations/{tenant}/appointments",
+        headers={"Authorization": f"Bearer {owner['access_token']}"},
+        json=payload(start, end),
+    )
+    assert response.status_code == 422
+    assert store.list_appointments(tenant) == []
