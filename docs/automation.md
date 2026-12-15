@@ -31,7 +31,7 @@ Antes de iniciar el worker, configura:
 - `AUTOMATION_WEBHOOK_SECRET`: secreto aleatorio de al menos 32 bytes.
 - Opcional: `AUTOMATION_POLL_INTERVAL_SECONDS` (0.1–60; default 1) y `AUTOMATION_WEBHOOK_TIMEOUT_SECONDS` (0.1–30; default 5).
 
-El worker reclama eventos con leases, firma cada JSON con HMAC-SHA256, envía el ID del evento para deduplicación y reintenta errores con backoff. Los errores almacenados no contienen el mensaje original de la excepción, para evitar guardar accidentalmente URLs o credenciales.
+El worker reclama eventos con leases, firma cada JSON con HMAC-SHA256, envía el ID del evento para deduplicación y reintenta errores con backoff. Si un proceso muere repetidamente después de reclamar un evento, los leases abandonados también cuentan para el límite de intentos: al agotarlo, el evento pasa a `failed` con un motivo interno seguro, en vez de recuperarse indefinidamente. Los errores almacenados no contienen el mensaje original de la excepción, para evitar guardar accidentalmente URLs o credenciales.
 
 ## Integración opcional
 
