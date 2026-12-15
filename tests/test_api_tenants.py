@@ -103,3 +103,16 @@ def test_profile_rejects_unknown_fields_and_invalid_nulls(api):
     clear_phone = client.patch(url, headers=headers, json={"public_phone": None})
     assert clear_phone.status_code == 200
     assert clear_phone.json()["profile"]["public_phone"] is None
+
+
+def test_logout_revokes_the_current_session(api):
+    client, store = api
+    owner = register(store, "Empresa", "empresa-logout", "logout@example.com")
+    headers = {"Authorization": f"Bearer {owner['access_token']}"}
+
+    logout = client.post("/api/v1/logout", headers=headers)
+    after_logout = client.get("/api/v1/me", headers=headers)
+
+    assert logout.status_code == 200
+    assert logout.json()["status"] == "logged_out"
+    assert after_logout.status_code == 401
