@@ -424,7 +424,8 @@ async def get_agent_business_context(
     """Return tenant context resolved exclusively from a trusted room binding."""
     try:
         return AgentOperations(
-            request.app.state.store, room_name=room_name
+            request.app.state.store, room_name=room_name,
+            service_catalog=request.app.state.services,
         ).get_business_context()
     except NotFoundError as exc:
         raise HTTPException(status_code=404, detail="room not found") from exc
@@ -446,7 +447,8 @@ async def create_agent_service_request(
     """Create a request in the tenant mapped to this room, never a caller-supplied tenant."""
     try:
         return AgentOperations(
-            request.app.state.store, room_name=room_name
+            request.app.state.store, room_name=room_name,
+            service_catalog=request.app.state.services,
         ).create_service_request(**payload.model_dump())
     except NotFoundError as exc:
         raise HTTPException(status_code=404, detail="room not found") from exc
@@ -464,7 +466,8 @@ async def get_builder_business_context(
     room_name = await verify_agent_builder_request(request)
     try:
         return AgentOperations(
-            request.app.state.store, room_name=room_name
+            request.app.state.store, room_name=room_name,
+            service_catalog=request.app.state.services,
         ).get_business_context()
     except NotFoundError as exc:
         raise HTTPException(status_code=404, detail="room not found") from exc
@@ -491,7 +494,8 @@ async def create_builder_service_request(
             ).encode("utf-8")
         ).hexdigest()
         return AgentOperations(
-            request.app.state.store, room_name=room_name
+            request.app.state.store, room_name=room_name,
+            service_catalog=request.app.state.services,
         ).create_service_request(
             operation_id="builder-" + fingerprint,
             **payload_data,
@@ -1231,7 +1235,8 @@ async def get_builder_availability(
     try:
         # This checks both the server-side room binding and that the call is active.
         agent_context = AgentOperations(
-            request.app.state.store, room_name=room_name
+            request.app.state.store, room_name=room_name,
+            service_catalog=request.app.state.services,
         ).get_business_context()
         room_context = request.app.state.store.get_livekit_call_context(room_name)
         tenant_id = room_context["tenant_id"]
