@@ -160,3 +160,23 @@ def test_viewer_can_read_call_history_but_cannot_access_other_tenant(api):
     assert own.status_code == 200
     assert own.json()["count"] == 1
     assert foreign.status_code == 404
+
+
+def test_call_detail_is_tenant_scoped(api):
+    client, store = api
+    first = owner(store, "call-detail-one@example.com")
+    second = owner(store, "call-detail-two@example.com")
+    own_call = store.create_call(first["organization"]["id"])
+    foreign_call = store.create_call(second["organization"]["id"])
+
+    own = client.get(
+        f"/api/v1/organizations/{first['organization']['id']}/calls/{own_call['id']}",
+        headers=auth(first),
+    )
+    foreign = client.get(
+        f"/api/v1/organizations/{first['organization']['id']}/calls/{foreign_call['id']}",
+        headers=auth(first),
+    )
+    assert own.status_code == 200
+    assert own.json()["item"]["id"] == own_call["id"]
+    assert foreign.status_code == 404
