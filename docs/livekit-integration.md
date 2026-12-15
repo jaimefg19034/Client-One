@@ -1,6 +1,6 @@
 # LiveKit integration contract
 
-Status: signed webhook receiver and idempotent room-finish processing are implemented. Room creation/dispatch, agent-to-backend tools, and a public HTTPS webhook deployment are not implemented.
+Status: signed webhook receiver, idempotent room-finish processing, and an authenticated session-provisioning endpoint are implemented. The external agent worker and its tool registration are not connected; no public HTTPS deployment or webhook URL is configured.
 
 ## Implemented now
 
@@ -11,7 +11,7 @@ Status: signed webhook receiver and idempotent room-finish processing are implem
 - A verified `room_finished` event closes the mapped call once. Other verified event types are recorded without changing call state.
 - Automated tests cover signed success, duplicate delivery, body tampering, wrong project secret, unknown rooms, content type, missing configuration, and global room-name uniqueness.
 
-The receiver is not publicly reachable until Client One has a secure HTTPS deployment and the webhook URL is configured in LiveKit Cloud. The application does not yet create rooms or dispatch agents, so a trusted backend call-creation flow must create the room mapping before LiveKit can update that call.
+The receiver is not publicly reachable until Client One has a secure HTTPS deployment and the webhook URL is configured in LiveKit Cloud. `POST /api/v1/organizations/{tenant_id}/livekit/session` now creates a server-side call/room binding, explicitly dispatches the configured `LIVEKIT_AGENT_NAME`, and returns a ten-minute participant token scoped to that room. The endpoint requires an authenticated owner, admin, or operator. Dispatch failures mark the call as failed and no token is returned. The endpoint remains unavailable until all four LiveKit environment variables are configured.
 
 ## Verified webhook protocol
 
@@ -42,7 +42,7 @@ Never trust a tenant ID supplied in an unsigned request body, participant identi
 
 Before a room can affect business data, Client One must create a server-side mapping from a generated LiveKit room identifier to exactly one tenant and one call record. Enforce global uniqueness of the LiveKit room identifier. Webhook processing must look up this mapping after signature verification; unknown rooms are acknowledged safely and recorded for investigation, not attached to a tenant by guesswork.
 
-The future room/token creation path must write this mapping before dispatching the agent or allowing a caller to join. If room creation fails, the mapping must be rolled back or marked as failed.
+The session provisioning path writes this mapping before dispatching the agent or allowing a caller to join. LiveKit's explicit dispatch API creates the room when needed. If dispatch fails, the call is marked failed. The participant token is signed on the server and is limited to one room, publish/subscribe access, and a ten-minute lifetime.
 
 ## Event-to-domain behavior
 
@@ -64,7 +64,8 @@ Call summaries and any future transcripts need explicit retention rules and role
 - Implement raw-body signature verification using the official SDK.
 - Add idempotent room/job event processing and tenant-bound call updates.
 - Test valid signature, invalid signature, body tampering, duplicate delivery, unknown room, out-of-order job events, and cross-tenant room mapping.
+- Connect a deployed agent worker whose dispatch name matches `LIVEKIT_AGENT_NAME`.
 - Configure a LiveKit Cloud webhook URL only after a secure HTTPS deployment exists.
-- Connect the agent's backend tools only after authenticated tenant context and permission checks are available.
+- Register the room-scoped `AgentOperations` methods as LiveKit function tools in the deployed worker; resolve the room from trusted `JobContext`, never from LLM arguments.
 
 No LiveKit credentials, webhook URLs, or external services are configured by this document.
