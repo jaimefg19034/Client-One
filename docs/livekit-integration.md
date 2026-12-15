@@ -9,7 +9,7 @@ Status: signed webhook receiver, idempotent room-finish processing, authenticate
 - SQLite stores globally unique room-to-tenant/call bindings and unique webhook event IDs.
 - Duplicate event IDs are acknowledged without applying effects again. Unknown room names are recorded but never assigned to a tenant.
 - A verified `room_finished` event closes a mapped in-progress call once and inserts a `call.completed` outbox event in the same transaction. Other verified event types are recorded without changing call state.
-- Automated tests cover signed success, duplicate delivery, body tampering, wrong project secret, unknown rooms, content type, missing configuration, and global room-name uniqueness.
+- Automated tests cover signed success, duplicate and concurrent duplicate delivery, body tampering, wrong project secret, unknown rooms, content type, missing configuration, global room-name uniqueness, and a race between backend finalization and a `room_finished` webhook. The race must leave exactly one terminal call outcome and one matching outbox event.
 
 The receiver is not publicly reachable until Client One has a secure HTTPS deployment and the webhook URL is configured in LiveKit Cloud. `POST /api/v1/organizations/{tenant_id}/livekit/session` now creates a server-side call/room binding, explicitly dispatches the configured `LIVEKIT_AGENT_NAME`, and returns a ten-minute participant token scoped to that room. The endpoint requires an authenticated owner, admin, or operator. Dispatch failures mark the call as failed and no token is returned. The endpoint remains unavailable until all four LiveKit environment variables are configured.
 
