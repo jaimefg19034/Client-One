@@ -1,6 +1,6 @@
 # LiveKit integration contract
 
-Status: signed webhook receiver, idempotent room-finish processing, and an authenticated session-provisioning endpoint are implemented. The external agent worker and its tool registration are not connected; no public HTTPS deployment or webhook URL is configured.
+Status: signed webhook receiver, idempotent room-finish processing, authenticated session provisioning, room-scoped Agent Builder HTTP-tool endpoints, and an optional HMAC worker bridge are implemented and covered by tests. The Builder tools and secret are not yet configured in LiveKit Cloud; no public HTTPS deployment or webhook URL is configured.
 
 ## Implemented now
 
@@ -8,7 +8,7 @@ Status: signed webhook receiver, idempotent room-finish processing, and an authe
 - The endpoint fails closed with 503 when project credentials are absent and 401 for invalid signatures.
 - SQLite stores globally unique room-to-tenant/call bindings and unique webhook event IDs.
 - Duplicate event IDs are acknowledged without applying effects again. Unknown room names are recorded but never assigned to a tenant.
-- A verified `room_finished` event closes the mapped call once. Other verified event types are recorded without changing call state.
+- A verified `room_finished` event closes a mapped in-progress call once and inserts a `call.completed` outbox event in the same transaction. Other verified event types are recorded without changing call state.
 - Automated tests cover signed success, duplicate delivery, body tampering, wrong project secret, unknown rooms, content type, missing configuration, and global room-name uniqueness.
 
 The receiver is not publicly reachable until Client One has a secure HTTPS deployment and the webhook URL is configured in LiveKit Cloud. `POST /api/v1/organizations/{tenant_id}/livekit/session` now creates a server-side call/room binding, explicitly dispatches the configured `LIVEKIT_AGENT_NAME`, and returns a ten-minute participant token scoped to that room. The endpoint requires an authenticated owner, admin, or operator. Dispatch failures mark the call as failed and no token is returned. The endpoint remains unavailable until all four LiveKit environment variables are configured.
@@ -42,14 +42,12 @@ Never trust a tenant ID supplied in an unsigned request body, participant identi
 
 Before a room can affect business data, Client One must create a server-side mapping from a generated LiveKit room identifier to exactly one tenant and one call record. Enforce global uniqueness of the LiveKit room identifier. Webhook processing must look up this mapping after signature verification; unknown rooms are acknowledged safely and recorded for investigation, not attached to a tenant by guesswork.
 
-The session provisioning path writes this mapping before dispatching the agent or allowing a caller to join. LiveKit's explicit dispatch API creates the room when needed. If dispatch fails, the call is marked failed. The participant token is signed on the server and is limited to one room, publish/subscribe access, and a ten-minute lifetime.
+The session provisioning path writes this mapping before dispatching the agent or allowing a caller to join. LiveKit's explicit dispatch API creates the room when needed. Dispatch metadata includes the generated room name (not a tenant ID) so Agent Builder can inject it into a server-side HTTP-tool header. If dispatch fails, the call is marked failed and a `call.failed` outbox event is created. The participant token is signed on the server and is limited to one room, publish/subscribe access, and a ten-minute lifetime.
 
 ## Event-to-domain behavior
 
-- `room_started`: mark the mapped call as started if it is not already started.
-- `room_finished`: finalize the mapped call once, using a conservative outcome derived from verified agent/call state. Do not claim a booking or customer action from room closure alone.
-- `participant_joined` / `participant_left`: update operational diagnostics only; do not infer caller identity from an arbitrary participant.
-- `agent_job_pending` / `agent_job_started` / `agent_job_ended`: record agent execution status separately from customer call outcome. A job may end without the agent joining, and repeated job-ended events can refer to the same attempt.
+- `room_finished`: finalize a mapped in-progress call as `completed` once and atomically enqueue `call.completed`. A room closing does not prove a booking or customer notification occurred.
+- Other verified room/participant/job events: currently recorded for idempotency but do not change call state. Do not infer caller identity from an arbitrary participant.
 
 ## Privacy and retention
 
@@ -64,9 +62,11 @@ Call summaries and any future transcripts need explicit retention rules and role
 - [x] Implement raw-body signature verification using the official SDK.
 - [x] Add idempotent webhook receipt processing and tenant-bound call updates.
 - [x] Add authenticated session provisioning, room-scoped participant tokens, and explicit agent dispatch.
-- Test valid signature, invalid signature, body tampering, duplicate delivery, unknown room, out-of-order job events, and cross-tenant room mapping.
-- [ ] Connect a deployed agent worker whose dispatch name matches `LIVEKIT_AGENT_NAME`.
+- [x] Add room-scoped Agent Builder HTTP-tool endpoints and a server-injected room-name metadata header contract.
+- [x] Add a signed HMAC bridge and Python client for a custom worker, if the Builder path is not used.
+- [x] Test valid signature, invalid signature, body tampering, duplicate delivery, unknown room, and cross-tenant room mapping.
+- [ ] Configure the `room_name` metadata field, two HTTP tools, and `CLIENT_ONE_AGENT_BUILDER_SECRET` in LiveKit Agent Builder.
+- [ ] Run an end-to-end voice call and verify context retrieval and request creation.
 - [ ] Configure a LiveKit Cloud webhook URL only after a secure HTTPS deployment exists.
-- [ ] Register the room-scoped `AgentOperations` methods as LiveKit function tools in the deployed worker; resolve the room from trusted `JobContext`, never from LLM arguments.
 
 No LiveKit credentials, webhook URLs, or external services are configured by this document.
