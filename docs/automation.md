@@ -1,0 +1,45 @@
+# Automatizaciones y transactional outbox
+
+Client One registra eventos de negocio en `automation_events` dentro de la misma transacción que crea la solicitud o cierra la llamada. Así no se pierde un evento si el proceso se cae después de confirmar el cambio en la base de datos.
+
+## Eventos actuales
+
+| Evento | Cuándo se crea | Datos incluidos |
+| --- | --- | --- |
+| `service_request.created` | Se crea una solicitud, desde el panel/API o desde Alex | ID de solicitud, llamada (cuando existe), categoría, urgencia y origen |
+| `call.completed` | Un webhook firmado `room_finished` cierra una llamada que seguía activa | ID de llamada, sala, resultado y origen |
+
+No se incluyen transcripciones, grabaciones, teléfonos ni correos en estos payloads.
+
+## Ejecución local gratuita
+
+El worker se ejecuta como proceso independiente y comparte la misma base de datos que la API. En desarrollo local:
+
+```bash
+# Terminal 1
+uvicorn app.main:app --reload
+
+# Terminal 2
+python -m app.automation_worker
+```
+
+Antes de iniciar el worker, configura:
+- `DATABASE_PATH`: la misma ruta SQLite usada por la API.
+- `AUTOMATION_WEBHOOK_URL`: destino HTTPS del webhook. Para pruebas locales se permite HTTP en localhost.
+- `AUTOMATION_WEBHOOK_SECRET`: secreto aleatorio de al menos 32 bytes.
+- Opcional: `AUTOMATION_POLL_INTERVAL_SECONDS` (0.1–60; default 1) y `AUTOMATION_WEBHOOK_TIMEOUT_SECONDS` (0.1–30; default 5).
+
+El worker reclama eventos con leases, firma cada JSON con HMAC-SHA256, envía el ID del evento para deduplicación y reintenta errores con backoff. Los errores almacenados no contienen el mensaje original de la excepción, para evitar guardar accidentalmente URLs o credenciales.
+
+## Integración opcional
+
+El webhook es un adaptador genérico: puede conectarse a n8n, Make, un CRM propio o cualquier servicio HTTP que valide la firma. n8n no es necesario para crear solicitudes ni para mantener la outbox. El core de Client One es quien registra el estado y conserva los eventos.
+
+El receptor debe validar `X-Client-One-Signature` como `sha256=<hex HMAC-SHA256 del cuerpo raw>` usando el secreto compartido. Debe deduplicar usando `X-Client-One-Event-Id` o el campo `id` del JSON, ya que las entregas pueden repetirse.
+
+## Límites actuales
+
+- SQLite es solo para desarrollo. Un worker en otra máquina no debe compartir una base SQLite mediante almacenamiento de red; antes de separar servicios en producción, migrar a PostgreSQL y migraciones versionadas.
+- La entrega es al menos una vez, no exactamente una vez. Los consumidores deben ser idempotentes.
+- No se envían correos, SMS, citas ni notificaciones al cliente todavía. El evento solo confirma que Client One guardó el cambio operativo.
+- Si no hay webhook configurado, los eventos permanecen pendientes en la outbox; no se descartan.
