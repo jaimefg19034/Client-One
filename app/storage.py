@@ -204,6 +204,32 @@ class ClientOneStore:
                 CREATE INDEX IF NOT EXISTS idx_requests_tenant_status_created
                     ON service_requests(tenant_id, status, created_at DESC);
 
+                CREATE TABLE IF NOT EXISTS appointments (
+                    id TEXT NOT NULL,
+                    tenant_id TEXT NOT NULL,
+                    contact_id TEXT,
+                    call_id TEXT,
+                    idempotency_key TEXT,
+                    service_name TEXT NOT NULL,
+                    notes TEXT,
+                    starts_at TEXT NOT NULL,
+                    ends_at TEXT NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'scheduled'
+                        CHECK(status IN ('scheduled','cancelled','completed')),
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    PRIMARY KEY (id, tenant_id),
+                    UNIQUE (tenant_id, idempotency_key),
+                    FOREIGN KEY (tenant_id) REFERENCES organizations(id) ON DELETE CASCADE,
+                    FOREIGN KEY (contact_id, tenant_id)
+                        REFERENCES contacts(id, tenant_id),
+                    FOREIGN KEY (call_id, tenant_id)
+                        REFERENCES calls(id, tenant_id),
+                    CHECK(ends_at > starts_at)
+                );
+                CREATE INDEX IF NOT EXISTS idx_appointments_tenant_start
+                    ON appointments(tenant_id, status, starts_at);
+
                 -- Transactional outbox: integrations consume events only after a
                 -- business transaction has committed. Payloads intentionally avoid PII.
                 CREATE TABLE IF NOT EXISTS automation_events (
@@ -786,6 +812,182 @@ class ClientOneStore:
                 (request_id, binding["tenant_id"]),
             ).fetchone()
         return dict(row)
+
+    @staticmethod
+    def _normalize_appointment_datetime(value: str | datetime, field_name: str) -> str:
+        """Require an explicit timezone and persist appointment instants in UTC."""
+        try:
+            parsed = datetime.fromisoformat(value) if isinstance(value, str) else value
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f"{field_name} must be an ISO-8601 datetime") from exc
+        if not isinstance(parsed, datetime) or parsed.tzinfo is None or parsed.utcoffset() is None:
+            raise ValueError(f"{field_name} must include a UTC offset or timezone")
+        return parsed.astimezone(timezone.utc).isoformat()
+
+    def create_appointment(
+        self,
+        tenant_id: str,
+        *,
+        service_name: str,
+        starts_at: str | datetime,
+        ends_at: str | datetime,
+        contact_id: str | None = None,
+        call_id: str | None = None,
+        notes: str | None = None,
+        idempotency_key: str | None = None,
+    ) -> dict[str, Any]:
+        """Book an interval atomically; overlapping active appointments are rejected."""
+        clean_service = service_name.strip()
+        if not clean_service or len(clean_service) > 160:
+            raise ValueError("service_name must contain 1 to 160 characters")
+        if notes is not None and len(notes) > 2000:
+            raise ValueError("notes must not exceed 2000 characters")
+        if idempotency_key is not None:
+            idempotency_key = idempotency_key.strip()
+            if not idempotency_key or len(idempotency_key) > 128:
+                raise ValueError("idempotency_key must contain 1 to 128 characters")
+        start = self._normalize_appointment_datetime(starts_at, "starts_at")
+        end = self._normalize_appointment_datetime(ends_at, "ends_at")
+        start_dt = datetime.fromisoformat(start)
+        end_dt = datetime.fromisoformat(end)
+        duration = (end_dt - start_dt).total_seconds()
+        if duration <= 0 or duration > 12 * 60 * 60:
+            raise ValueError("appointment duration must be greater than zero and at most 12 hours")
+        now, appointment_id = _now(), _id()
+
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            self._require_tenant(db, tenant_id)
+            if idempotency_key:
+                existing = db.execute(
+                    """SELECT * FROM appointments
+                       WHERE tenant_id=? AND idempotency_key=?""",
+                    (tenant_id, idempotency_key),
+                ).fetchone()
+                if existing is not None:
+                    expected = {
+                        "contact_id": contact_id,
+                        "call_id": call_id,
+                        "service_name": clean_service,
+                        "notes": notes,
+                        "starts_at": start,
+                        "ends_at": end,
+                    }
+                    if any(existing[key] != value for key, value in expected.items()):
+                        raise ConflictError("idempotency key already used with a different appointment")
+                    return dict(existing)
+
+            overlap = db.execute(
+                """SELECT id FROM appointments
+                   WHERE tenant_id=? AND status='scheduled'
+                     AND starts_at < ? AND ends_at > ?
+                   LIMIT 1""",
+                (tenant_id, end, start),
+            ).fetchone()
+            if overlap is not None:
+                raise ConflictError("appointment time overlaps an existing booking")
+
+            db.execute(
+                """INSERT INTO appointments(
+                    id,tenant_id,contact_id,call_id,idempotency_key,service_name,
+                    notes,starts_at,ends_at,status,created_at,updated_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,'scheduled',?,?)""",
+                (
+                    appointment_id, tenant_id, contact_id, call_id, idempotency_key,
+                    clean_service, notes, start, end, now, now,
+                ),
+            )
+            db.execute(
+                """INSERT INTO automation_events(
+                    id,tenant_id,event_type,payload_json,idempotency_key,
+                    status,attempts,created_at,updated_at
+                ) VALUES(?,?,?,?,?,'pending',0,?,?)""",
+                (
+                    _id(), tenant_id, "appointment.created",
+                    json.dumps(
+                        {
+                            "appointment_id": appointment_id,
+                            "starts_at": start,
+                            "ends_at": end,
+                            "service_name": clean_service,
+                        },
+                        ensure_ascii=False,
+                    ),
+                    f"appointment.created:{appointment_id}", now, now,
+                ),
+            )
+            row = db.execute(
+                "SELECT * FROM appointments WHERE id=? AND tenant_id=?",
+                (appointment_id, tenant_id),
+            ).fetchone()
+        return dict(row)
+
+    def list_appointments(
+        self,
+        tenant_id: str,
+        *,
+        status: str | None = None,
+        starts_after: str | datetime | None = None,
+        starts_before: str | datetime | None = None,
+        limit: int = 50,
+    ) -> list[dict[str, Any]]:
+        if not 1 <= limit <= 100:
+            raise ValueError("limit must be between 1 and 100")
+        clauses, params = ["tenant_id=?"], [tenant_id]
+        if status is not None:
+            if status not in {"scheduled", "cancelled", "completed"}:
+                raise ValueError("invalid appointment status")
+            clauses.append("status=?")
+            params.append(status)
+        if starts_after is not None:
+            clauses.append("starts_at>=?")
+            params.append(self._normalize_appointment_datetime(starts_after, "starts_after"))
+        if starts_before is not None:
+            clauses.append("starts_at<?")
+            params.append(self._normalize_appointment_datetime(starts_before, "starts_before"))
+        params.append(limit)
+        with self._connect() as db:
+            self._require_tenant(db, tenant_id)
+            rows = db.execute(
+                f"SELECT * FROM appointments WHERE {' AND '.join(clauses)} "
+                "ORDER BY starts_at ASC LIMIT ?",
+                params,
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def cancel_appointment(self, tenant_id: str, appointment_id: str) -> dict[str, Any]:
+        now = _now()
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute(
+                "SELECT * FROM appointments WHERE id=? AND tenant_id=?",
+                (appointment_id, tenant_id),
+            ).fetchone()
+            if row is None:
+                raise NotFoundError("appointment not found")
+            if row["status"] != "scheduled":
+                raise ConflictError("only scheduled appointments can be cancelled")
+            db.execute(
+                """UPDATE appointments SET status='cancelled',updated_at=?
+                   WHERE id=? AND tenant_id=? AND status='scheduled'""",
+                (now, appointment_id, tenant_id),
+            )
+            db.execute(
+                """INSERT INTO automation_events(
+                    id,tenant_id,event_type,payload_json,idempotency_key,
+                    status,attempts,created_at,updated_at
+                ) VALUES(?,?,?,?,?,'pending',0,?,?)""",
+                (
+                    _id(), tenant_id, "appointment.cancelled",
+                    json.dumps({"appointment_id": appointment_id}, ensure_ascii=False),
+                    f"appointment.cancelled:{appointment_id}", now, now,
+                ),
+            )
+            updated = db.execute(
+                "SELECT * FROM appointments WHERE id=? AND tenant_id=?",
+                (appointment_id, tenant_id),
+            ).fetchone()
+        return dict(updated)
 
     def consume_agent_api_nonce(self, nonce: str, *, expires_at: str) -> bool:
         """Atomically consume a one-time nonce for signed internal agent requests."""
