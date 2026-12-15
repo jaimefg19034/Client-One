@@ -1,0 +1,97 @@
+"""Provision short-lived, tenant-bound LiveKit browser sessions.
+
+The caller is authenticated by Client One before this service is invoked. Tenant
+and call IDs are never accepted from the browser as LiveKit metadata; the agent
+resolves them from the server-side room binding.
+"""
+from __future__ import annotations
+
+import secrets
+from datetime import timedelta
+from typing import Any, Callable
+
+from app.storage import ClientOneStore
+
+
+class LiveKitNotConfigured(RuntimeError):
+    """Raised when the server is missing LiveKit credentials or agent dispatch name."""
+
+
+async def start_livekit_session(
+    store: ClientOneStore,
+    *,
+    tenant_id: str,
+    agent_name: str,
+    livekit_url: str,
+    api_key: str,
+    api_secret: str,
+    api_module: Any | None = None,
+    api_client_factory: Callable[[], Any] | None = None,
+) -> dict[str, Any]:
+    """Create a mapped call, explicitly dispatch its agent, and mint a narrow token.
+
+    The room binding is committed before dispatch, so any webhook or agent process
+    can resolve the tenant through trusted server state. The participant token is
+    short-lived and grants access to this room only.
+    """
+    clean_agent = agent_name.strip()
+    clean_url = livekit_url.strip()
+    if not clean_agent or len(clean_agent.encode("utf-8")) > 256:
+        raise ValueError("invalid LiveKit agent name")
+    if not clean_url.startswith(("wss://", "ws://")):
+        raise ValueError("LIVEKIT_URL must be a ws:// or wss:// URL")
+    if not api_key or not api_secret:
+        raise LiveKitNotConfigured("LiveKit server credentials are not configured")
+
+    if api_module is None:
+        from livekit import api as api_module  # type: ignore[no-redef]
+
+    room_name = "client-one-" + secrets.token_urlsafe(18)
+    participant_identity = "caller-" + secrets.token_urlsafe(12)
+
+    # Sign locally before creating a dispatch. No project secret reaches the client.
+    participant_token = (
+        api_module.AccessToken(api_key, api_secret)
+        .with_identity(participant_identity)
+        .with_name("Cliente")
+        .with_ttl(timedelta(minutes=10))
+        .with_grants(
+            api_module.VideoGrants(
+                room_join=True,
+                room=room_name,
+                can_publish=True,
+                can_subscribe=True,
+                can_publish_data=False,
+            )
+        )
+        .to_jwt()
+    )
+
+    call = store.create_livekit_call(tenant_id, room_name=room_name)
+    factory = api_client_factory or api_module.LiveKitAPI
+    try:
+        async with factory() as lkapi:
+            await lkapi.agent_dispatch.create_dispatch(
+                api_module.CreateAgentDispatchRequest(
+                    agent_name=clean_agent,
+                    room=room_name,
+                    metadata='{"schema_version":1}',
+                )
+            )
+    except Exception:
+        # Keep a truthful failed-call record; never return a token for a dispatch
+        # that the provider rejected.
+        try:
+            store.finish_call(tenant_id, call["id"], outcome="failed")
+        except Exception:
+            # Preserve the provider error; the call remains visible for support.
+            pass
+        raise
+
+    return {
+        "call_id": call["id"],
+        "room_name": room_name,
+        "server_url": clean_url,
+        "participant_token": participant_token,
+        "token_expires_in": 600,
+    }
