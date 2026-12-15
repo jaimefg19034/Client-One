@@ -10,7 +10,7 @@ import json
 import sqlite3
 import uuid
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Iterator
 
@@ -143,6 +143,8 @@ class ClientOneStore:
                     attempts INTEGER NOT NULL DEFAULT 0 CHECK(attempts >= 0),
                     last_error TEXT,
                     delivery_ref TEXT,
+                    locked_at TEXT,
+                    available_at TEXT NOT NULL DEFAULT '',
                     created_at TEXT NOT NULL,
                     updated_at TEXT NOT NULL,
                     PRIMARY KEY (id, tenant_id),
@@ -381,18 +383,22 @@ class ClientOneStore:
         """Atomically lease the oldest pending event for a single worker."""
         with self._connect() as db:
             db.execute("BEGIN IMMEDIATE")
+            now = _now()
+            stale_before = (datetime.now(timezone.utc) - timedelta(minutes=5)).isoformat()
             row = db.execute(
-                """SELECT * FROM automation_events WHERE status='pending'
-                   ORDER BY created_at ASC LIMIT 1"""
+                """SELECT * FROM automation_events
+                   WHERE (status='pending' AND available_at<=?)
+                      OR (status='processing' AND locked_at IS NOT NULL AND locked_at<?)
+                   ORDER BY created_at ASC LIMIT 1""",
+                (now, stale_before),
             ).fetchone()
             if row is None:
                 return None
-            now = _now()
             db.execute(
                 """UPDATE automation_events
-                   SET status='processing',attempts=attempts+1,updated_at=?
-                   WHERE id=? AND tenant_id=? AND status='pending'""",
-                (now, row["id"], row["tenant_id"]),
+                   SET status='processing',attempts=attempts+1,locked_at=?,updated_at=?
+                   WHERE id=? AND tenant_id=?""",
+                (now, now, row["id"], row["tenant_id"]),
             )
             claimed = db.execute(
                 """SELECT * FROM automation_events WHERE id=? AND tenant_id=?""",
@@ -408,7 +414,8 @@ class ClientOneStore:
         with self._connect() as db:
             cursor = db.execute(
                 """UPDATE automation_events
-                   SET status='delivered',delivery_ref=?,last_error=NULL,updated_at=?
+                   SET status='delivered',delivery_ref=?,last_error=NULL,
+                       locked_at=NULL,updated_at=?
                    WHERE id=? AND tenant_id=? AND status='processing'""",
                 (delivery_ref, _now(), event_id, tenant_id),
             )
@@ -416,10 +423,11 @@ class ClientOneStore:
                 raise NotFoundError("processing automation event not found")
 
     def retry_automation_event(
-        self, tenant_id: str, event_id: str, *, error: str, max_attempts: int = 5
+        self, tenant_id: str, event_id: str, *, error: str, max_attempts: int = 5,
+        retry_delay_seconds: int = 2
     ) -> str:
-        if max_attempts < 1:
-            raise ValueError("max_attempts must be positive")
+        if max_attempts < 1 or retry_delay_seconds < 0:
+            raise ValueError("max_attempts must be positive and retry delay non-negative")
         with self._connect() as db:
             row = db.execute(
                 """SELECT attempts FROM automation_events
@@ -428,12 +436,16 @@ class ClientOneStore:
             ).fetchone()
             if row is None:
                 raise NotFoundError("processing automation event not found")
+            now_dt = datetime.now(timezone.utc)
             status = "failed" if row["attempts"] >= max_attempts else "pending"
+            delay = min(retry_delay_seconds * (2 ** max(0, row["attempts"] - 1)), 300)
+            available_at = (now_dt + timedelta(seconds=delay)).isoformat()
+            now = now_dt.isoformat()
             db.execute(
                 """UPDATE automation_events
-                   SET status=?,last_error=?,updated_at=?
+                   SET status=?,last_error=?,locked_at=NULL,available_at=?,updated_at=?
                    WHERE id=? AND tenant_id=?""",
-                (status, error[:1000], _now(), event_id, tenant_id),
+                (status, error[:1000], available_at, now, event_id, tenant_id),
             )
         return status
 
