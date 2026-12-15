@@ -13,7 +13,7 @@ Client One será un SaaS multisectorial: un núcleo común de recepción convers
 - No integrar servicios de pago ni desplegar recursos facturables sin aprobación.
 
 ## Estado
-Fase inicial: base técnica y dominio del producto. El agente de voz de prueba vive actualmente en LiveKit Cloud, pero todavía no está conectado a este backend.
+Fase inicial: base técnica, autenticación de sesiones en la capa de servicio y primeras rutas privadas multiempresa. El agente de voz de prueba vive actualmente en LiveKit Cloud, pero todavía no está conectado a este backend.
 
 ## Arquitectura prevista
 
@@ -48,7 +48,7 @@ Pruebas:
 pytest -q
 ```
 
-La capa de autenticación ya tiene servicios internos de registro, inicio de sesión y revocación de sesiones, pero todavía no se publican rutas de autenticación: antes añadiremos verificación de correo, limitación de intentos y autorización por organización.
+La capa de autenticación tiene servicios internos de registro, inicio de sesión y revocación. Las primeras rutas privadas ya están disponibles para consultar la identidad y leer/editar el perfil de una empresa tras comprobar la membresía y el rol. Todavía no hay rutas públicas de registro/inicio de sesión: antes hacen falta verificación de correo, limitación de intentos, recuperación de cuenta y una estrategia segura de sesión para navegador.
 
 ## Antes de producción
-No exponer el servicio tal cual a Internet. Faltan autenticación, autorización por organización, migraciones, gestión de secretos, límites de uso, auditoría, políticas RGPD/LOPDGDD y pruebas de aislamiento multiempresa.
+No exponer el servicio tal cual a Internet. Faltan rutas públicas seguras de registro/inicio de sesión, verificación de correo, recuperación, rate limiting, cookies seguras/CSRF, migraciones PostgreSQL, gestión de secretos, auditoría, políticas RGPD/LOPDGDD y pruebas de seguridad independientes. Las rutas privadas actuales son una primera capa, no una certificación de seguridad.
