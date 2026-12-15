@@ -36,6 +36,7 @@ The token is resolved against a server-side SHA-256 hash. Expired and revoked se
 | POST | `/api/v1/organizations/{tenant_id}/livekit/session` | Owner/admin/operator; requires LiveKit configuration |
 | GET | `/api/v1/organizations/{tenant_id}/appointments` | Tenant members |
 | POST | `/api/v1/organizations/{tenant_id}/appointments` | Owner/admin/operator |
+| PATCH | `/api/v1/organizations/{tenant_id}/appointments/{appointment_id}` | Owner/admin/operator; reschedule |
 | POST | `/api/v1/organizations/{tenant_id}/appointments/{appointment_id}/cancel` | Owner/admin/operator |
 
 A tenant that the user does not belong to returns the same 404 response as an unknown tenant. A viewer cannot modify company configuration or create operational requests.
