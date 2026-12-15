@@ -6,7 +6,10 @@ until authentication and authorization are implemented.
 """
 from __future__ import annotations
 
+import hashlib
+import hmac
 import json
+import secrets
 import sqlite3
 import uuid
 from contextlib import contextmanager
@@ -21,6 +24,10 @@ class NotFoundError(LookupError):
 
 class ConflictError(ValueError):
     """Raised when a state transition or idempotency constraint conflicts."""
+
+
+class AuthenticationError(ValueError):
+    """Raised when credentials or a session are invalid."""
 
 
 def _now() -> str:
@@ -62,6 +69,37 @@ class ClientOneStore:
                     slug TEXT NOT NULL UNIQUE CHECK(length(trim(slug)) BETWEEN 1 AND 80),
                     created_at TEXT NOT NULL
                 );
+
+                CREATE TABLE IF NOT EXISTS users (
+                    id TEXT PRIMARY KEY,
+                    email TEXT NOT NULL UNIQUE,
+                    password_hash TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS memberships (
+                    user_id TEXT NOT NULL,
+                    tenant_id TEXT NOT NULL,
+                    role TEXT NOT NULL CHECK(role IN ('owner','admin','operator','viewer')),
+                    created_at TEXT NOT NULL,
+                    PRIMARY KEY (user_id, tenant_id),
+                    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+                    FOREIGN KEY (tenant_id) REFERENCES organizations(id) ON DELETE CASCADE
+                );
+                CREATE INDEX IF NOT EXISTS idx_memberships_tenant
+                    ON memberships(tenant_id, user_id);
+
+                CREATE TABLE IF NOT EXISTS auth_sessions (
+                    id TEXT PRIMARY KEY,
+                    user_id TEXT NOT NULL,
+                    token_hash TEXT NOT NULL UNIQUE,
+                    created_at TEXT NOT NULL,
+                    expires_at TEXT NOT NULL,
+                    revoked_at TEXT,
+                    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+                );
+                CREATE INDEX IF NOT EXISTS idx_auth_sessions_user
+                    ON auth_sessions(user_id, expires_at);
 
                 CREATE TABLE IF NOT EXISTS business_profiles (
                     tenant_id TEXT PRIMARY KEY,
@@ -155,6 +193,154 @@ class ClientOneStore:
                     ON automation_events(status, created_at);
                 """
             )
+
+    @staticmethod
+    def _hash_password(password: str, salt: bytes | None = None) -> str:
+        if len(password) < 12:
+            raise ValueError("password must contain at least 12 characters")
+        import base64
+        salt = salt or secrets.token_bytes(16)
+        digest = hashlib.scrypt(
+            password.encode("utf-8"), salt=salt, n=2**14, r=8, p=1, dklen=64
+        )
+        return "scrypt$16384$8$1$" + base64.urlsafe_b64encode(salt).decode() + "$" + base64.urlsafe_b64encode(digest).decode()
+
+    @staticmethod
+    def _verify_password(password: str, encoded: str) -> bool:
+        try:
+            import base64
+            algorithm, n, r, p, salt_b64, digest_b64 = encoded.split("$")
+            if algorithm != "scrypt":
+                return False
+            salt = base64.urlsafe_b64decode(salt_b64.encode())
+            expected = base64.urlsafe_b64decode(digest_b64.encode())
+            actual = hashlib.scrypt(
+                password.encode("utf-8"), salt=salt,
+                n=int(n), r=int(r), p=int(p), dklen=len(expected)
+            )
+            return hmac.compare_digest(actual, expected)
+        except (ValueError, TypeError):
+            return False
+
+    def register_owner(
+        self, *, company_name: str, slug: str, email: str, password: str
+    ) -> dict[str, Any]:
+        clean_name, clean_slug = company_name.strip(), slug.strip().lower()
+        clean_email = email.strip().casefold()
+        if not clean_name or not clean_slug or "@" not in clean_email:
+            raise ValueError("valid company name, slug and email are required")
+        password_hash = self._hash_password(password)
+        tenant_id, user_id, session_id = _id(), _id(), _id()
+        now = datetime.now(timezone.utc)
+        now_text = now.isoformat()
+        token = secrets.token_urlsafe(32)
+        token_hash = hashlib.sha256(token.encode()).hexdigest()
+        expires = (now + timedelta(hours=12)).isoformat()
+        try:
+            with self._connect() as db:
+                db.execute(
+                    "INSERT INTO organizations(id,name,slug,created_at) VALUES(?,?,?,?)",
+                    (tenant_id, clean_name, clean_slug, now_text),
+                )
+                db.execute(
+                    "INSERT INTO business_profiles(tenant_id,updated_at) VALUES(?,?)",
+                    (tenant_id, now_text),
+                )
+                db.execute(
+                    "INSERT INTO users(id,email,password_hash,created_at) VALUES(?,?,?,?)",
+                    (user_id, clean_email, password_hash, now_text),
+                )
+                db.execute(
+                    "INSERT INTO memberships(user_id,tenant_id,role,created_at) VALUES(?,?,?,?)",
+                    (user_id, tenant_id, "owner", now_text),
+                )
+                db.execute(
+                    """INSERT INTO auth_sessions(
+                        id,user_id,token_hash,created_at,expires_at
+                    ) VALUES(?,?,?,?,?)""",
+                    (session_id, user_id, token_hash, now_text, expires),
+                )
+        except sqlite3.IntegrityError as exc:
+            raise ConflictError("email or company slug is already registered") from exc
+        return {
+            "access_token": token,
+            "token_type": "bearer",
+            "expires_at": expires,
+            "user": {"id": user_id, "email": clean_email},
+            "organization": {"id": tenant_id, "name": clean_name, "slug": clean_slug},
+            "role": "owner",
+        }
+
+    def login(self, *, email: str, password: str) -> dict[str, Any]:
+        clean_email = email.strip().casefold()
+        with self._connect() as db:
+            user = db.execute(
+                "SELECT id,email,password_hash FROM users WHERE email=?",
+                (clean_email,),
+            ).fetchone()
+        if user is None or not self._verify_password(password, user["password_hash"]):
+            raise AuthenticationError("invalid email or password")
+        now = datetime.now(timezone.utc)
+        token = secrets.token_urlsafe(32)
+        expires = (now + timedelta(hours=12)).isoformat()
+        with self._connect() as db:
+            db.execute(
+                """INSERT INTO auth_sessions(
+                    id,user_id,token_hash,created_at,expires_at
+                ) VALUES(?,?,?,?,?)""",
+                (_id(), user["id"], hashlib.sha256(token.encode()).hexdigest(),
+                 now.isoformat(), expires),
+            )
+            memberships = db.execute(
+                """SELECT o.id,o.name,o.slug,m.role
+                   FROM memberships m JOIN organizations o ON o.id=m.tenant_id
+                   WHERE m.user_id=? ORDER BY o.name""",
+                (user["id"],),
+            ).fetchall()
+        return {
+            "access_token": token,
+            "token_type": "bearer",
+            "expires_at": expires,
+            "user": {"id": user["id"], "email": user["email"]},
+            "organizations": [dict(row) for row in memberships],
+        }
+
+    def authenticate(self, access_token: str) -> dict[str, Any]:
+        if not access_token or len(access_token) > 256:
+            raise AuthenticationError("invalid or expired session")
+        token_hash = hashlib.sha256(access_token.encode()).hexdigest()
+        now = _now()
+        with self._connect() as db:
+            session = db.execute(
+                """SELECT u.id AS user_id,u.email,s.id AS session_id
+                   FROM auth_sessions s JOIN users u ON u.id=s.user_id
+                   WHERE s.token_hash=? AND s.revoked_at IS NULL AND s.expires_at>?""",
+                (token_hash, now),
+            ).fetchone()
+            if session is None:
+                raise AuthenticationError("invalid or expired session")
+            memberships = db.execute(
+                """SELECT o.id,o.name,o.slug,m.role
+                   FROM memberships m JOIN organizations o ON o.id=m.tenant_id
+                   WHERE m.user_id=? ORDER BY o.name""",
+                (session["user_id"],),
+            ).fetchall()
+        return {
+            "user": {"id": session["user_id"], "email": session["email"]},
+            "session_id": session["session_id"],
+            "organizations": [dict(row) for row in memberships],
+        }
+
+    def revoke_session(self, access_token: str) -> None:
+        token_hash = hashlib.sha256(access_token.encode()).hexdigest()
+        with self._connect() as db:
+            cursor = db.execute(
+                """UPDATE auth_sessions SET revoked_at=?
+                   WHERE token_hash=? AND revoked_at IS NULL""",
+                (_now(), token_hash),
+            )
+            if cursor.rowcount == 0:
+                raise AuthenticationError("session not found or already revoked")
 
     def create_organization(self, name: str, slug: str) -> dict[str, Any]:
         clean_name, clean_slug = name.strip(), slug.strip().lower()
