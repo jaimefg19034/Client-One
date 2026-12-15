@@ -162,6 +162,23 @@ async def verify_agent_internal_request(request: Request) -> None:
         raise HTTPException(status_code=409, detail="internal request already used")
 
 
+async def verify_agent_builder_request(request: Request) -> str:
+    """Authenticate Builder HTTP tools and resolve their server-injected room header."""
+    secret = os.getenv("CLIENT_ONE_AGENT_BUILDER_SECRET", "")
+    if len(secret.encode("utf-8")) < 32:
+        raise HTTPException(status_code=503, detail="agent Builder integration is not configured")
+    authorization = request.headers.get("authorization", "")
+    scheme, _, supplied = authorization.partition(" ")
+    if scheme.lower() != "bearer" or not supplied or not hmac.compare_digest(
+        supplied, secret
+    ):
+        raise HTTPException(status_code=401, detail="invalid internal authentication")
+    room_name = request.headers.get("x-client-one-room", "")
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", room_name):
+        raise HTTPException(status_code=401, detail="invalid internal room context")
+    return room_name
+
+
 async def current_identity(
     request: Request,
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
@@ -278,6 +295,45 @@ async def create_agent_service_request(
     _: None = Depends(verify_agent_internal_request),
 ) -> dict[str, Any]:
     """Create a request in the tenant mapped to this room, never a caller-supplied tenant."""
+    try:
+        return AgentOperations(
+            request.app.state.store, room_name=room_name
+        ).create_service_request(**payload.model_dump())
+    except NotFoundError as exc:
+        raise HTTPException(status_code=404, detail="room not found") from exc
+    except ConflictError as exc:
+        raise HTTPException(status_code=409, detail="operation conflicts with call state") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="invalid agent operation") from exc
+
+
+@app.get("/internal/v1/livekit/builder/context", tags=["internal"])
+async def get_builder_business_context(
+    request: Request,
+) -> dict[str, Any]:
+    """Endpoint for Agent Builder HTTP tools; room arrives in a server-templated header."""
+    room_name = await verify_agent_builder_request(request)
+    try:
+        return AgentOperations(
+            request.app.state.store, room_name=room_name
+        ).get_business_context()
+    except NotFoundError as exc:
+        raise HTTPException(status_code=404, detail="room not found") from exc
+    except ConflictError as exc:
+        raise HTTPException(status_code=409, detail="call is no longer active") from exc
+
+
+@app.post(
+    "/internal/v1/livekit/builder/requests",
+    tags=["internal"],
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_builder_service_request(
+    payload: AgentServiceRequestCreate,
+    request: Request,
+) -> dict[str, Any]:
+    """Create a request for the room trusted by Builder's templated secret headers."""
+    room_name = await verify_agent_builder_request(request)
     try:
         return AgentOperations(
             request.app.state.store, room_name=room_name
