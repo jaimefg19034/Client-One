@@ -34,12 +34,15 @@ The token is resolved against a server-side SHA-256 hash. Expired and revoked se
 | GET | `/api/v1/organizations/{tenant_id}/calls` | Tenant members |
 | GET | `/api/v1/organizations/{tenant_id}/calls/{call_id}` | Tenant members |
 | POST | `/api/v1/organizations/{tenant_id}/livekit/session` | Owner/admin/operator; requires LiveKit configuration |
+| GET | `/api/v1/organizations/{tenant_id}/services` | Tenant members; optional `active_only=true` filter |
+| POST | `/api/v1/organizations/{tenant_id}/services` | Owner/admin; create a service definition |
+| PATCH | `/api/v1/organizations/{tenant_id}/services/{service_id}` | Owner/admin; update or soft-deactivate a service |
 | GET | `/api/v1/organizations/{tenant_id}/appointments` | Tenant members |
 | POST | `/api/v1/organizations/{tenant_id}/appointments` | Owner/admin/operator |
 | PATCH | `/api/v1/organizations/{tenant_id}/appointments/{appointment_id}` | Owner/admin/operator; reschedule |
 | POST | `/api/v1/organizations/{tenant_id}/appointments/{appointment_id}/cancel` | Owner/admin/operator |
 
-A tenant that the user does not belong to returns the same 404 response as an unknown tenant. A viewer cannot modify company configuration or create operational requests.
+A tenant that the user does not belong to returns the same 404 response as an unknown tenant. A viewer cannot modify company configuration or create operational requests. Service catalogue entries are tenant-scoped and expose a duration (5–720 minutes) plus optional pre/post buffers (0–240 minutes each). Operators and viewers can read; only owners/admins can create, update or deactivate. Deactivation is soft so historical records remain meaningful. The active catalogue is included in trusted Agent Builder business context; it is not yet used to calculate or confirm appointment duration.
 
 ## Internal LiveKit worker routes
 
