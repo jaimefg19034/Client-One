@@ -837,12 +837,39 @@ class ClientOneStore:
             else:
                 processing_status = "processed"
                 if clean_type == "room_finished":
-                    db.execute(
+                    updated = db.execute(
                         """UPDATE calls
                            SET outcome='completed', ended_at=COALESCE(ended_at, ?)
                            WHERE id=? AND tenant_id=? AND outcome='in_progress'""",
                         (now, binding["call_id"], binding["tenant_id"]),
                     )
+                    if updated.rowcount == 1:
+                        # The call transition and its automation event share this
+                        # transaction: downstream systems never see a completion
+                        # event for a call that did not actually transition.
+                        db.execute(
+                            """INSERT OR IGNORE INTO automation_events(
+                                id,tenant_id,event_type,payload_json,idempotency_key,
+                                status,attempts,created_at,updated_at
+                            ) VALUES(?,?,?,?,?,'pending',0,?,?)""",
+                            (
+                                _id(),
+                                binding["tenant_id"],
+                                "call.completed",
+                                json.dumps(
+                                    {
+                                        "call_id": binding["call_id"],
+                                        "room_name": clean_room,
+                                        "outcome": "completed",
+                                        "source": "livekit",
+                                    },
+                                    ensure_ascii=False,
+                                ),
+                                f"call.completed:{binding['call_id']}",
+                                now,
+                                now,
+                            ),
+                        )
             db.execute(
                 """INSERT INTO livekit_webhook_events(
                     event_id,event_type,room_name,processing_status,received_at
