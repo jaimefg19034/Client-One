@@ -11,6 +11,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.storage import (AuthenticationError, ClientOneStore, ConflictError, NotFoundError)
+from app.livekit_sessions import LiveKitNotConfigured, start_livekit_session
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -483,3 +484,53 @@ async def patch_business_profile(
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return {"organization": membership, "profile": profile}
+
+
+
+@app.post(
+    "/api/v1/organizations/{tenant_id}/livekit/session",
+    tags=["integrations"],
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_livekit_session(
+    tenant_id: str,
+    request: Request,
+    identity: dict[str, Any] = Depends(current_identity),
+) -> dict[str, Any]:
+    """Start a short-lived voice session for an authenticated tenant member."""
+    try:
+        membership = request.app.state.store.get_membership(
+            identity["user"]["id"], tenant_id
+        )
+        if membership["role"] not in {"owner", "admin", "operator"}:
+            raise HTTPException(status_code=403, detail="insufficient permissions")
+
+        agent_name = os.getenv("LIVEKIT_AGENT_NAME", "").strip()
+        livekit_url = os.getenv("LIVEKIT_URL", "").strip()
+        api_key = os.getenv("LIVEKIT_API_KEY", "").strip()
+        api_secret = os.getenv("LIVEKIT_API_SECRET", "").strip()
+        if not agent_name or not livekit_url or not api_key or not api_secret:
+            raise HTTPException(
+                status_code=503,
+                detail="voice sessions are not configured for this environment",
+            )
+
+        result = await start_livekit_session(
+            request.app.state.store,
+            tenant_id=tenant_id,
+            agent_name=agent_name,
+            livekit_url=livekit_url,
+            api_key=api_key,
+            api_secret=api_secret,
+        )
+    except NotFoundError as exc:
+        raise HTTPException(status_code=404, detail="organization not found") from exc
+    except LiveKitNotConfigured as exc:
+        raise HTTPException(status_code=503, detail="voice sessions are not configured") from exc
+    except HTTPException:
+        raise
+    except Exception as exc:
+        # Provider details and credentials must never be exposed to the browser.
+        raise HTTPException(status_code=502, detail="could not start voice session") from exc
+
+    return {"organization": membership, "session": result}
