@@ -162,6 +162,11 @@ def test_room_name_is_globally_unique_across_tenants(api):
 
     with pytest.raises(sqlite3.IntegrityError):
         store.create_livekit_call(second["organization"]["id"], room_name="globally-unique-room")
+    with pytest.raises(sqlite3.IntegrityError):
+        store.create_call(
+            second["organization"]["id"],
+            livekit_room_id="globally-unique-room",
+        )
 
 
 def test_room_finished_event_does_not_overwrite_existing_final_outcome(api):
