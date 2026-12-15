@@ -168,6 +168,15 @@ class ClientOneStore:
                 CREATE INDEX IF NOT EXISTS idx_livekit_webhook_received
                     ON livekit_webhook_events(received_at);
 
+                -- Short-lived replay protection for signed agent-to-API requests.
+                CREATE TABLE IF NOT EXISTS agent_api_nonces (
+                    nonce TEXT PRIMARY KEY,
+                    expires_at TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_agent_api_nonces_expiry
+                    ON agent_api_nonces(expires_at);
+
                 CREATE TABLE IF NOT EXISTS service_requests (
                     id TEXT NOT NULL,
                     tenant_id TEXT NOT NULL,
@@ -768,6 +777,26 @@ class ClientOneStore:
                 (request_id, binding["tenant_id"]),
             ).fetchone()
         return dict(row)
+
+    def consume_agent_api_nonce(self, nonce: str, *, expires_at: str) -> bool:
+        """Atomically consume a one-time nonce for signed internal agent requests."""
+        clean_nonce = nonce.strip()
+        if not clean_nonce or len(clean_nonce) > 128:
+            return False
+        now = _now()
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            db.execute(
+                "DELETE FROM agent_api_nonces WHERE expires_at < ?", (now,)
+            )
+            try:
+                db.execute(
+                    "INSERT INTO agent_api_nonces(nonce,expires_at,created_at) VALUES(?,?,?)",
+                    (clean_nonce, expires_at, now),
+                )
+            except sqlite3.IntegrityError:
+                return False
+        return True
 
     def process_livekit_webhook(
         self, *, event_id: str, event_type: str, room_name: str | None
