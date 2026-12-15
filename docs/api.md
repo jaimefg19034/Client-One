@@ -94,7 +94,7 @@ List filters support the request statuses `new`, `in_progress`, `waiting`, `reso
 
 ## Automation outbox
 
-`service_request.created` and `call.completed` are written transactionally to the outbox. Run `python -m app.automation_worker` as a separate process with the same `DATABASE_PATH` as the API and a configured signed webhook destination. See [automation.md](automation.md) for local setup, payload verification, retry behavior and deployment limits.
+`service_request.created`, `service_request.status_changed` and final call outcomes (`call.completed`, `call.failed`, `call.missed`) are written transactionally to the outbox. Status-change payloads contain the request ID and old/new states, not the request description or customer contact data. The worker bounds both delivery failures and repeated abandoned leases using its retry limit. Run `python -m app.automation_worker` as a separate process with the same `DATABASE_PATH` as the API and a configured signed webhook destination. See [automation.md](automation.md) for local setup, payload verification, retry behavior and deployment limits.
 
 ## Not yet implemented
 
