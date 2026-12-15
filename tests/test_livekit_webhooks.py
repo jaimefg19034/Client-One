@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 from livekit.api import AccessToken
 
 from app.main import app
+from app.storage import ConflictError
 
 
 API_KEY = "client-one-test-key"
@@ -222,7 +223,7 @@ def test_backend_final_call_outcome_emits_one_matching_automation_event(api):
     call = store.create_livekit_call(tenant_id, room_name="failed-dispatch-room")
 
     store.finish_call(tenant_id, call["id"], outcome="failed")
-    with pytest.raises(Exception):
+    with pytest.raises(ConflictError):
         store.finish_call(tenant_id, call["id"], outcome="failed")
 
     with store._connect() as db:
