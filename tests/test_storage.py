@@ -1,3 +1,5 @@
+import json
+
 import pytest
 
 from app.storage import ClientOneStore, ConflictError, NotFoundError
@@ -186,7 +188,7 @@ def test_request_status_change_emits_minimal_transactional_automation_event(stor
 
     assert len(events) == 1
     assert events[0]["event_type"] == "service_request.status_changed"
-    payload = __import__("json").loads(events[0]["payload_json"])
+    payload = json.loads(events[0]["payload_json"])
     assert payload == {
         "request_id": request["id"],
         "previous_status": "new",
