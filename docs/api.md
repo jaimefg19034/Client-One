@@ -16,11 +16,12 @@ All private routes require an active session:
 
 `Authorization: Bearer <access_token>`
 
-The token is resolved against a server-side SHA-256 hash. Expired and revoked sessions are rejected. Tenant IDs in URLs are selectors only; access is granted only after the backend finds a membership for the authenticated user.
+The token is resolved against a server-side SHA-256 hash. Expired and revoked sessions are rejected. The logout route revokes the current token; clients must discard it after a successful response. Tenant IDs in URLs are selectors only; access is granted only after the backend finds a membership for the authenticated user.
 
 | Method | Path | Access |
 | --- | --- | --- |
 | GET | `/api/v1/me` | Any authenticated user |
+| POST | `/api/v1/logout` | Any authenticated user |
 | GET | `/api/v1/organizations/{tenant_id}/profile` | Tenant members |
 | PATCH | `/api/v1/organizations/{tenant_id}/profile` | Owner/admin |
 | GET | `/api/v1/organizations/{tenant_id}/requests` | Tenant members |
