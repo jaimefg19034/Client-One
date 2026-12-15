@@ -1,7 +1,12 @@
 import pytest
 
 from app.agent_tools import AgentOperations
-from app.storage import ConflictError, NotFoundError
+from app.storage import ClientOneStore, ConflictError, NotFoundError
+
+
+@pytest.fixture
+def store(tmp_path):
+    return ClientOneStore(tmp_path / "agent-tools.sqlite3")
 
 
 @pytest.fixture
