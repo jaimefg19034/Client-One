@@ -6,11 +6,53 @@ from typing import Any, Literal
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.storage import (AuthenticationError, ClientOneStore, ConflictError, NotFoundError)
 
 bearer_scheme = HTTPBearer(auto_error=False)
+
+
+class ContactCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    display_name: str = Field(min_length=1, max_length=160)
+    phone: str | None = Field(default=None, max_length=40)
+    email: str | None = Field(default=None, max_length=254)
+
+    @field_validator("display_name")
+    @classmethod
+    def validate_display_name(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("display_name cannot be blank")
+        return value
+
+    @field_validator("phone", "email")
+    @classmethod
+    def normalize_optional_text(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        return value or None
+
+
+class ContactUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    display_name: str | None = Field(default=None, min_length=1, max_length=160)
+    phone: str | None = Field(default=None, min_length=1, max_length=40)
+    email: str | None = Field(default=None, min_length=3, max_length=254)
+
+    @field_validator("display_name", "phone", "email")
+    @classmethod
+    def validate_nonblank_text(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        if not value:
+            raise ValueError("contact fields cannot be blank")
+        return value
 
 
 class ServiceRequestCreate(BaseModel):
@@ -122,6 +164,102 @@ async def get_business_profile(
     except NotFoundError as exc:
         raise HTTPException(status_code=404, detail="organization not found") from exc
     return {"organization": membership, "profile": profile}
+
+
+@app.get("/api/v1/organizations/{tenant_id}/contacts", tags=["contacts"])
+async def list_contacts(
+    tenant_id: str,
+    request: Request,
+    q: str | None = Query(default=None, max_length=120),
+    limit: int = Query(default=50, ge=1, le=100),
+    identity: dict[str, Any] = Depends(current_identity),
+) -> dict[str, Any]:
+    """Search contacts inside the authenticated tenant only."""
+    try:
+        membership = request.app.state.store.get_membership(
+            identity["user"]["id"], tenant_id
+        )
+        items = request.app.state.store.list_contacts(
+            tenant_id, query=q, limit=limit
+        )
+    except NotFoundError as exc:
+        raise HTTPException(status_code=404, detail="organization not found") from exc
+    return {"organization": membership, "items": items, "count": len(items)}
+
+
+@app.post(
+    "/api/v1/organizations/{tenant_id}/contacts",
+    tags=["contacts"],
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_contact(
+    tenant_id: str,
+    payload: ContactCreate,
+    request: Request,
+    identity: dict[str, Any] = Depends(current_identity),
+) -> dict[str, Any]:
+    """Create a contact without allowing the client to choose its tenant."""
+    try:
+        membership = request.app.state.store.get_membership(
+            identity["user"]["id"], tenant_id
+        )
+        if membership["role"] == "viewer":
+            raise HTTPException(status_code=403, detail="insufficient permissions")
+        item = request.app.state.store.create_contact(
+            tenant_id, **payload.model_dump()
+        )
+    except NotFoundError as exc:
+        raise HTTPException(status_code=404, detail="organization not found") from exc
+    return {"organization": membership, "item": item}
+
+
+@app.patch("/api/v1/organizations/{tenant_id}/contacts/{contact_id}", tags=["contacts"])
+async def patch_contact(
+    tenant_id: str,
+    contact_id: str,
+    payload: ContactUpdate,
+    request: Request,
+    identity: dict[str, Any] = Depends(current_identity),
+) -> dict[str, Any]:
+    """Update an existing contact within the caller's tenant."""
+    try:
+        membership = request.app.state.store.get_membership(
+            identity["user"]["id"], tenant_id
+        )
+        if membership["role"] == "viewer":
+            raise HTTPException(status_code=403, detail="insufficient permissions")
+        updates = payload.model_dump(exclude_unset=True)
+        if not updates:
+            raise HTTPException(status_code=422, detail="at least one field is required")
+        if any(value is None for value in updates.values()):
+            raise HTTPException(status_code=422, detail="contact fields cannot be null")
+        item = request.app.state.store.update_contact(
+            tenant_id, contact_id, **updates
+        )
+    except NotFoundError as exc:
+        raise HTTPException(status_code=404, detail="contact not found") from exc
+    return {"organization": membership, "item": item}
+
+
+@app.get("/api/v1/organizations/{tenant_id}/calls", tags=["calls"])
+async def list_calls(
+    tenant_id: str,
+    request: Request,
+    outcome: Literal["in_progress", "completed", "missed", "failed"] | None = None,
+    limit: int = Query(default=50, ge=1, le=100),
+    identity: dict[str, Any] = Depends(current_identity),
+) -> dict[str, Any]:
+    """Read call metadata for one tenant; transcript/audio are not exposed."""
+    try:
+        membership = request.app.state.store.get_membership(
+            identity["user"]["id"], tenant_id
+        )
+        items = request.app.state.store.list_calls(
+            tenant_id, outcome=outcome, limit=limit
+        )
+    except NotFoundError as exc:
+        raise HTTPException(status_code=404, detail="organization not found") from exc
+    return {"organization": membership, "items": items, "count": len(items)}
 
 
 @app.get("/api/v1/organizations/{tenant_id}/requests", tags=["requests"])
