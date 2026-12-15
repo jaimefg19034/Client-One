@@ -13,7 +13,7 @@ Client One será un SaaS multisectorial: un núcleo común de recepción convers
 - No integrar servicios de pago ni desplegar recursos facturables sin aprobación.
 
 ## Estado
-Fase inicial: backend multiempresa con sesiones, permisos por rol y rutas privadas para perfiles, contactos, solicitudes e historial de llamadas. El receptor de webhooks de LiveKit ya verifica firmas y procesa eventos de sala de forma idempotente; todavía faltan la creación de salas, el despacho del agente y la conexión de sus herramientas al backend. El agente de voz de prueba vive en LiveKit Cloud, separado de esta API.
+Fase inicial: backend multiempresa con sesiones, permisos por rol y rutas privadas para perfiles, contactos, solicitudes e historial de llamadas. El receptor de webhooks de LiveKit ya verifica firmas y procesa eventos de sala de forma idempotente; todavía faltan la creación de salas, el despacho del agente y la conexión de sus herramientas al backend. Existe una capa `AgentOperations` que obtiene contexto y crea solicitudes a partir de una sala confiable, pero todavía no está registrada como herramienta del agente. El agente de voz de prueba vive en LiveKit Cloud, separado de esta API.
 
 ## Arquitectura prevista
 
