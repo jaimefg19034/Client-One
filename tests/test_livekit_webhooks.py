@@ -1,0 +1,163 @@
+import base64
+import hashlib
+from datetime import timedelta
+
+import pytest
+from fastapi.testclient import TestClient
+from livekit.api import AccessToken
+
+from app.main import app
+
+
+API_KEY = "client-one-test-key"
+API_SECRET = "client-one-test-secret-with-enough-entropy"
+
+
+@pytest.fixture
+def api(tmp_path, monkeypatch):
+    monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "livekit-webhooks.sqlite3"))
+    monkeypatch.setenv("LIVEKIT_API_KEY", API_KEY)
+    monkeypatch.setenv("LIVEKIT_API_SECRET", API_SECRET)
+    with TestClient(app) as client:
+        yield client, client.app.state.store
+
+
+def sign(body: str, *, secret: str = API_SECRET, key: str = API_KEY) -> str:
+    digest = base64.b64encode(hashlib.sha256(body.encode("utf-8")).digest()).decode()
+    return (
+        AccessToken(key, secret)
+        .with_identity("livekit-webhook")
+        .with_sha256(digest)
+        .with_ttl(timedelta(minutes=5))
+        .to_jwt()
+    )
+
+
+def send(client, body: str, token: str):
+    return client.post(
+        "/webhooks/livekit",
+        content=body,
+        headers={
+            "Content-Type": "application/webhook+json",
+            "Authorization": token,
+        },
+    )
+
+
+def test_signed_room_finished_webhook_closes_only_its_mapped_call(api):
+    client, store = api
+    organization = store.register_owner(
+        company_name="ClimaNova",
+        slug="climanova-livekit",
+        email="livekit@example.com",
+        password="a-long-test-password-123",
+    )
+    call = store.create_livekit_call(
+        organization["organization"]["id"], room_name="client-one-call-001"
+    )
+    body = (
+        '{"id":"evt-room-finished-001","event":"room_finished",'
+        '"room":{"name":"client-one-call-001"}}'
+    )
+
+    response = send(client, body, sign(body))
+    saved = store.get_call(organization["organization"]["id"], call["id"])
+
+    assert response.status_code == 200
+    assert response.json()["processing"] == "processed"
+    assert saved["outcome"] == "completed"
+    assert saved["ended_at"] is not None
+
+
+def test_duplicate_livekit_webhook_is_acknowledged_without_reapplying(api):
+    client, store = api
+    organization = store.register_owner(
+        company_name="Empresa", slug="empresa-duplicate-event",
+        email="duplicate@example.com", password="a-long-test-password-123",
+    )
+    call = store.create_livekit_call(
+        organization["organization"]["id"], room_name="duplicate-room"
+    )
+    body = (
+        '{"id":"evt-duplicate-001","event":"room_finished",'
+        '"room":{"name":"duplicate-room"}}'
+    )
+    token = sign(body)
+
+    first = send(client, body, token)
+    second = send(client, body, token)
+
+    assert first.status_code == 200
+    assert second.status_code == 200
+    assert first.json()["duplicate"] is False
+    assert second.json()["duplicate"] is True
+    assert store.get_call(organization["organization"]["id"], call["id"])["outcome"] == "completed"
+
+
+def test_webhook_rejects_tampered_body(api):
+    client, store = api
+    body = '{"id":"evt-tampered-001","event":"room_finished","room":{"name":"x"}}'
+    token = sign(body)
+    tampered = body.replace("room_finished", "room_started")
+
+    response = send(client, tampered, token)
+    assert response.status_code == 401
+
+
+def test_webhook_rejects_token_signed_by_another_project(api):
+    client, store = api
+    body = '{"id":"evt-wrong-key-001","event":"room_started","room":{"name":"x"}}'
+    token = sign(body, secret="wrong-project-secret")
+
+    response = send(client, body, token)
+    assert response.status_code == 401
+
+
+def test_unknown_room_is_recorded_but_never_attached_to_a_tenant(api):
+    client, store = api
+    body = (
+        '{"id":"evt-unknown-room-001","event":"room_finished",'
+        '"room":{"name":"unmapped-room"}}'
+    )
+
+    response = send(client, body, sign(body))
+
+    assert response.status_code == 200
+    assert response.json()["processing"] == "unknown_room"
+
+
+def test_webhook_requires_livekit_content_type(api):
+    client, store = api
+    response = client.post(
+        "/webhooks/livekit",
+        content="{}",
+        headers={"Content-Type": "application/json"},
+    )
+    assert response.status_code == 415
+
+
+def test_webhook_returns_unavailable_when_secrets_are_not_configured(api, monkeypatch):
+    client, store = api
+    monkeypatch.delenv("LIVEKIT_API_KEY")
+    monkeypatch.delenv("LIVEKIT_API_SECRET")
+    body = '{"id":"evt-unconfigured-001","event":"room_started","room":{"name":"x"}}'
+
+    response = send(client, body, sign(body))
+
+    assert response.status_code == 503
+
+
+def test_room_name_is_globally_unique_across_tenants(api):
+    client, store = api
+    first = store.register_owner(
+        company_name="Empresa uno", slug="empresa-uno-room-unique",
+        email="one-room@example.com", password="a-long-test-password-123",
+    )
+    second = store.register_owner(
+        company_name="Empresa dos", slug="empresa-dos-room-unique",
+        email="two-room@example.com", password="a-long-test-password-123",
+    )
+    store.create_livekit_call(first["organization"]["id"], room_name="globally-unique-room")
+
+    with pytest.raises(Exception):
+        store.create_livekit_call(second["organization"]["id"], room_name="globally-unique-room")
