@@ -196,8 +196,8 @@ class ClientOneStore:
 
     @staticmethod
     def _hash_password(password: str, salt: bytes | None = None) -> str:
-        if len(password) < 12:
-            raise ValueError("password must contain at least 12 characters")
+        if not 12 <= len(password) <= 1024:
+            raise ValueError("password must contain between 12 and 1024 characters")
         import base64
         salt = salt or secrets.token_bytes(16)
         digest = hashlib.scrypt(
