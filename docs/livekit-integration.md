@@ -1,0 +1,59 @@
+# LiveKit integration contract
+
+Status: design note only. No LiveKit webhook endpoint or agent-to-backend tool is active yet.
+
+## Verified webhook protocol
+
+LiveKit sends HTTP POST requests with content type `application/webhook+json`. The request body must be preserved as raw UTF-8 text for verification. The `Authorization` header contains a signed JWT whose `sha256` claim is the base64-encoded SHA-256 digest of the exact request body.
+
+Use LiveKit's official Python server SDK `WebhookReceiver` with `TokenVerifier` to validate and decode the event. Do not replace this with a hand-written JWT parser or compare only an unsigned room ID. Keep the API key and secret in server-side environment secrets, never in the browser or repository.
+
+Official implementation reference:
+- [LiveKit Webhooks & events](https://docs.livekit.io/intro/basics/rooms-participants-tracks/webhooks-events/)
+- [Official Python SDK webhook receiver](https://github.com/livekit/python-sdks/blob/main/livekit-api/livekit/api/webhook.py)
+- [Official Python SDK webhook example](https://github.com/livekit/python-sdks/blob/main/examples/webhook.py)
+
+## Event delivery and idempotency
+
+LiveKit retries transient webhook failures, but delivery is not guaranteed. The receiver must therefore:
+1. Verify the JWT and raw-body hash before parsing or acting on the event.
+2. Persist the LiveKit event ID under a unique constraint before applying effects.
+3. Return success for a previously processed event ID without applying its effects twice.
+4. Commit the event receipt and call-state update atomically.
+5. Keep processing fast; enqueue slow downstream work in the existing transactional outbox.
+6. Avoid assuming global ordering. Agent job events can arrive out of order; use the event's job-state update timestamp where applicable.
+
+Relevant room and participant events include `room_started`, `room_finished`, `participant_joined`, and `participant_left`. Agent job events are available in LiveKit Cloud, with SDK-version requirements documented by LiveKit.
+
+## Tenant binding
+
+Never trust a tenant ID supplied in an unsigned request body, participant identity, room name, or browser parameter.
+
+Before a room can affect business data, Client One must create a server-side mapping from a generated LiveKit room identifier to exactly one tenant and one call record. Enforce global uniqueness of the LiveKit room identifier. Webhook processing must look up this mapping after signature verification; unknown rooms are acknowledged safely and recorded for investigation, not attached to a tenant by guesswork.
+
+The future room/token creation path must write this mapping before dispatching the agent or allowing a caller to join. If room creation fails, the mapping must be rolled back or marked as failed.
+
+## Event-to-domain behavior
+
+- `room_started`: mark the mapped call as started if it is not already started.
+- `room_finished`: finalize the mapped call once, using a conservative outcome derived from verified agent/call state. Do not claim a booking or customer action from room closure alone.
+- `participant_joined` / `participant_left`: update operational diagnostics only; do not infer caller identity from an arbitrary participant.
+- `agent_job_pending` / `agent_job_started` / `agent_job_ended`: record agent execution status separately from customer call outcome. A job may end without the agent joining, and repeated job-ended events can refer to the same attempt.
+
+## Privacy and retention
+
+Do not store raw webhook bodies indefinitely. Persist the minimum event ID, event type, room mapping, timestamps, verification outcome, and sanitized processing result needed for idempotency and support. Never log the Authorization header, API secret, raw phone numbers, transcripts, or complete webhook payloads.
+
+Call summaries and any future transcripts need explicit retention rules and role-aware access. Audio recording must remain disabled until a separate consent, retention, access-control, and legal review is complete.
+
+## Implementation gates
+
+- Add the official `livekit-api` Python dependency with a bounded version range and lock/CI verification.
+- Add a unique LiveKit room mapping and webhook receipt table.
+- Implement raw-body signature verification using the official SDK.
+- Add idempotent room/job event processing and tenant-bound call updates.
+- Test valid signature, invalid signature, body tampering, duplicate delivery, unknown room, out-of-order job events, and cross-tenant room mapping.
+- Configure a LiveKit Cloud webhook URL only after a secure HTTPS deployment exists.
+- Connect the agent's backend tools only after authenticated tenant context and permission checks are available.
+
+No LiveKit credentials, webhook URLs, or external services are configured by this document.
