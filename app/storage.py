@@ -30,6 +30,9 @@ class AuthenticationError(ValueError):
     """Raised when credentials or a session are invalid."""
 
 
+MAX_AGENT_REQUESTS_PER_CALL = 10
+
+
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
@@ -709,6 +712,13 @@ class ClientOneStore:
 
             if binding["outcome"] != "in_progress":
                 raise ConflictError("call is no longer active")
+            request_count = db.execute(
+                """SELECT COUNT(*) FROM service_requests
+                   WHERE tenant_id=? AND call_id=?""",
+                (binding["tenant_id"], binding["call_id"]),
+            ).fetchone()[0]
+            if request_count >= MAX_AGENT_REQUESTS_PER_CALL:
+                raise ConflictError("call has reached its request creation limit")
 
             db.execute(
                 """INSERT INTO service_requests(
@@ -740,6 +750,8 @@ class ClientOneStore:
                     json.dumps(
                         {
                             "request_id": request_id,
+                            "call_id": binding["call_id"],
+                            "source": "livekit_agent",
                             "category": clean_category,
                             "urgency": urgency,
                         },
