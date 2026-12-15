@@ -9,6 +9,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from contextlib import asynccontextmanager
 from typing import Any, Literal
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from livekit.api import TokenVerifier, WebhookReceiver
 
@@ -114,6 +115,20 @@ class ProfileUpdate(BaseModel):
     public_phone: str | None = Field(default=None, max_length=40)
     opening_hours: dict[str, Any] | None = None
     services: list[str] | None = Field(default=None, max_length=100)
+
+    @field_validator("timezone")
+    @classmethod
+    def validate_timezone(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        if not value:
+            raise ValueError("timezone must be a valid IANA timezone")
+        try:
+            ZoneInfo(value)
+        except ZoneInfoNotFoundError as exc:
+            raise ValueError("timezone must be a valid IANA timezone") from exc
+        return value
 
 
 @asynccontextmanager
