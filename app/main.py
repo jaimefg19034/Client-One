@@ -6,7 +6,7 @@ import json
 import hmac
 import re
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from contextlib import asynccontextmanager
 from typing import Any, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -20,6 +20,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from app.storage import (AuthenticationError, ClientOneStore, ConflictError, NotFoundError, validate_opening_hours)
 from app.livekit_sessions import LiveKitNotConfigured, start_livekit_session
 from app.agent_tools import AgentOperations
+from app.calendar import CalendarExceptionStore, validate_daily_intervals
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -184,10 +185,35 @@ class AppointmentCreate(BaseModel):
         return value
 
 
+class CalendarExceptionUpsert(BaseModel):
+    """A dated replacement schedule; an empty interval list closes the day."""
+    model_config = ConfigDict(extra="forbid")
+
+    intervals: list[dict[str, str]] = Field(max_length=10)
+    label: str | None = Field(default=None, max_length=160)
+
+    @field_validator("intervals")
+    @classmethod
+    def validate_intervals(cls, value: list[dict[str, str]]) -> list[dict[str, str]]:
+        try:
+            return validate_daily_intervals(value)
+        except ValueError as exc:
+            raise ValueError(str(exc)) from exc
+
+    @field_validator("label")
+    @classmethod
+    def normalize_label(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        return value or None
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     database_path = os.getenv("DATABASE_PATH", "./data/client_one.sqlite3")
     app.state.store = ClientOneStore(database_path)
+    app.state.calendar = CalendarExceptionStore(database_path)
     app.state.store.cleanup_expired_sessions()
     yield
 
@@ -908,3 +934,90 @@ async def cancel_appointment(
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     return {"organization": membership, "item": item}
 
+
+
+@app.get(
+    "/api/v1/organizations/{tenant_id}/calendar/exceptions",
+    tags=["calendar"],
+)
+async def list_calendar_exceptions(
+    tenant_id: str,
+    request: Request,
+    date_from: date = Query(...),
+    date_to: date = Query(...),
+    identity: dict[str, Any] = Depends(current_identity),
+) -> dict[str, Any]:
+    """List dated opening-hour overrides without exposing other tenants."""
+    try:
+        membership = request.app.state.store.get_membership(
+            identity["user"]["id"], tenant_id
+        )
+        items = request.app.state.calendar.list_for_range(
+            tenant_id, date_from, date_to
+        )
+    except NotFoundError as exc:
+        raise HTTPException(status_code=404, detail="organization not found") from exc
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail="organization not found") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {"organization": membership, "items": items, "count": len(items)}
+
+
+@app.put(
+    "/api/v1/organizations/{tenant_id}/calendar/exceptions/{exception_date}",
+    tags=["calendar"],
+)
+async def upsert_calendar_exception(
+    tenant_id: str,
+    exception_date: date,
+    payload: CalendarExceptionUpsert,
+    request: Request,
+    identity: dict[str, Any] = Depends(current_identity),
+) -> dict[str, Any]:
+    """Create or replace one dated schedule override; owner/admin only."""
+    try:
+        membership = request.app.state.store.get_membership(
+            identity["user"]["id"], tenant_id
+        )
+        if membership["role"] not in {"owner", "admin"}:
+            raise HTTPException(status_code=403, detail="insufficient permissions")
+        item = request.app.state.calendar.upsert(
+            tenant_id,
+            exception_date,
+            intervals=payload.intervals,
+            label=payload.label,
+            actor_user_id=identity["user"]["id"],
+        )
+    except NotFoundError as exc:
+        raise HTTPException(status_code=404, detail="organization not found") from exc
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail="organization not found") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {"organization": membership, "item": item}
+
+
+@app.delete(
+    "/api/v1/organizations/{tenant_id}/calendar/exceptions/{exception_date}",
+    tags=["calendar"],
+)
+async def delete_calendar_exception(
+    tenant_id: str,
+    exception_date: date,
+    request: Request,
+    identity: dict[str, Any] = Depends(current_identity),
+) -> dict[str, Any]:
+    """Remove a dated override, restoring the regular weekly opening hours."""
+    try:
+        membership = request.app.state.store.get_membership(
+            identity["user"]["id"], tenant_id
+        )
+        if membership["role"] not in {"owner", "admin"}:
+            raise HTTPException(status_code=403, detail="insufficient permissions")
+        request.app.state.calendar.delete(tenant_id, exception_date)
+    except NotFoundError as exc:
+        raise HTTPException(status_code=404, detail="organization not found") from exc
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail="calendar exception not found") from exc
+    return {"organization": membership, "deleted": True}
