@@ -33,6 +33,41 @@ class AuthenticationError(ValueError):
 
 MAX_AGENT_REQUESTS_PER_CALL = 10
 
+WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+
+
+def validate_opening_hours(value: Any) -> dict[str, list[dict[str, str]]]:
+    """Validate weekly local opening intervals; timezone conversion happens at scheduling time."""
+    if not isinstance(value, dict) or set(value) != set(WEEKDAYS):
+        raise ValueError("opening_hours must contain exactly the seven weekday keys")
+    normalized: dict[str, list[dict[str, str]]] = {}
+    for day in WEEKDAYS:
+        intervals = value[day]
+        if not isinstance(intervals, list):
+            raise ValueError(f"opening_hours.{day} must be a list")
+        clean: list[dict[str, str]] = []
+        previous_end = -1
+        for interval in intervals:
+            if not isinstance(interval, dict) or set(interval) != {"start", "end"}:
+                raise ValueError(f"opening_hours.{day} intervals require start and end")
+            start, end = interval["start"], interval["end"]
+            if not isinstance(start, str) or not isinstance(end, str):
+                raise ValueError("opening hours must use HH:MM strings")
+            if not re.fullmatch(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]", start) or not re.fullmatch(
+                r"(?:[01][0-9]|2[0-3]):[0-5][0-9]", end
+            ):
+                raise ValueError("opening hours must use strict 24-hour HH:MM")
+            start_min = int(start[:2]) * 60 + int(start[3:])
+            end_min = int(end[:2]) * 60 + int(end[3:])
+            if start_min >= end_min:
+                raise ValueError("opening interval start must be before end")
+            if start_min < previous_end:
+                raise ValueError("opening intervals must be sorted and non-overlapping")
+            previous_end = end_min
+            clean.append({"start": start, "end": end})
+        normalized[day] = clean
+    return normalized
+
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
@@ -483,8 +518,11 @@ class ClientOneStore:
                     ZoneInfo(value)
                 except (ZoneInfoNotFoundError, ValueError) as exc:
                     raise ValueError("timezone must be a valid IANA timezone") from exc
-            if key in {"opening_hours", "services"}:
-                values[f"{key}_json"] = json.dumps(value, ensure_ascii=False)
+            if key == "opening_hours":
+                value = validate_opening_hours(value)
+                values["opening_hours_json"] = json.dumps(value, ensure_ascii=False)
+            elif key == "services":
+                values["services_json"] = json.dumps(value, ensure_ascii=False)
             else:
                 values[key] = value
         values["updated_at"] = _now()
