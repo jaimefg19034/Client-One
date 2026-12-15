@@ -7,6 +7,7 @@ Client One registra eventos de negocio en `automation_events` dentro de la misma
 | Evento | Cuándo se crea | Datos incluidos |
 | --- | --- | --- |
 | `service_request.created` | Se crea una solicitud, desde el panel/API o desde Alex | ID de solicitud, llamada (cuando existe), categoría, urgencia y origen |
+| `service_request.status_changed` | Una solicitud cambia de estado desde el panel/API | ID de solicitud, estado anterior y nuevo estado |
 | `call.completed` | Un webhook firmado `room_finished` cierra una llamada activa | ID de llamada, sala, resultado y origen |
 | `call.failed` / `call.missed` / `call.completed` | El backend finaliza una llamada por fallo de despacho o por un cierre operativo | ID de llamada, resultado y origen |
 
