@@ -125,7 +125,9 @@ def test_profile_rejects_unknown_iana_timezone_without_changing_saved_value(api)
     headers = {"Authorization": f"Bearer {owner['access_token']}"}
 
     invalid = client.patch(url, headers=headers, json={"timezone": "Mars/Olympus"})
+    malformed = client.patch(url, headers=headers, json={"timezone": "../../etc/passwd"})
     assert invalid.status_code == 422
+    assert malformed.status_code == 422
     assert store.get_profile(tenant_id)["timezone"] == "Europe/Madrid"
 
     valid = client.patch(url, headers=headers, json={"timezone": "Europe/Paris"})
