@@ -13,18 +13,20 @@ from app.storage import ClientOneStore, ConflictError
 class AgentOperations:
     """A narrow capability object bound to exactly one active LiveKit room."""
 
-    def __init__(self, store: ClientOneStore, *, room_name: str):
+    def __init__(self, store: ClientOneStore, *, room_name: str, service_catalog: Any | None = None):
         clean_room = room_name.strip()
         if not clean_room or len(clean_room) > 128:
             raise ValueError("invalid LiveKit room name")
         self._store = store
         self._room_name = clean_room
+        self._service_catalog = service_catalog
 
     def get_business_context(self) -> dict[str, Any]:
         """Return only the company context needed to handle this call."""
         context = self._store.get_livekit_call_context(self._room_name)
         if context["outcome"] != "in_progress":
             raise ConflictError("call is no longer active")
+        service_tenant_id = context["tenant_id"]
         return {
             "business_name": context["organization_name"],
             "sector": context["sector"],
@@ -32,7 +34,10 @@ class AgentOperations:
             "timezone": context["timezone"],
             "tone": context["tone"],
             "opening_hours": context["opening_hours"],
-            "services": context["services"],
+            "services": (
+                self._service_catalog.list(context["tenant_id"], active_only=True)
+                if self._service_catalog is not None else context["services"]
+            ),
         }
 
     def create_service_request(
