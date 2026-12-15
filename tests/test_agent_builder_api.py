@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import json
-
 from fastapi.testclient import TestClient
 
 from app.main import app
@@ -61,7 +59,6 @@ def test_builder_request_creates_only_in_room_mapped_tenant(monkeypatch, tmp_pat
     monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "builder-request.sqlite3"))
     monkeypatch.setenv("CLIENT_ONE_AGENT_BUILDER_SECRET", SECRET)
     body = {
-        "operation_id": "builder-call-001",
         "category": "averia",
         "description": "El equipo no enfría",
         "urgency": "high",
@@ -114,7 +111,6 @@ def test_builder_request_rejects_tenant_override(monkeypatch, tmp_path):
             "/internal/v1/livekit/builder/requests",
             headers=builder_headers(),
             json={
-                "operation_id": "tenant-override",
                 "category": "consulta",
                 "description": "Intento de elegir tenant",
                 "tenant_id": "attacker-controlled",
