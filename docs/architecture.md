@@ -44,4 +44,12 @@ Every business query requires a `tenant_id`. Composite foreign keys prevent a re
 
 ## n8n decision
 
-Do not make n8n a runtime dependency for core reception. Keep an adapter boundary so customers can use n8n, a native Client One worker, or another provider. Self-hosting n8n may avoid a per-execution subscription, but it still requires compute, updates, monitoring and security operations. Review n8n's current license before embedding it in a commercial multi-tenant hosted product; a customer's separately operated instance and Client One's hosted offering are different licensing scenarios.
+Do not make n8n a runtime dependency for core reception. The signed webhook adapter is optional: it can target a trusted, customer-managed n8n instance or another automation endpoint. Client One must continue to work if that endpoint is down.
+
+The licensing distinction matters for this SaaS:
+- Under n8n's Sustainable Use License, the official FAQ says an organization may build and run workflows for clients on its own instance when clients only receive outputs and cannot access or change workflow logic.
+- If customers build or configure their own automations through n8n's editor, Client One's own interface, API, MCP or an AI agent, n8n says a commercial/Enterprise license is required.
+- Hosting n8n as a service or white-labelling it also requires a commercial license.
+- n8n says installing and managing it on a client's own server is permitted under the FAQ's stated conditions; the client chooses the applicable license.
+
+Therefore, the safest zero-license-cost route is not to bundle a shared n8n instance into Client One or expose workflow-building features powered by it. We can support a customer's own n8n instance as an optional integration, or operate our own internal workflows after reviewing the license. If Client One later wants a hosted, customer-configurable automation builder, budget for a commercial agreement or build those native automation features ourselves. Self-hosting still has infrastructure, monitoring, security and maintenance costs.
