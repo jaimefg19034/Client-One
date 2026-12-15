@@ -217,3 +217,37 @@ def test_rejected_request_status_change_does_not_emit_event(store):
         ).fetchone()[0]
     assert count == 0
 
+def test_outbox_dead_letters_repeatedly_abandoned_worker_leases(store):
+    org = store.create_organization("Empresa", "empresa-abandoned-leases")
+    store.create_request(org["id"], category="consulta", description="Horario")
+    first = store.claim_next_automation_event(max_attempts=2)
+    assert first["attempts"] == 1
+
+    with store._connect() as db:
+        db.execute(
+            """UPDATE automation_events SET locked_at='2000-01-01T00:00:00+00:00'
+               WHERE id=? AND tenant_id=?""",
+            (first["id"], org["id"]),
+        )
+
+    second = store.claim_next_automation_event(max_attempts=2)
+    assert second["id"] == first["id"]
+    assert second["attempts"] == 2
+
+    with store._connect() as db:
+        db.execute(
+            """UPDATE automation_events SET locked_at='2000-01-01T00:00:00+00:00'
+               WHERE id=? AND tenant_id=?""",
+            (first["id"], org["id"]),
+        )
+
+    assert store.claim_next_automation_event(max_attempts=2) is None
+    with store._connect() as db:
+        event = db.execute(
+            "SELECT status,last_error,locked_at FROM automation_events WHERE id=?",
+            (first["id"],),
+        ).fetchone()
+    assert event["status"] == "failed"
+    assert event["last_error"] == "worker_lease_expired:max_attempts"
+    assert event["locked_at"] is None
+
