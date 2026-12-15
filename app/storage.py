@@ -16,6 +16,7 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Iterator
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 
 class NotFoundError(LookupError):
@@ -448,6 +449,14 @@ class ClientOneStore:
             return self.get_profile(tenant_id)
         values: dict[str, Any] = {}
         for key, value in fields.items():
+            if key == "timezone":
+                if not isinstance(value, str) or not value.strip():
+                    raise ValueError("timezone must be a valid IANA timezone")
+                value = value.strip()
+                try:
+                    ZoneInfo(value)
+                except ZoneInfoNotFoundError as exc:
+                    raise ValueError("timezone must be a valid IANA timezone") from exc
             if key in {"opening_hours", "services"}:
                 values[f"{key}_json"] = json.dumps(value, ensure_ascii=False)
             else:
