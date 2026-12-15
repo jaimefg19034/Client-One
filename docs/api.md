@@ -25,6 +25,7 @@ The token is resolved against a server-side SHA-256 hash. Expired and revoked se
 | PATCH | `/api/v1/organizations/{tenant_id}/profile` | Owner/admin |
 | GET | `/api/v1/organizations/{tenant_id}/requests` | Tenant members |
 | POST | `/api/v1/organizations/{tenant_id}/requests` | Owner/admin/operator |
+| PATCH | `/api/v1/organizations/{tenant_id}/requests/{request_id}/status` | Owner/admin/operator |
 
 A tenant that the user does not belong to returns the same 404 response as an unknown tenant. A viewer cannot modify company configuration or create operational requests.
 
@@ -37,6 +38,8 @@ Only these fields are accepted: `sector`, `language`, `timezone`, `tone`, `publi
 The create payload accepts category, description, urgency, optional contact/call IDs and preferred contact time. The backend scopes the operation to the selected tenant and relies on composite foreign keys to reject references owned by another tenant.
 
 An optional `Idempotency-Key` header makes retries safe within one tenant. Reusing the same key with the same request returns the existing request; reusing it with different request data returns 409. The request and its automation outbox event are committed together.
+
+Status changes use the existing state machine; illegal transitions return 409 and requests outside the tenant return 404. Viewers cannot change request state.
 
 List filters support the request statuses `new`, `in_progress`, `waiting`, `resolved`, and `cancelled`; page size is limited to 100.
 
