@@ -53,6 +53,21 @@ The signed canonical message is the UTF-8 encoding of five newline-separated fie
 
 The worker must derive `room_name` from its trusted LiveKit job context. The API does not accept tenant or call identifiers in the JSON body. Missing/weak configuration returns 503; invalid signatures or stale timestamps return 401; nonce reuse returns 409. These endpoints are implemented, but no worker-side signer, deployed worker or live agent tool registration is configured yet.
 
+## LiveKit Agent Builder routes
+
+The Agent Builder can call these server-side HTTP tools using its secret and metadata templates. The backend requires:
+- `Authorization: Bearer {{secrets.CLIENT_ONE_AGENT_BUILDER_SECRET}}`
+- `X-Client-One-Room: {{metadata.room_name}}`
+
+The authenticated session endpoint injects the generated room name into dispatch metadata. Configure a string metadata field called `room_name` in the Agent Builder Advanced tab and use it only in the `X-Client-One-Room` header; do not expose it as an LLM tool argument. Store the same random secret (at least 32 UTF-8 bytes) in the API environment and LiveKit secrets store.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/internal/v1/livekit/builder/context` | Read business context for the room in the trusted header |
+| POST | `/internal/v1/livekit/builder/requests` | Create an idempotent request for that room |
+
+The request tool accepts `category`, `description`, `urgency`, and `preferred_contact_time`; it does not accept a tenant, call, or operation ID. The backend generates a deterministic idempotency fingerprint from the request contents and mapped room. This intentionally merges identical requests in the same call to prevent duplicate creation on tool retries. Missing/weak secret returns 503; invalid bearer credentials or room headers return 401. These endpoints are intended for LiveKit Builder HTTP tools, not browser clients.
+
 ## Profile updates
 
 Only these fields are accepted: `sector`, `language`, `timezone`, `tone`, `public_phone`, `opening_hours`, and `services`. Unknown properties are rejected. Required profile values cannot be cleared with null; `public_phone` can.
