@@ -1,6 +1,17 @@
 # LiveKit integration contract
 
-Status: design note only. No LiveKit webhook endpoint or agent-to-backend tool is active yet.
+Status: signed webhook receiver and idempotent room-finish processing are implemented. Room creation/dispatch, agent-to-backend tools, and a public HTTPS webhook deployment are not implemented.
+
+## Implemented now
+
+- `POST /webhooks/livekit` accepts only `application/webhook+json`, limits the body to 1 MiB, preserves raw UTF-8 bytes, and verifies the JWT/body hash with the official `livekit-api` SDK.
+- The endpoint fails closed with 503 when project credentials are absent and 401 for invalid signatures.
+- SQLite stores globally unique room-to-tenant/call bindings and unique webhook event IDs.
+- Duplicate event IDs are acknowledged without applying effects again. Unknown room names are recorded but never assigned to a tenant.
+- A verified `room_finished` event closes the mapped call once. Other verified event types are recorded without changing call state.
+- Automated tests cover signed success, duplicate delivery, body tampering, wrong project secret, unknown rooms, content type, missing configuration, and global room-name uniqueness.
+
+The receiver is not publicly reachable until Client One has a secure HTTPS deployment and the webhook URL is configured in LiveKit Cloud. The application does not yet create rooms or dispatch agents, so a trusted backend call-creation flow must create the room mapping before LiveKit can update that call.
 
 ## Verified webhook protocol
 
