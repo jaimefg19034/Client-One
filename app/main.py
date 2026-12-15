@@ -33,6 +33,16 @@ class AgentServiceRequestCreate(BaseModel):
     preferred_contact_time: str | None = Field(default=None, max_length=120)
 
 
+class AgentBuilderServiceRequestCreate(BaseModel):
+    """Builder tool payload; the server creates its own idempotency identifier."""
+    model_config = ConfigDict(extra="forbid")
+
+    category: str = Field(min_length=1, max_length=80)
+    description: str = Field(min_length=1, max_length=2000)
+    urgency: Literal["low", "normal", "high", "emergency"] = "normal"
+    preferred_contact_time: str | None = Field(default=None, max_length=120)
+
+
 class ContactCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -329,15 +339,24 @@ async def get_builder_business_context(
     status_code=status.HTTP_201_CREATED,
 )
 async def create_builder_service_request(
-    payload: AgentServiceRequestCreate,
+    payload: AgentBuilderServiceRequestCreate,
     request: Request,
 ) -> dict[str, Any]:
     """Create a request for the room trusted by Builder's templated secret headers."""
     room_name = await verify_agent_builder_request(request)
     try:
+        payload_data = payload.model_dump()
+        fingerprint = hashlib.sha256(
+            __import__("json").dumps(
+                payload_data, sort_keys=True, ensure_ascii=False, separators=(",", ":")
+            ).encode("utf-8")
+        ).hexdigest()
         return AgentOperations(
             request.app.state.store, room_name=room_name
-        ).create_service_request(**payload.model_dump())
+        ).create_service_request(
+            operation_id="builder-" + fingerprint,
+            **payload_data,
+        )
     except NotFoundError as exc:
         raise HTTPException(status_code=404, detail="room not found") from exc
     except ConflictError as exc:
