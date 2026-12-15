@@ -20,6 +20,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from app.storage import (AuthenticationError, ClientOneStore, ConflictError, NotFoundError, validate_opening_hours)
 from app.livekit_sessions import LiveKitNotConfigured, start_livekit_session
 from app.agent_tools import AgentOperations
+from app.scheduling import generate_available_slots
 from app.calendar import CalendarExceptionStore, validate_daily_intervals
 
 bearer_scheme = HTTPBearer(auto_error=False)
@@ -1021,3 +1022,73 @@ async def delete_calendar_exception(
     except LookupError as exc:
         raise HTTPException(status_code=404, detail="calendar exception not found") from exc
     return {"organization": membership, "deleted": True}
+
+
+@app.get(
+    "/api/v1/organizations/{tenant_id}/calendar/availability",
+    tags=["calendar"],
+)
+async def get_calendar_availability(
+    tenant_id: str,
+    request: Request,
+    date_from: date = Query(...),
+    date_to: date = Query(...),
+    duration_minutes: int = Query(..., ge=1, le=720),
+    slot_step_minutes: int = Query(default=15, ge=1, le=240),
+    max_slots: int = Query(default=100, ge=1, le=500),
+    identity: dict[str, Any] = Depends(current_identity),
+) -> dict[str, Any]:
+    """Preview free tenant-wide slots; appointment creation must re-check conflicts."""
+    try:
+        membership = request.app.state.store.get_membership(
+            identity["user"]["id"], tenant_id
+        )
+        profile = request.app.state.store.get_profile(tenant_id)
+        if not profile["opening_hours"] or set(profile["opening_hours"]) != set(
+            ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+        ):
+            raise HTTPException(
+                status_code=409, detail="weekly opening hours are not configured"
+            )
+        zone = ZoneInfo(profile["timezone"])
+        range_start = datetime.combine(date_from, datetime.min.time(), tzinfo=zone)
+        range_end = datetime.combine(
+            date_to + timedelta(days=1), datetime.min.time(), tzinfo=zone
+        )
+        occupied = request.app.state.calendar.get_occupied_intervals(
+            tenant_id, range_start, range_end
+        )
+        exceptions = {
+            item["date"]: item["intervals"]
+            for item in request.app.state.calendar.list_for_range(
+                tenant_id, date_from, date_to
+            )
+        }
+        slots = generate_available_slots(
+            opening_hours=profile["opening_hours"],
+            timezone_name=profile["timezone"],
+            date_from=date_from,
+            date_to=date_to,
+            duration_minutes=duration_minutes,
+            occupied_intervals=occupied,
+            exceptions=exceptions,
+            slot_step_minutes=slot_step_minutes,
+            max_slots=max_slots,
+            not_before=datetime.now(timezone.utc),
+        )
+    except NotFoundError as exc:
+        raise HTTPException(status_code=404, detail="organization not found") from exc
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail="organization not found") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {
+        "organization": membership,
+        "timezone": profile["timezone"],
+        "duration_minutes": duration_minutes,
+        "resource_scope": "tenant",
+        "mode": "duration_preview",
+        "slots": slots,
+        "count": len(slots),
+        "booking_confirmation_required": True,
+    }
