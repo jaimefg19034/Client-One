@@ -19,7 +19,7 @@ def test_worker_client_signs_exact_body_and_calls_context_endpoint():
         timestamp = request.headers["X-Client-One-Timestamp"]
         nonce = request.headers["X-Client-One-Nonce"]
         signature = request.headers["X-Client-One-Signature"]
-        canonical = "\\n".join((
+        canonical = "\n".join((
             "GET",
             request.url.path,
             timestamp,
@@ -52,7 +52,7 @@ def test_worker_client_signs_compact_json_body_exactly():
         assert json.loads(body)["description"] == "La máquina no enfría"
         timestamp = request.headers["X-Client-One-Timestamp"]
         nonce = request.headers["X-Client-One-Nonce"]
-        canonical = "\\n".join((
+        canonical = "\n".join((
             "POST",
             request.url.path,
             timestamp,
