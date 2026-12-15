@@ -34,7 +34,7 @@ Every business query requires a `tenant_id`. Composite foreign keys prevent a re
 
 ## Authentication foundation and production gate
 
-The current code now includes an account/owner registration service, scrypt password hashes, opaque random bearer sessions stored only as SHA-256 hashes, 12-hour expiry, and server-side session revocation. Registration creates the company, owner membership and first session in one database transaction.
+The current code now includes an account/owner registration service, scrypt password hashes, opaque random bearer sessions stored only as SHA-256 hashes, 12-hour expiry, and server-side session revocation. Registration creates the company, owner membership and first session in one database transaction. The API supports explicit logout and prunes sessions expired or revoked for more than 30 days at startup, while preserving active sessions.
 
 These are service-layer foundations only. There are deliberately no public signup/login routes yet. The first private profile routes now use the session service and check tenant membership/role on every request. Before exposing public signup/login, add email verification, rate limiting and abuse controls, secure cookie/CSRF strategy for browser sessions, session rotation and recovery flows, and audit events. Extend the same authorization pattern to every new endpoint.
 
