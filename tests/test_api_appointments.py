@@ -229,3 +229,69 @@ def test_past_appointments_are_rejected(api):
     )
     assert response.status_code == 422
     assert store.list_appointments(tenant) == []
+
+def test_reschedule_appointment_moves_interval_and_emits_event(api):
+    client, store = api
+    owner = create_owner(store)
+    tenant = owner["organization"]["id"]
+    start, end = interval()
+    url = f"/api/v1/organizations/{tenant}/appointments"
+    headers = {"Authorization": f"Bearer {owner['access_token']}"}
+    created = client.post(url, headers=headers, json=payload(start, end))
+    appointment_id = created.json()["item"]["id"]
+    new_start = start + timedelta(days=1)
+    new_end = end + timedelta(days=1)
+
+    moved = client.patch(
+        f"{url}/{appointment_id}",
+        headers=headers,
+        json={"starts_at": new_start.isoformat(), "ends_at": new_end.isoformat()},
+    )
+    old_slot = client.post(url, headers=headers, json=payload(start, end))
+
+    assert moved.status_code == 200
+    assert moved.json()["item"]["starts_at"] == new_start.isoformat()
+    assert old_slot.status_code == 201
+    with store._connect() as db:
+        event = db.execute(
+            """SELECT payload_json FROM automation_events
+               WHERE tenant_id=? AND event_type='appointment.rescheduled'""",
+            (tenant,),
+        ).fetchone()
+    assert event is not None
+    assert appointment_id in event["payload_json"]
+
+
+def test_reschedule_cannot_overlap_another_booking_or_change_cancelled_booking(api):
+    client, store = api
+    owner = create_owner(store)
+    tenant = owner["organization"]["id"]
+    start, end = interval()
+    first = store.create_appointment(
+        tenant, service_name="Primera", starts_at=start, ends_at=end
+    )
+    second_start = start + timedelta(hours=2)
+    second = store.create_appointment(
+        tenant, service_name="Segunda",
+        starts_at=second_start, ends_at=second_start + timedelta(hours=1),
+    )
+    headers = {"Authorization": f"Bearer {owner['access_token']}"}
+    url = f"/api/v1/organizations/{tenant}/appointments"
+
+    overlap = client.patch(
+        f"{url}/{first['id']}",
+        headers=headers,
+        json={"starts_at": second_start.isoformat(),
+              "ends_at": (second_start + timedelta(hours=1)).isoformat()},
+    )
+    assert overlap.status_code == 409
+
+    cancelled = store.cancel_appointment(tenant, second["id"])
+    assert cancelled["status"] == "cancelled"
+    moved = client.patch(
+        f"{url}/{second['id']}",
+        headers=headers,
+        json={"starts_at": (second_start + timedelta(days=1)).isoformat(),
+              "ends_at": (second_start + timedelta(days=1, hours=1)).isoformat()},
+    )
+    assert moved.status_code == 409
