@@ -89,6 +89,7 @@ class ProfileUpdate(BaseModel):
 async def lifespan(app: FastAPI):
     database_path = os.getenv("DATABASE_PATH", "./data/client_one.sqlite3")
     app.state.store = ClientOneStore(database_path)
+    app.state.store.cleanup_expired_sessions()
     yield
 
 
