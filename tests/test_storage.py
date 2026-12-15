@@ -112,7 +112,8 @@ def test_outbox_retry_then_delivery(store):
     store.create_request(org["id"], category="cita", description="Revisión")
     event = store.claim_next_automation_event()
     assert store.retry_automation_event(
-        org["id"], event["id"], error="Temporal network failure", max_attempts=3
+        org["id"], event["id"], error="Temporal network failure", max_attempts=3,
+        retry_delay_seconds=0
     ) == "pending"
     retry = store.claim_next_automation_event()
     assert retry["id"] == event["id"]
@@ -140,3 +141,28 @@ def test_outbox_stops_retrying_after_max_attempts(store):
         org["id"], event["id"], error="failure", max_attempts=1
     ) == "failed"
     assert store.claim_next_automation_event() is None
+
+
+def test_outbox_recovers_event_after_worker_lease_expires(store):
+    org = store.create_organization("Empresa", "empresa")
+    store.create_request(org["id"], category="consulta", description="Horario")
+    first = store.claim_next_automation_event()
+    with store._connect() as db:
+        db.execute(
+            """UPDATE automation_events SET locked_at='2000-01-01T00:00:00+00:00'
+               WHERE id=? AND tenant_id=?""",
+            (first["id"], org["id"]),
+        )
+    recovered = store.claim_next_automation_event()
+    assert recovered["id"] == first["id"]
+    assert recovered["attempts"] == 2
+
+
+def test_outbox_rejects_negative_retry_delay(store):
+    org = store.create_organization("Empresa", "empresa")
+    store.create_request(org["id"], category="consulta", description="Horario")
+    event = store.claim_next_automation_event()
+    with pytest.raises(ValueError):
+        store.retry_automation_event(
+            org["id"], event["id"], error="bad", retry_delay_seconds=-1
+        )
