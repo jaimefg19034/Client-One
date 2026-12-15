@@ -17,7 +17,8 @@ Fase inicial: base técnica, autenticación de sesiones en la capa de servicio y
 
 ## Arquitectura prevista
 
-Decisiones técnicas y límites de seguridad: [docs/architecture.md](docs/architecture.md).
+Decisiones técnicas y límites de seguridad: [docs/architecture.md](docs/architecture.md).  
+Rutas HTTP, permisos y ejemplos de la API: [docs/api.md](docs/api.md).
 - `backend/`: API y lógica de negocio.
 - Persistencia inicial local para desarrollo; migración a PostgreSQL antes de producción.
 - LiveKit: transporte de voz y ejecución del agente.
