@@ -166,3 +166,52 @@ def test_outbox_rejects_negative_retry_delay(store):
         store.retry_automation_event(
             org["id"], event["id"], error="bad", retry_delay_seconds=-1
         )
+
+def test_request_status_change_emits_minimal_transactional_automation_event(store):
+    org = store.create_organization("Empresa", "empresa-status-event")
+    request = store.create_request(
+        org["id"], category="averia", description="Cliente no recibe calefacción"
+    )
+
+    updated = store.change_request_status(org["id"], request["id"], "in_progress")
+
+    assert updated["status"] == "in_progress"
+    with store._connect() as db:
+        events = db.execute(
+            """SELECT event_type,payload_json,idempotency_key
+               FROM automation_events
+               WHERE tenant_id=? AND event_type='service_request.status_changed'""",
+            (org["id"],),
+        ).fetchall()
+
+    assert len(events) == 1
+    assert events[0]["event_type"] == "service_request.status_changed"
+    payload = __import__("json").loads(events[0]["payload_json"])
+    assert payload == {
+        "request_id": request["id"],
+        "previous_status": "new",
+        "status": "in_progress",
+    }
+    assert "Cliente no recibe calefacción" not in events[0]["payload_json"]
+    assert events[0]["idempotency_key"].startswith(
+        f"service_request.status_changed:{request['id']}:"
+    )
+
+
+def test_rejected_request_status_change_does_not_emit_event(store):
+    org = store.create_organization("Empresa", "empresa-rejected-status")
+    request = store.create_request(
+        org["id"], category="consulta", description="Horario"
+    )
+
+    with pytest.raises(ConflictError):
+        store.change_request_status(org["id"], request["id"], "resolved")
+
+    with store._connect() as db:
+        count = db.execute(
+            """SELECT COUNT(*) FROM automation_events
+               WHERE tenant_id=? AND event_type='service_request.status_changed'""",
+            (org["id"],),
+        ).fetchone()[0]
+    assert count == 0
+
