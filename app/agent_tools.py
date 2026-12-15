@@ -26,6 +26,21 @@ class AgentOperations:
         context = self._store.get_livekit_call_context(self._room_name)
         if context["outcome"] != "in_progress":
             raise ConflictError("call is no longer active")
+        if self._service_catalog is not None:
+            catalogue = self._service_catalog.list(context["tenant_id"], active_only=True)
+            services = [
+                {
+                    "id": item["id"],
+                    "name": item["name"],
+                    "description": item["description"],
+                    "duration_minutes": item["duration_minutes"],
+                    "buffer_before_minutes": item["buffer_before_minutes"],
+                    "buffer_after_minutes": item["buffer_after_minutes"],
+                }
+                for item in catalogue
+            ]
+        else:
+            services = context["services"]
         return {
             "business_name": context["organization_name"],
             "sector": context["sector"],
@@ -33,10 +48,7 @@ class AgentOperations:
             "timezone": context["timezone"],
             "tone": context["tone"],
             "opening_hours": context["opening_hours"],
-            "services": (
-                self._service_catalog.list(context["tenant_id"], active_only=True)
-                if self._service_catalog is not None else context["services"]
-            ),
+            "services": services,
         }
 
     def create_service_request(
