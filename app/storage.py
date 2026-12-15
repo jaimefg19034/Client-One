@@ -957,6 +957,75 @@ class ClientOneStore:
             ).fetchall()
         return [dict(row) for row in rows]
 
+    def reschedule_appointment(
+        self,
+        tenant_id: str,
+        appointment_id: str,
+        *,
+        starts_at: str | datetime,
+        ends_at: str | datetime,
+    ) -> dict[str, Any]:
+        """Move a scheduled booking without exposing an overlap race."""
+        start = self._normalize_appointment_datetime(starts_at, "starts_at")
+        end = self._normalize_appointment_datetime(ends_at, "ends_at")
+        start_dt, end_dt = datetime.fromisoformat(start), datetime.fromisoformat(end)
+        duration = (end_dt - start_dt).total_seconds()
+        if duration <= 0 or duration > 12 * 60 * 60:
+            raise ValueError("appointment duration must be greater than zero and at most 12 hours")
+        if start_dt <= datetime.now(timezone.utc):
+            raise ValueError("starts_at must be in the future")
+        now = _now()
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            current = db.execute(
+                "SELECT * FROM appointments WHERE id=? AND tenant_id=?",
+                (appointment_id, tenant_id),
+            ).fetchone()
+            if current is None:
+                raise NotFoundError("appointment not found")
+            if current["status"] != "scheduled":
+                raise ConflictError("only scheduled appointments can be rescheduled")
+            overlap = db.execute(
+                """SELECT id FROM appointments
+                   WHERE tenant_id=? AND status='scheduled' AND id<>?
+                     AND starts_at < ? AND ends_at > ?
+                   LIMIT 1""",
+                (tenant_id, appointment_id, end, start),
+            ).fetchone()
+            if overlap is not None:
+                raise ConflictError("appointment time overlaps an existing booking")
+            db.execute(
+                """UPDATE appointments SET starts_at=?,ends_at=?,updated_at=?
+                   WHERE id=? AND tenant_id=? AND status='scheduled'""",
+                (start, end, now, appointment_id, tenant_id),
+            )
+            db.execute(
+                """INSERT INTO automation_events(
+                    id,tenant_id,event_type,payload_json,idempotency_key,
+                    status,attempts,created_at,updated_at
+                ) VALUES(?,?,?,?,?,'pending',0,?,?)""",
+                (
+                    _id(), tenant_id, "appointment.rescheduled",
+                    json.dumps(
+                        {
+                            "appointment_id": appointment_id,
+                            "previous_starts_at": current["starts_at"],
+                            "previous_ends_at": current["ends_at"],
+                            "starts_at": start,
+                            "ends_at": end,
+                        },
+                        ensure_ascii=False,
+                    ),
+                    f"appointment.rescheduled:{appointment_id}:{_id()}",
+                    now, now,
+                ),
+            )
+            updated = db.execute(
+                "SELECT * FROM appointments WHERE id=? AND tenant_id=?",
+                (appointment_id, tenant_id),
+            ).fetchone()
+        return dict(updated)
+
     def cancel_appointment(self, tenant_id: str, appointment_id: str) -> dict[str, Any]:
         now = _now()
         with self._connect() as db:
