@@ -99,6 +99,23 @@ def test_agent_tool_retry_is_idempotent_and_conflicting_reuse_is_rejected(call_c
         )
 
 
+def test_committed_agent_operation_can_be_retried_after_call_closes(call_context):
+    store, tenant_id, call = call_context
+    operations = AgentOperations(store, room_name="agent-tools-room")
+    payload = {
+        "operation_id": "tool-call-committed-before-close",
+        "category": "averia",
+        "description": "El equipo pierde agua",
+        "urgency": "high",
+    }
+    first = operations.create_service_request(**payload)
+    store.finish_call(tenant_id, call["id"], outcome="completed")
+    retry = operations.create_service_request(**payload)
+
+    assert retry["request_id"] == first["request_id"]
+    assert len(store.list_requests(tenant_id)) == 1
+
+
 def test_agent_cannot_create_requests_for_unmapped_or_closed_rooms(call_context):
     store, tenant_id, call = call_context
     with pytest.raises(NotFoundError):
