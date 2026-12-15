@@ -1,9 +1,18 @@
-"""Client One API entry point.
+"""Client One API entry point."""
+import os
+from contextlib import asynccontextmanager
 
-This first milestone intentionally exposes only service health and product metadata.
-Tenant-facing endpoints will be added together with authentication and isolation tests.
-"""
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException, Request
+
+from app.storage import ClientOneStore
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    database_path = os.getenv("DATABASE_PATH", "./data/client_one.sqlite3")
+    app.state.store = ClientOneStore(database_path)
+    yield
+
 
 app = FastAPI(
     title="Client One API",
@@ -11,6 +20,7 @@ app = FastAPI(
     version="0.1.0",
     docs_url="/docs",
     redoc_url="/redoc",
+    lifespan=lifespan,
 )
 
 
@@ -18,6 +28,15 @@ app = FastAPI(
 async def health() -> dict[str, str]:
     """Liveness check; does not reveal secrets or infrastructure details."""
     return {"status": "ok", "service": "client-one-api"}
+
+
+@app.get("/health/ready", tags=["system"])
+async def readiness(request: Request) -> dict[str, str]:
+    """Readiness check includes the local persistence adapter."""
+    store = getattr(request.app.state, "store", None)
+    if store is None or not store.ping():
+        raise HTTPException(status_code=503, detail="service not ready")
+    return {"status": "ready", "database": "connected"}
 
 
 @app.get("/api/v1", tags=["system"])
