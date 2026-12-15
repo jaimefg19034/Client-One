@@ -1,0 +1,133 @@
+import pytest
+
+from app.agent_tools import AgentOperations
+from app.storage import ConflictError, NotFoundError
+
+
+@pytest.fixture
+def call_context(store):
+    owner = store.register_owner(
+        company_name="ClimaNova",
+        slug="climanova-agent-tools",
+        email="agent-tools@example.com",
+        password="a-long-test-password-123",
+    )
+    tenant_id = owner["organization"]["id"]
+    store.update_profile(
+        tenant_id,
+        sector="climatizacion",
+        language="es-ES",
+        timezone="Europe/Madrid",
+        tone="profesional y cercano",
+        opening_hours={"monday": "09:00-18:00"},
+        services=["reparación", "mantenimiento"],
+    )
+    call = store.create_livekit_call(tenant_id, room_name="agent-tools-room")
+    return store, tenant_id, call
+
+
+def test_agent_operations_resolve_business_context_from_trusted_room(call_context):
+    store, tenant_id, call = call_context
+    operations = AgentOperations(store, room_name="agent-tools-room")
+
+    context = operations.get_business_context()
+
+    assert context == {
+        "business_name": "ClimaNova",
+        "sector": "climatizacion",
+        "language": "es-ES",
+        "timezone": "Europe/Madrid",
+        "tone": "profesional y cercano",
+        "opening_hours": {"monday": "09:00-18:00"},
+        "services": ["reparación", "mantenimiento"],
+    }
+    assert "tenant_id" not in context
+    assert "public_phone" not in context
+
+
+def test_agent_request_is_attached_to_the_room_tenant_and_call(call_context):
+    store, tenant_id, call = call_context
+    operations = AgentOperations(store, room_name="agent-tools-room")
+
+    result = operations.create_service_request(
+        operation_id="tool-call-001",
+        category="averia",
+        description="El equipo de aire acondicionado no enfría",
+        urgency="high",
+        preferred_contact_time="Mañana por la mañana",
+    )
+
+    saved = store.list_requests(tenant_id)
+    assert result["created"] is True
+    assert len(saved) == 1
+    assert saved[0]["id"] == result["request_id"]
+    assert saved[0]["call_id"] == call["id"]
+    assert saved[0]["tenant_id"] == tenant_id
+    assert saved[0]["urgency"] == "high"
+
+
+def test_agent_tool_retry_is_idempotent_and_conflicting_reuse_is_rejected(call_context):
+    store, tenant_id, call = call_context
+    operations = AgentOperations(store, room_name="agent-tools-room")
+    payload = {
+        "operation_id": "tool-call-retry-001",
+        "category": "mantenimiento",
+        "description": "Revisión anual de equipo",
+        "urgency": "normal",
+    }
+
+    first = operations.create_service_request(**payload)
+    retry = operations.create_service_request(**payload)
+
+    assert first["request_id"] == retry["request_id"]
+    assert len(store.list_requests(tenant_id)) == 1
+    with store._connect() as db:
+        event_count = db.execute(
+            "SELECT COUNT(*) FROM automation_events WHERE tenant_id=?",
+            (tenant_id,),
+        ).fetchone()[0]
+    assert event_count == 1
+
+    with pytest.raises(ConflictError):
+        operations.create_service_request(
+            **{**payload, "description": "Contenido diferente"}
+        )
+
+
+def test_agent_cannot_create_requests_for_unmapped_or_closed_rooms(call_context):
+    store, tenant_id, call = call_context
+    with pytest.raises(NotFoundError):
+        AgentOperations(store, room_name="not-mapped").create_service_request(
+            operation_id="tool-call-unknown",
+            category="consulta",
+            description="Solicitud no autorizada",
+        )
+
+    store.finish_call(tenant_id, call["id"], outcome="completed")
+    operations = AgentOperations(store, room_name="agent-tools-room")
+    with pytest.raises(ConflictError):
+        operations.get_business_context()
+    with pytest.raises(ConflictError):
+        operations.create_service_request(
+            operation_id="tool-call-closed",
+            category="consulta",
+            description="La llamada ya terminó",
+        )
+
+
+def test_agent_tool_rejects_oversized_or_invalid_arguments(call_context):
+    store, tenant_id, call = call_context
+    operations = AgentOperations(store, room_name="agent-tools-room")
+
+    with pytest.raises(ValueError):
+        operations.create_service_request(
+            operation_id="",
+            category="consulta",
+            description="Texto",
+        )
+    with pytest.raises(ValueError):
+        operations.create_service_request(
+            operation_id="too-long-description",
+            category="consulta",
+            description="x" * 2001,
+        )
