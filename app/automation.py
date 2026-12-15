@@ -75,7 +75,7 @@ class OutboxWorker:
         self.retry_delay_seconds = retry_delay_seconds
 
     def run_once(self) -> dict[str, str] | None:
-        event = self.store.claim_next_automation_event()
+        event = self.store.claim_next_automation_event(max_attempts=self.max_attempts)
         if event is None:
             return None
         try:
