@@ -221,3 +221,19 @@ def test_concurrent_idempotent_request_creation_returns_one_record(api):
             (tenant_id,),
         ).fetchone()[0]
     assert events == 1
+
+
+
+def test_request_api_rejects_blank_idempotency_key(api):
+    client, store = api
+    owner = create_owner(store)
+    response = client.post(
+        f"/api/v1/organizations/{owner['organization']['id']}/requests",
+        headers={
+            "Authorization": f"Bearer {owner['access_token']}",
+            "Idempotency-Key": "   ",
+        },
+        json={"category": "consulta", "description": "Prueba"},
+    )
+    assert response.status_code == 422
+    assert store.list_requests(owner["organization"]["id"]) == []
