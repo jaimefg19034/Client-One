@@ -1,0 +1,92 @@
+import pytest
+
+from app.storage import ClientOneStore, ConflictError, NotFoundError
+
+
+@pytest.fixture
+def store(tmp_path):
+    return ClientOneStore(tmp_path / "client-one-test.sqlite3")
+
+
+def test_organization_get_and_profile_configuration(store):
+    org = store.create_organization("ClimaNova", "climanova")
+    profile = store.update_profile(
+        org["id"], sector="climatizacion", language="es-ES",
+        services=[{"name": "Mantenimiento", "active": True}],
+        opening_hours={"monday": ["08:00", "18:00"]},
+    )
+    assert profile["sector"] == "climatizacion"
+    assert profile["services"][0]["name"] == "Mantenimiento"
+    assert store.get_organization(org["id"])["slug"] == "climanova"
+
+
+def test_tenant_scoping_prevents_cross_company_reads(store):
+    a = store.create_organization("Empresa A", "empresa-a")
+    b = store.create_organization("Empresa B", "empresa-b")
+    request = store.create_request(
+        a["id"], category="averia", description="Equipo no enfría"
+    )
+    assert store.list_requests(a["id"])[0]["id"] == request["id"]
+    assert store.list_requests(b["id"]) == []
+    with pytest.raises(NotFoundError):
+        store.change_request_status(b["id"], request["id"], "resolved")
+
+
+def test_contact_and_call_cannot_be_linked_across_tenants(store):
+    a = store.create_organization("Empresa A", "a")
+    b = store.create_organization("Empresa B", "b")
+    contact = store.create_contact(a["id"], display_name="Cliente A")
+    call = store.create_call(b["id"], livekit_room_id="room-b")
+    with pytest.raises(Exception):
+        store.create_request(
+            b["id"], category="consulta", description="Prueba",
+            contact_id=contact["id"],
+        )
+    with pytest.raises(Exception):
+        store.create_request(
+            a["id"], category="consulta", description="Prueba",
+            call_id=call["id"],
+        )
+
+
+def test_idempotency_key_does_not_duplicate_requests(store):
+    org = store.create_organization("Empresa", "empresa")
+    first = store.create_request(
+        org["id"], category="cita", description="Revisión",
+        idempotency_key="webhook-123",
+    )
+    second = store.create_request(
+        org["id"], category="cita", description="Revisión",
+        idempotency_key="webhook-123",
+    )
+    assert first["id"] == second["id"]
+    assert len(store.list_requests(org["id"])) == 1
+
+
+def test_request_status_transitions_are_guarded(store):
+    org = store.create_organization("Empresa", "empresa")
+    request = store.create_request(
+        org["id"], category="presupuesto", description="Instalación"
+    )
+    updated = store.change_request_status(org["id"], request["id"], "in_progress")
+    assert updated["status"] == "in_progress"
+    with pytest.raises(ConflictError):
+        store.change_request_status(org["id"], request["id"], "new")
+    store.change_request_status(org["id"], request["id"], "resolved")
+    with pytest.raises(ConflictError):
+        store.change_request_status(org["id"], request["id"], "in_progress")
+
+
+def test_calls_cannot_be_finalized_twice(store):
+    org = store.create_organization("Empresa", "empresa")
+    call = store.create_call(org["id"], livekit_room_id="room-1")
+    done = store.finish_call(org["id"], call["id"], outcome="completed")
+    assert done["outcome"] == "completed"
+    with pytest.raises(ConflictError):
+        store.finish_call(org["id"], call["id"], outcome="failed")
+
+
+def test_profile_rejects_unknown_fields(store):
+    org = store.create_organization("Empresa", "empresa")
+    with pytest.raises(ValueError):
+        store.update_profile(org["id"], arbitrary_sql="DROP TABLE")
