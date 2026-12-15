@@ -39,6 +39,10 @@ A tenant that the user does not belong to returns the same 404 response as an un
 
 Only these fields are accepted: `sector`, `language`, `timezone`, `tone`, `public_phone`, `opening_hours`, and `services`. Unknown properties are rejected. Required profile values cannot be cleared with null; `public_phone` can.
 
+## LiveKit webhook
+
+LiveKit sends signed `application/webhook+json` POST requests to `/webhooks/livekit`. The receiver verifies the raw UTF-8 body and Authorization JWT with the official LiveKit SDK. The endpoint requires `LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET`; without them it returns 503. It rejects invalid signatures and payloads over 1 MiB. Duplicate event IDs are acknowledged without applying effects twice. Only rooms previously mapped by a trusted backend operation can update a call; unknown room names are recorded but never assigned to a tenant. Currently `room_finished` closes a mapped in-progress call. This endpoint does not create LiveKit rooms, dispatch agents, or provision phone numbers.
+
 ## Contacts and calls
 
 Contacts can be created, searched by name/phone/email, and updated within the selected tenant. The API does not expose hard deletion: contacts may be referenced by service requests, so deletion needs a deliberate retention/anonymization policy. Viewers can read contacts but cannot create or edit them.
