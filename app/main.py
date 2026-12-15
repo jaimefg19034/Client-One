@@ -17,7 +17,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, sta
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from app.storage import (AuthenticationError, ClientOneStore, ConflictError, NotFoundError)
+from app.storage import (AuthenticationError, ClientOneStore, ConflictError, NotFoundError, validate_opening_hours)
 from app.livekit_sessions import LiveKitNotConfigured, start_livekit_session
 from app.agent_tools import AgentOperations
 
@@ -129,6 +129,18 @@ class ProfileUpdate(BaseModel):
         except (ZoneInfoNotFoundError, ValueError) as exc:
             raise ValueError("timezone must be a valid IANA timezone") from exc
         return value
+
+    @field_validator("opening_hours")
+    @classmethod
+    def validate_weekly_opening_hours(
+        cls, value: dict[str, Any] | None
+    ) -> dict[str, list[dict[str, str]]] | None:
+        if value is None:
+            return None
+        try:
+            return validate_opening_hours(value)
+        except ValueError as exc:
+            raise ValueError(str(exc)) from exc
 
 
 class AppointmentReschedule(BaseModel):
