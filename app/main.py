@@ -254,6 +254,27 @@ async def patch_contact(
     return {"organization": membership, "item": item}
 
 
+@app.get(
+    "/api/v1/organizations/{tenant_id}/calls/{call_id}",
+    tags=["calls"],
+)
+async def get_call(
+    tenant_id: str,
+    call_id: str,
+    request: Request,
+    identity: dict[str, Any] = Depends(current_identity),
+) -> dict[str, Any]:
+    """Read one call only when it belongs to the authenticated tenant."""
+    try:
+        membership = request.app.state.store.get_membership(
+            identity["user"]["id"], tenant_id
+        )
+        item = request.app.state.store.get_call(tenant_id, call_id)
+    except NotFoundError as exc:
+        raise HTTPException(status_code=404, detail="call not found") from exc
+    return {"organization": membership, "item": item}
+
+
 @app.get("/api/v1/organizations/{tenant_id}/calls", tags=["calls"])
 async def list_calls(
     tenant_id: str,
