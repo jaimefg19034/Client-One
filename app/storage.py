@@ -455,7 +455,7 @@ class ClientOneStore:
                 value = value.strip()
                 try:
                     ZoneInfo(value)
-                except ZoneInfoNotFoundError as exc:
+                except (ZoneInfoNotFoundError, ValueError) as exc:
                     raise ValueError("timezone must be a valid IANA timezone") from exc
             if key in {"opening_hours", "services"}:
                 values[f"{key}_json"] = json.dumps(value, ensure_ascii=False)
