@@ -26,7 +26,6 @@ class AgentOperations:
         context = self._store.get_livekit_call_context(self._room_name)
         if context["outcome"] != "in_progress":
             raise ConflictError("call is no longer active")
-        service_tenant_id = context["tenant_id"]
         return {
             "business_name": context["organization_name"],
             "sector": context["sector"],
