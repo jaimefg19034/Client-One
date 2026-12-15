@@ -106,3 +106,30 @@ def test_duplicate_company_slug_rolls_back_new_account(store):
     with store._connect() as db:
         count = db.execute("SELECT COUNT(*) AS n FROM users").fetchone()["n"]
     assert count == 1
+
+
+def test_cleanup_removes_old_expired_sessions_but_preserves_active_sessions(store):
+    result = store.register_owner(
+        company_name="Empresa", slug="empresa-cleanup",
+        email="cleanup@example.com", password="long-password-123",
+    )
+    active = store.login(
+        email="cleanup@example.com", password="long-password-123"
+    )
+    with store._connect() as db:
+        db.execute(
+            """UPDATE auth_sessions SET expires_at='2000-01-01T00:00:00+00:00'
+               WHERE token_hash=?""",
+            (hashlib.sha256(result["access_token"].encode()).hexdigest(),),
+        )
+
+    deleted = store.cleanup_expired_sessions()
+    assert deleted == 1
+    assert store.authenticate(active["access_token"])["user"]["email"] == "cleanup@example.com"
+    with pytest.raises(AuthenticationError):
+        store.authenticate(result["access_token"])
+
+
+def test_cleanup_rejects_unreasonable_retention_period(store):
+    with pytest.raises(ValueError):
+        store.cleanup_expired_sessions(retention_days=0)
