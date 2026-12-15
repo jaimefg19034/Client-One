@@ -131,6 +131,20 @@ class ProfileUpdate(BaseModel):
         return value
 
 
+class AppointmentReschedule(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    starts_at: datetime
+    ends_at: datetime
+
+    @field_validator("starts_at", "ends_at")
+    @classmethod
+    def require_aware_datetime(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("appointment datetimes must include a timezone")
+        return value
+
+
 class AppointmentCreate(BaseModel):
     """A concrete booking interval; datetimes must include an explicit timezone."""
     model_config = ConfigDict(extra="forbid")
@@ -823,6 +837,36 @@ async def create_appointment(
         raise HTTPException(
             status_code=404, detail="contact or call not found in this organization"
         ) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {"organization": membership, "item": item}
+
+
+@app.patch(
+    "/api/v1/organizations/{tenant_id}/appointments/{appointment_id}",
+    tags=["appointments"],
+)
+async def reschedule_appointment(
+    tenant_id: str,
+    appointment_id: str,
+    payload: AppointmentReschedule,
+    request: Request,
+    identity: dict[str, Any] = Depends(current_identity),
+) -> dict[str, Any]:
+    """Reschedule a booking only if the new interval remains conflict-free."""
+    try:
+        membership = request.app.state.store.get_membership(
+            identity["user"]["id"], tenant_id
+        )
+        if membership["role"] == "viewer":
+            raise HTTPException(status_code=403, detail="insufficient permissions")
+        item = request.app.state.store.reschedule_appointment(
+            tenant_id, appointment_id, **payload.model_dump()
+        )
+    except NotFoundError as exc:
+        raise HTTPException(status_code=404, detail="appointment not found") from exc
+    except ConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return {"organization": membership, "item": item}
