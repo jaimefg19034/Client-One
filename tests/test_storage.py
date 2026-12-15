@@ -90,3 +90,53 @@ def test_profile_rejects_unknown_fields(store):
     org = store.create_organization("Empresa", "empresa")
     with pytest.raises(ValueError):
         store.update_profile(org["id"], arbitrary_sql="DROP TABLE")
+
+
+
+def test_request_creation_emits_one_tenant_scoped_outbox_event(store):
+    org = store.create_organization("Empresa", "empresa")
+    request = store.create_request(
+        org["id"], category="averia", description="No enfría",
+        idempotency_key="voice-call-44",
+    )
+    event = store.claim_next_automation_event()
+    assert event is not None
+    assert event["tenant_id"] == org["id"]
+    assert event["event_type"] == "service_request.created"
+    assert event["payload"]["request_id"] == request["id"]
+    assert "phone" not in event["payload"]
+
+
+def test_outbox_retry_then_delivery(store):
+    org = store.create_organization("Empresa", "empresa")
+    store.create_request(org["id"], category="cita", description="Revisión")
+    event = store.claim_next_automation_event()
+    assert store.retry_automation_event(
+        org["id"], event["id"], error="Temporal network failure", max_attempts=3
+    ) == "pending"
+    retry = store.claim_next_automation_event()
+    assert retry["id"] == event["id"]
+    assert retry["attempts"] == 2
+    store.mark_automation_event_delivered(
+        org["id"], retry["id"], delivery_ref="n8n-execution-demo"
+    )
+    with pytest.raises(NotFoundError):
+        store.mark_automation_event_delivered(org["id"], retry["id"])
+
+
+def test_outbox_events_are_not_claimed_twice_after_delivery(store):
+    org = store.create_organization("Empresa", "empresa")
+    store.create_request(org["id"], category="consulta", description="Horario")
+    event = store.claim_next_automation_event()
+    store.mark_automation_event_delivered(org["id"], event["id"])
+    assert store.claim_next_automation_event() is None
+
+
+def test_outbox_stops_retrying_after_max_attempts(store):
+    org = store.create_organization("Empresa", "empresa")
+    store.create_request(org["id"], category="presupuesto", description="Instalación")
+    event = store.claim_next_automation_event()
+    assert store.retry_automation_event(
+        org["id"], event["id"], error="failure", max_attempts=1
+    ) == "failed"
+    assert store.claim_next_automation_event() is None
