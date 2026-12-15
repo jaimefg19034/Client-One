@@ -13,13 +13,14 @@ Client One será un SaaS multisectorial: un núcleo común de recepción convers
 - No integrar servicios de pago ni desplegar recursos facturables sin aprobación.
 
 ## Estado
-Fase inicial: base técnica, autenticación de sesiones en la capa de servicio y primeras rutas privadas multiempresa. El agente de voz de prueba vive actualmente en LiveKit Cloud, pero todavía no está conectado a este backend.
+Fase inicial: backend multiempresa con sesiones, permisos por rol y rutas privadas para perfiles, contactos, solicitudes y consulta del historial de llamadas. El agente de voz de prueba vive actualmente en LiveKit Cloud, pero todavía no está conectado a este backend.
 
 ## Arquitectura prevista
 
 Decisiones técnicas y límites de seguridad: [docs/architecture.md](docs/architecture.md).  
-Rutas HTTP, permisos y ejemplos de la API: [docs/api.md](docs/api.md).
-- `backend/`: API y lógica de negocio.
+Rutas HTTP, permisos y ejemplos de la API: [docs/api.md](docs/api.md).  
+Contrato de integración segura con LiveKit: [docs/livekit-integration.md](docs/livekit-integration.md).
+- `app/`: API y lógica de negocio.
 - Persistencia inicial local para desarrollo; migración a PostgreSQL antes de producción.
 - LiveKit: transporte de voz y ejecución del agente.
 - Panel web: configuración de empresas, solicitudes, llamadas y automatizaciones.
