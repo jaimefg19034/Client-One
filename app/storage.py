@@ -568,6 +568,10 @@ class ClientOneStore:
         self, tenant_id: str, *, livekit_room_id: str | None = None,
         started_at: str | None = None
     ) -> dict[str, Any]:
+        if livekit_room_id is not None:
+            livekit_room_id = livekit_room_id.strip()
+            if not livekit_room_id or len(livekit_room_id) > 128:
+                raise ValueError("livekit_room_id must contain 1 to 128 characters")
         call_id, now = _id(), _now()
         with self._connect() as db:
             self._require_tenant(db, tenant_id)
@@ -576,6 +580,13 @@ class ClientOneStore:
                    VALUES(?,?,?,?,?)""",
                 (call_id, tenant_id, livekit_room_id, started_at or now, now),
             )
+            if livekit_room_id is not None:
+                db.execute(
+                    """INSERT INTO livekit_room_bindings(
+                        room_name,tenant_id,call_id,created_at
+                    ) VALUES(?,?,?,?)""",
+                    (livekit_room_id, tenant_id, call_id, now),
+                )
         return {"id": call_id, "tenant_id": tenant_id,
                 "livekit_room_id": livekit_room_id, "started_at": started_at or now,
                 "outcome": "in_progress"}
