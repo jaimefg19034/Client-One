@@ -20,6 +20,7 @@ Fase inicial: backend multiempresa con sesiones, permisos por rol y rutas privad
 Decisiones técnicas y límites de seguridad: [docs/architecture.md](docs/architecture.md).  
 Rutas HTTP, permisos y ejemplos de la API: [docs/api.md](docs/api.md).  
 Contrato de integración segura con LiveKit: [docs/livekit-integration.md](docs/livekit-integration.md).  
+Automatizaciones y worker de outbox: [docs/automation.md](docs/automation.md).  
 Herramientas de negocio seguras para Alex: [docs/agent-tools.md](docs/agent-tools.md).
 - `app/`: API y lógica de negocio.
 - Persistencia inicial local para desarrollo; migración a PostgreSQL antes de producción.
@@ -50,6 +51,14 @@ Pruebas:
 ```bash
 pytest -q
 ```
+
+Worker opcional de automatizaciones (requiere `AUTOMATION_WEBHOOK_URL` y `AUTOMATION_WEBHOOK_SECRET`):
+
+```bash
+python -m app.automation_worker
+```
+
+En desarrollo local, ejecuta API y worker en terminales separadas con el mismo `DATABASE_PATH`.
 
 La capa de autenticación tiene servicios internos de registro, inicio de sesión y revocación. Las primeras rutas privadas ya están disponibles para consultar la identidad y leer/editar el perfil de una empresa tras comprobar la membresía y el rol. Todavía no hay rutas públicas de registro/inicio de sesión: antes hacen falta verificación de correo, limitación de intentos, recuperación de cuenta y una estrategia segura de sesión para navegador.
 
