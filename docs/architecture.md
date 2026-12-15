@@ -32,15 +32,19 @@ SQLite is used only to keep local development free and simple. The current store
 
 Every business query requires a `tenant_id`. Composite foreign keys prevent a request from referencing another tenant's contact or call. This is a useful foundation, not a complete security boundary: the API currently does not expose tenant data endpoints.
 
-## Required before exposing customer data
+## Authentication foundation and production gate
 
-1. Authentication and verified organization membership.
-2. Resolve tenant scope from the authenticated identity, never from an arbitrary client-supplied tenant ID.
-3. Authorization checks for every read and write.
-4. Production database (PostgreSQL) with migrations and tenant isolation tests.
-5. Secret management, webhook signatures, rate limits, audit log and backup/restore.
-6. Retention and deletion controls for personal data, plus GDPR/LOPDGDD review.
-7. End-to-end tests for voice intake, successful persistence, retries and failure messaging.
+The current code now includes an account/owner registration service, scrypt password hashes, opaque random bearer sessions stored only as SHA-256 hashes, 12-hour expiry, and server-side session revocation. Registration creates the company, owner membership and first session in one database transaction.
+
+These are service-layer foundations only. There are deliberately no public signup/login routes yet. Before exposing them, add email verification, rate limiting and abuse controls, secure cookie/CSRF strategy for browser sessions, session rotation and recovery flows, audit events, and explicit role-based authorization on every endpoint.
+
+Before exposing customer data:
+1. Resolve tenant scope from the authenticated identity and selected membership, never from an arbitrary client-supplied tenant ID.
+2. Enforce role-based authorization for every read and write.
+3. Move production data to PostgreSQL with versioned migrations and tenant isolation tests.
+4. Configure secrets, webhook signatures, rate limits, audit logs, backups and restore drills.
+5. Add retention and deletion controls for personal data, plus GDPR/LOPDGDD review.
+6. Run end-to-end tests for voice intake, persistence, retries and failure messaging.
 
 ## n8n decision
 
