@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from contextlib import asynccontextmanager
 from types import SimpleNamespace
+import asyncio
 
 import pytest
 
@@ -90,13 +90,12 @@ def fake_api():
     )
 
 
-@pytest.mark.asyncio
-async def test_session_maps_call_before_explicit_dispatch_and_returns_scoped_token():
+def test_session_maps_call_before_explicit_dispatch_and_returns_scoped_token():
     store = FakeStore()
     dispatch = FakeDispatch()
     api = fake_api()
 
-    result = await start_livekit_session(
+    result = asyncio.run(start_livekit_session(
         store,
         tenant_id="tenant-a",
         agent_name="client-one-agent",
@@ -105,7 +104,7 @@ async def test_session_maps_call_before_explicit_dispatch_and_returns_scoped_tok
         api_secret="test-secret",
         api_module=api,
         api_client_factory=lambda: FakeApiClient(dispatch),
-    )
+    ))
 
     assert result["call_id"] == "call-123"
     assert result["participant_token"] == "signed-short-lived-token"
@@ -116,13 +115,12 @@ async def test_session_maps_call_before_explicit_dispatch_and_returns_scoped_tok
     assert "tenant-a" not in dispatch.requests[0].metadata
 
 
-@pytest.mark.asyncio
-async def test_failed_dispatch_marks_call_failed_and_returns_no_token():
+def test_failed_dispatch_marks_call_failed_and_returns_no_token():
     store = FakeStore()
     dispatch = FakeDispatch(should_fail=True)
 
     with pytest.raises(RuntimeError, match="provider unavailable"):
-        await start_livekit_session(
+        asyncio.run(start_livekit_session(
             store,
             tenant_id="tenant-a",
             agent_name="client-one-agent",
@@ -131,16 +129,15 @@ async def test_failed_dispatch_marks_call_failed_and_returns_no_token():
             api_secret="test-secret",
             api_module=fake_api(),
             api_client_factory=lambda: FakeApiClient(dispatch),
-        )
+        ))
 
     assert store.finished == [("tenant-a", "call-123", "failed")]
 
 
-@pytest.mark.asyncio
-async def test_invalid_configuration_fails_before_creating_call():
+def test_invalid_configuration_fails_before_creating_call():
     store = FakeStore()
     with pytest.raises(ValueError, match="agent name"):
-        await start_livekit_session(
+        asyncio.run(start_livekit_session(
             store,
             tenant_id="tenant-a",
             agent_name=" ",
@@ -148,5 +145,5 @@ async def test_invalid_configuration_fails_before_creating_call():
             api_key="test-key",
             api_secret="test-secret",
             api_module=fake_api(),
-        )
+        ))
     assert store.created == []
