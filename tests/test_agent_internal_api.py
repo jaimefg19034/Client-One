@@ -35,7 +35,7 @@ def signed_headers(method: str, path: str, body: bytes = b"", *, nonce: str | No
     timestamp = str(int(time.time()))
     nonce = nonce or secrets.token_urlsafe(24)
     digest = hashlib.sha256(body).hexdigest()
-    canonical = "\\n".join((method, path, timestamp, nonce, digest))
+    canonical = "\n".join((method, path, timestamp, nonce, digest))
     signature = hmac.new(
         SECRET.encode(), canonical.encode(), hashlib.sha256
     ).hexdigest()
