@@ -1,8 +1,8 @@
 """Tenant-scoped persistence for Client One.
 
 SQLite is a zero-cost local-development adapter, not the intended production database.
-All business queries require an explicit tenant_id. No public tenant routes are exposed
-until authentication and authorization are implemented.
+All business queries require an explicit tenant_id. Private tenant routes resolve the
+caller from a server-side session and verify membership and role before data access.
 """
 from __future__ import annotations
 
