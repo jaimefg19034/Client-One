@@ -342,6 +342,11 @@ class ClientOneStore:
             if cursor.rowcount == 0:
                 raise AuthenticationError("session not found or already revoked")
 
+    def ping(self) -> bool:
+        with self._connect() as db:
+            db.execute("SELECT 1").fetchone()
+        return True
+
     def create_organization(self, name: str, slug: str) -> dict[str, Any]:
         clean_name, clean_slug = name.strip(), slug.strip().lower()
         if not clean_name or not clean_slug:
