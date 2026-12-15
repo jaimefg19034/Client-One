@@ -92,13 +92,17 @@ Status changes use the existing state machine; illegal transitions return 409 an
 
 List filters support the request statuses `new`, `in_progress`, `waiting`, `resolved`, and `cancelled`; page size is limited to 100.
 
+## Automation outbox
+
+`service_request.created` and `call.completed` are written transactionally to the outbox. Run `python -m app.automation_worker` as a separate process with the same `DATABASE_PATH` as the API and a configured signed webhook destination. See [automation.md](automation.md) for local setup, payload verification, retry behavior and deployment limits.
+
 ## Not yet implemented
 
 - Public signup/login, email verification, password recovery and abuse/rate controls.
 - Browser session cookie and CSRF strategy.
 - Audio/transcript retention controls and contact deletion/anonymization policy.
 - PostgreSQL, versioned migrations, audit log and production deployment.
-- LiveKit agent worker deployment and registration of room-scoped business tools.
+- Configuration of the two HTTP tools and `room_name` metadata field in LiveKit Agent Builder; end-to-end voice test.
 - Telephony, calendar/CRM integrations and a web dashboard.
 
 Do not expose this API to the public Internet until the production gates in [architecture.md](architecture.md) are completed and independently reviewed.
