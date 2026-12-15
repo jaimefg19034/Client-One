@@ -863,6 +863,74 @@ class ClientOneStore:
             raise ValueError(f"{field_name} must include a UTC offset or timezone")
         return parsed.astimezone(timezone.utc).isoformat()
 
+
+    @staticmethod
+    def _validate_appointment_business_hours(
+        db: sqlite3.Connection, tenant_id: str, starts_at: str, ends_at: str,
+    ) -> None:
+        """Enforce configured local opening hours and dated overrides in the booking transaction."""
+        profile = db.execute(
+            "SELECT timezone,opening_hours_json FROM business_profiles WHERE tenant_id=?",
+            (tenant_id,),
+        ).fetchone()
+        if profile is None:
+            raise NotFoundError("organization profile not found")
+        opening_hours = json.loads(profile["opening_hours_json"])
+        # Legacy tenants without a configured weekly schedule retain the old
+        # manual-booking behaviour; availability APIs never offer slots for them.
+        if not opening_hours:
+            return
+        opening_hours = validate_opening_hours(opening_hours)
+        try:
+            zone = ZoneInfo(profile["timezone"])
+        except (ZoneInfoNotFoundError, ValueError) as exc:
+            raise ConflictError("business timezone is not configured correctly") from exc
+        start_utc, end_utc = datetime.fromisoformat(starts_at), datetime.fromisoformat(ends_at)
+        start_local, end_local = start_utc.astimezone(zone), end_utc.astimezone(zone)
+        if start_local.date() != end_local.date():
+            raise ConflictError("appointment must fit within one local business day")
+        if start_local.utcoffset() != end_local.utcoffset():
+            raise ConflictError("appointments cannot cross a daylight-saving transition")
+        if any(value.second or value.microsecond for value in (start_local, end_local)):
+            raise ConflictError("appointment times must use whole-minute precision")
+
+        # The availability engine deliberately omits ambiguous wall times. Keep
+        # booking consistent even if a caller manually supplies an explicit offset.
+        for local_value, actual_utc in (
+            (start_local.replace(tzinfo=None), start_utc),
+            (end_local.replace(tzinfo=None), end_utc),
+        ):
+            possible_instants = set()
+            for fold in (0, 1):
+                candidate = local_value.replace(tzinfo=zone, fold=fold)
+                possible_instants.add(candidate.astimezone(timezone.utc))
+            if len(possible_instants) > 1:
+                raise ConflictError("ambiguous daylight-saving times cannot be booked")
+
+        exception = None
+        has_exception_table = db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='calendar_exceptions'"
+        ).fetchone()
+        if has_exception_table:
+            exception = db.execute(
+                """SELECT intervals_json FROM calendar_exceptions
+                   WHERE tenant_id=? AND exception_date=?""",
+                (tenant_id, start_local.date().isoformat()),
+            ).fetchone()
+        if exception is not None:
+            intervals = json.loads(exception["intervals_json"])
+        else:
+            weekday = WEEKDAYS[start_local.weekday()]
+            intervals = opening_hours[weekday]
+        start_minute = start_local.hour * 60 + start_local.minute
+        end_minute = end_local.hour * 60 + end_local.minute
+        if not any(
+            start_minute >= int(item["start"][:2]) * 60 + int(item["start"][3:])
+            and end_minute <= int(item["end"][:2]) * 60 + int(item["end"][3:])
+            for item in intervals
+        ):
+            raise ConflictError("appointment is outside configured business opening hours")
+
     def create_appointment(
         self,
         tenant_id: str,
@@ -918,6 +986,7 @@ class ClientOneStore:
                         raise ConflictError("idempotency key already used with a different appointment")
                     return dict(existing)
 
+            self._validate_appointment_business_hours(db, tenant_id, start, end)
             overlap = db.execute(
                 """SELECT id FROM appointments
                    WHERE tenant_id=? AND status='scheduled'
@@ -1024,6 +1093,7 @@ class ClientOneStore:
                 raise NotFoundError("appointment not found")
             if current["status"] != "scheduled":
                 raise ConflictError("only scheduled appointments can be rescheduled")
+            self._validate_appointment_business_hours(db, tenant_id, start, end)
             overlap = db.execute(
                 """SELECT id FROM appointments
                    WHERE tenant_id=? AND status='scheduled' AND id<>?
