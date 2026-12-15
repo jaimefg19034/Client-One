@@ -1,0 +1,339 @@
+"""Tenant-scoped persistence for Client One.
+
+SQLite is a zero-cost local-development adapter, not the intended production database.
+All business queries require an explicit tenant_id. No public tenant routes are exposed
+until authentication and authorization are implemented.
+"""
+from __future__ import annotations
+
+import json
+import sqlite3
+import uuid
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+
+class NotFoundError(LookupError):
+    """Raised when a record does not exist inside the requested tenant."""
+
+
+class ConflictError(ValueError):
+    """Raised when a state transition or idempotency constraint conflicts."""
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def _id() -> str:
+    return str(uuid.uuid4())
+
+
+class ClientOneStore:
+    def __init__(self, database_path: str | Path):
+        self.database_path = str(database_path)
+        if self.database_path != ":memory:":
+            Path(self.database_path).parent.mkdir(parents=True, exist_ok=True)
+        self.initialize()
+
+    def _connect(self) -> sqlite3.Connection:
+        connection = sqlite3.connect(self.database_path, timeout=10)
+        connection.row_factory = sqlite3.Row
+        connection.execute("PRAGMA foreign_keys = ON")
+        return connection
+
+    def initialize(self) -> None:
+        with self._connect() as db:
+            db.executescript(
+                """
+                CREATE TABLE IF NOT EXISTS organizations (
+                    id TEXT PRIMARY KEY,
+                    name TEXT NOT NULL CHECK(length(trim(name)) BETWEEN 1 AND 160),
+                    slug TEXT NOT NULL UNIQUE CHECK(length(trim(slug)) BETWEEN 1 AND 80),
+                    created_at TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS business_profiles (
+                    tenant_id TEXT PRIMARY KEY,
+                    sector TEXT NOT NULL DEFAULT 'general',
+                    language TEXT NOT NULL DEFAULT 'es-ES',
+                    timezone TEXT NOT NULL DEFAULT 'Europe/Madrid',
+                    tone TEXT NOT NULL DEFAULT 'profesional y cercano',
+                    public_phone TEXT,
+                    opening_hours_json TEXT NOT NULL DEFAULT '{}',
+                    services_json TEXT NOT NULL DEFAULT '[]',
+                    updated_at TEXT NOT NULL,
+                    FOREIGN KEY (tenant_id) REFERENCES organizations(id) ON DELETE CASCADE
+                );
+
+                CREATE TABLE IF NOT EXISTS contacts (
+                    id TEXT NOT NULL,
+                    tenant_id TEXT NOT NULL,
+                    display_name TEXT,
+                    phone TEXT,
+                    email TEXT,
+                    created_at TEXT NOT NULL,
+                    PRIMARY KEY (id, tenant_id),
+                    FOREIGN KEY (tenant_id) REFERENCES organizations(id) ON DELETE CASCADE
+                );
+                CREATE INDEX IF NOT EXISTS idx_contacts_tenant_phone
+                    ON contacts(tenant_id, phone);
+
+                CREATE TABLE IF NOT EXISTS calls (
+                    id TEXT NOT NULL,
+                    tenant_id TEXT NOT NULL,
+                    livekit_room_id TEXT,
+                    started_at TEXT NOT NULL,
+                    ended_at TEXT,
+                    outcome TEXT NOT NULL DEFAULT 'in_progress'
+                        CHECK(outcome IN ('in_progress','completed','missed','failed')),
+                    summary TEXT,
+                    created_at TEXT NOT NULL,
+                    PRIMARY KEY (id, tenant_id),
+                    UNIQUE (tenant_id, livekit_room_id),
+                    FOREIGN KEY (tenant_id) REFERENCES organizations(id) ON DELETE CASCADE
+                );
+
+                CREATE TABLE IF NOT EXISTS service_requests (
+                    id TEXT NOT NULL,
+                    tenant_id TEXT NOT NULL,
+                    contact_id TEXT,
+                    call_id TEXT,
+                    idempotency_key TEXT,
+                    category TEXT NOT NULL,
+                    description TEXT NOT NULL,
+                    urgency TEXT NOT NULL DEFAULT 'normal'
+                        CHECK(urgency IN ('low','normal','high','emergency')),
+                    status TEXT NOT NULL DEFAULT 'new'
+                        CHECK(status IN ('new','in_progress','waiting','resolved','cancelled')),
+                    preferred_contact_time TEXT,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    PRIMARY KEY (id, tenant_id),
+                    UNIQUE (tenant_id, idempotency_key),
+                    FOREIGN KEY (tenant_id) REFERENCES organizations(id) ON DELETE CASCADE,
+                    FOREIGN KEY (contact_id, tenant_id)
+                        REFERENCES contacts(id, tenant_id),
+                    FOREIGN KEY (call_id, tenant_id)
+                        REFERENCES calls(id, tenant_id)
+                );
+                CREATE INDEX IF NOT EXISTS idx_requests_tenant_status_created
+                    ON service_requests(tenant_id, status, created_at DESC);
+                """
+            )
+
+    def create_organization(self, name: str, slug: str) -> dict[str, Any]:
+        clean_name, clean_slug = name.strip(), slug.strip().lower()
+        if not clean_name or not clean_slug:
+            raise ValueError("name and slug are required")
+        tenant_id, now = _id(), _now()
+        with self._connect() as db:
+            db.execute(
+                "INSERT INTO organizations(id,name,slug,created_at) VALUES(?,?,?,?)",
+                (tenant_id, clean_name, clean_slug, now),
+            )
+            db.execute(
+                """INSERT INTO business_profiles(tenant_id,updated_at)
+                   VALUES(?,?)""",
+                (tenant_id, now),
+            )
+        return {"id": tenant_id, "name": clean_name, "slug": clean_slug, "created_at": now}
+
+    def get_organization(self, tenant_id: str) -> dict[str, Any]:
+        with self._connect() as db:
+            row = db.execute(
+                "SELECT id,name,slug,created_at FROM organizations WHERE id=?",
+                (tenant_id,),
+            ).fetchone()
+        if row is None:
+            raise NotFoundError("organization not found")
+        return dict(row)
+
+    def update_profile(self, tenant_id: str, **fields: Any) -> dict[str, Any]:
+        allowed = {"sector", "language", "timezone", "tone", "public_phone",
+                   "opening_hours", "services"}
+        unknown = set(fields) - allowed
+        if unknown:
+            raise ValueError(f"unsupported profile fields: {', '.join(sorted(unknown))}")
+        if not fields:
+            return self.get_profile(tenant_id)
+        values: dict[str, Any] = {}
+        for key, value in fields.items():
+            if key in {"opening_hours", "services"}:
+                values[f"{key}_json"] = json.dumps(value, ensure_ascii=False)
+            else:
+                values[key] = value
+        values["updated_at"] = _now()
+        assignments = ", ".join(f"{key}=?" for key in values)
+        with self._connect() as db:
+            cursor = db.execute(
+                f"UPDATE business_profiles SET {assignments} WHERE tenant_id=?",
+                (*values.values(), tenant_id),
+            )
+            if cursor.rowcount == 0:
+                raise NotFoundError("organization profile not found")
+        return self.get_profile(tenant_id)
+
+    def get_profile(self, tenant_id: str) -> dict[str, Any]:
+        with self._connect() as db:
+            row = db.execute(
+                "SELECT * FROM business_profiles WHERE tenant_id=?",
+                (tenant_id,),
+            ).fetchone()
+        if row is None:
+            raise NotFoundError("organization profile not found")
+        result = dict(row)
+        result["opening_hours"] = json.loads(result.pop("opening_hours_json"))
+        result["services"] = json.loads(result.pop("services_json"))
+        return result
+
+    def create_contact(
+        self, tenant_id: str, *, display_name: str | None = None,
+        phone: str | None = None, email: str | None = None
+    ) -> dict[str, Any]:
+        contact_id, now = _id(), _now()
+        with self._connect() as db:
+            self._require_tenant(db, tenant_id)
+            db.execute(
+                """INSERT INTO contacts(id,tenant_id,display_name,phone,email,created_at)
+                   VALUES(?,?,?,?,?,?)""",
+                (contact_id, tenant_id, display_name, phone, email, now),
+            )
+        return {"id": contact_id, "tenant_id": tenant_id, "display_name": display_name,
+                "phone": phone, "email": email, "created_at": now}
+
+    def create_call(
+        self, tenant_id: str, *, livekit_room_id: str | None = None,
+        started_at: str | None = None
+    ) -> dict[str, Any]:
+        call_id, now = _id(), _now()
+        with self._connect() as db:
+            self._require_tenant(db, tenant_id)
+            db.execute(
+                """INSERT INTO calls(id,tenant_id,livekit_room_id,started_at,created_at)
+                   VALUES(?,?,?,?,?)""",
+                (call_id, tenant_id, livekit_room_id, started_at or now, now),
+            )
+        return {"id": call_id, "tenant_id": tenant_id,
+                "livekit_room_id": livekit_room_id, "started_at": started_at or now,
+                "outcome": "in_progress"}
+
+    def finish_call(
+        self, tenant_id: str, call_id: str, *, outcome: str, summary: str | None = None
+    ) -> dict[str, Any]:
+        if outcome not in {"completed", "missed", "failed"}:
+            raise ValueError("invalid final call outcome")
+        with self._connect() as db:
+            cursor = db.execute(
+                """UPDATE calls SET outcome=?, ended_at=?, summary=?
+                   WHERE id=? AND tenant_id=? AND outcome='in_progress'""",
+                (outcome, _now(), summary, call_id, tenant_id),
+            )
+            if cursor.rowcount == 0:
+                exists = db.execute(
+                    "SELECT 1 FROM calls WHERE id=? AND tenant_id=?",
+                    (call_id, tenant_id),
+                ).fetchone()
+                if exists is None:
+                    raise NotFoundError("call not found")
+                raise ConflictError("call is already finalized")
+            row = db.execute(
+                "SELECT * FROM calls WHERE id=? AND tenant_id=?", (call_id, tenant_id)
+            ).fetchone()
+        return dict(row)
+
+    def create_request(
+        self, tenant_id: str, *, category: str, description: str,
+        contact_id: str | None = None, call_id: str | None = None,
+        urgency: str = "normal", preferred_contact_time: str | None = None,
+        idempotency_key: str | None = None
+    ) -> dict[str, Any]:
+        if not category.strip() or not description.strip():
+            raise ValueError("category and description are required")
+        if urgency not in {"low", "normal", "high", "emergency"}:
+            raise ValueError("invalid urgency")
+        request_id, now = _id(), _now()
+        with self._connect() as db:
+            self._require_tenant(db, tenant_id)
+            if idempotency_key:
+                existing = db.execute(
+                    """SELECT * FROM service_requests
+                       WHERE tenant_id=? AND idempotency_key=?""",
+                    (tenant_id, idempotency_key),
+                ).fetchone()
+                if existing is not None:
+                    return dict(existing)
+            db.execute(
+                """INSERT INTO service_requests(
+                    id,tenant_id,contact_id,call_id,idempotency_key,category,description,
+                    urgency,status,preferred_contact_time,created_at,updated_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)""",
+                (request_id, tenant_id, contact_id, call_id, idempotency_key,
+                 category.strip(), description.strip(), urgency, "new",
+                 preferred_contact_time, now, now),
+            )
+            row = db.execute(
+                "SELECT * FROM service_requests WHERE id=? AND tenant_id=?",
+                (request_id, tenant_id),
+            ).fetchone()
+        return dict(row)
+
+    def list_requests(
+        self, tenant_id: str, *, status: str | None = None, limit: int = 50
+    ) -> list[dict[str, Any]]:
+        if not 1 <= limit <= 100:
+            raise ValueError("limit must be between 1 and 100")
+        with self._connect() as db:
+            self._require_tenant(db, tenant_id)
+            if status is not None:
+                rows = db.execute(
+                    """SELECT * FROM service_requests
+                       WHERE tenant_id=? AND status=?
+                       ORDER BY created_at DESC LIMIT ?""",
+                    (tenant_id, status, limit),
+                ).fetchall()
+            else:
+                rows = db.execute(
+                    """SELECT * FROM service_requests
+                       WHERE tenant_id=? ORDER BY created_at DESC LIMIT ?""",
+                    (tenant_id, limit),
+                ).fetchall()
+        return [dict(row) for row in rows]
+
+    def change_request_status(
+        self, tenant_id: str, request_id: str, new_status: str
+    ) -> dict[str, Any]:
+        transitions = {
+            "new": {"in_progress", "cancelled"},
+            "in_progress": {"waiting", "resolved", "cancelled"},
+            "waiting": {"in_progress", "resolved", "cancelled"},
+            "resolved": set(),
+            "cancelled": set(),
+        }
+        with self._connect() as db:
+            row = db.execute(
+                """SELECT * FROM service_requests WHERE id=? AND tenant_id=?""",
+                (request_id, tenant_id),
+            ).fetchone()
+            if row is None:
+                raise NotFoundError("service request not found")
+            if new_status not in transitions[row["status"]]:
+                raise ConflictError(
+                    f"cannot change request from {row['status']} to {new_status}"
+                )
+            db.execute(
+                """UPDATE service_requests SET status=?,updated_at=?
+                   WHERE id=? AND tenant_id=?""",
+                (new_status, _now(), request_id, tenant_id),
+            )
+            updated = db.execute(
+                "SELECT * FROM service_requests WHERE id=? AND tenant_id=?",
+                (request_id, tenant_id),
+            ).fetchone()
+        return dict(updated)
+
+    @staticmethod
+    def _require_tenant(db: sqlite3.Connection, tenant_id: str) -> None:
+        if db.execute("SELECT 1 FROM organizations WHERE id=?", (tenant_id,)).fetchone() is None:
+            raise NotFoundError("organization not found")
