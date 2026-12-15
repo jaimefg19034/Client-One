@@ -153,3 +153,22 @@ def test_agent_tool_rejects_oversized_or_invalid_arguments(call_context):
             category="consulta",
             description="x" * 2001,
         )
+
+
+def test_agent_tool_has_a_per_call_request_limit(call_context):
+    store, tenant_id, call = call_context
+    operations = AgentOperations(store, room_name="agent-tools-room")
+    for index in range(10):
+        operations.create_service_request(
+            operation_id=f"bounded-tool-call-{index}",
+            category="consulta",
+            description=f"Solicitud {index}",
+        )
+
+    with pytest.raises(ConflictError):
+        operations.create_service_request(
+            operation_id="bounded-tool-call-over-limit",
+            category="consulta",
+            description="Solicitud adicional",
+        )
+    assert len(store.list_requests(tenant_id)) == 10
