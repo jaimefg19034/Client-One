@@ -47,7 +47,7 @@ def test_member_can_read_and_update_own_business_profile(api):
             "sector": "climatizacion",
             "tone": "cercano y profesional",
             "services": ["instalación", "mantenimiento"],
-            "opening_hours": {"monday": "09:00-18:00"},
+            "opening_hours": {\n                "monday": [{"start": "09:00", "end": "18:00"}],\n                "tuesday": [], "wednesday": [], "thursday": [],\n                "friday": [], "saturday": [], "sunday": [],\n            },
         },
     )
     assert updated.status_code == 200
@@ -133,3 +133,43 @@ def test_profile_rejects_unknown_iana_timezone_without_changing_saved_value(api)
     valid = client.patch(url, headers=headers, json={"timezone": "Europe/Paris"})
     assert valid.status_code == 200
     assert valid.json()["profile"]["timezone"] == "Europe/Paris"
+
+
+@pytest.mark.parametrize("opening_hours", [
+    {"monday": [{"start": "09:00", "end": "18:00"}]},
+    {day: [] for day in ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday")},
+    {**{day: [] for day in ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")},
+     "monday": [{"start": "18:00", "end": "09:00"}]},
+    {**{day: [] for day in ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")},
+     "monday": [{"start": "09:00", "end": "12:00"}, {"start": "11:30", "end": "13:00"}]},
+    {**{day: [] for day in ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")},
+     "monday": [{"start": "9:00", "end": "18:00"}]},
+])
+def test_profile_rejects_malformed_weekly_opening_hours(api, opening_hours):
+    client, store = api
+    owner = register(store, "Empresa", "empresa-hours-" + str(abs(hash(str(opening_hours)))), "hours@example.com")
+    tenant_id = owner["organization"]["id"]
+    response = client.patch(
+        f"/api/v1/organizations/{tenant_id}/profile",
+        headers={"Authorization": f"Bearer {owner['access_token']}"},
+        json={"opening_hours": opening_hours},
+    )
+    assert response.status_code == 422
+
+
+def test_profile_accepts_valid_weekly_opening_hours_and_normalizes_storage(api):
+    client, store = api
+    owner = register(store, "Empresa", "empresa-valid-hours", "valid-hours@example.com")
+    tenant_id = owner["organization"]["id"]
+    hours = {
+        "monday": [{"start": "09:00", "end": "13:00"}, {"start": "14:00", "end": "18:00"}],
+        "tuesday": [{"start": "09:00", "end": "18:00"}],
+        "wednesday": [], "thursday": [], "friday": [], "saturday": [], "sunday": [],
+    }
+    response = client.patch(
+        f"/api/v1/organizations/{tenant_id}/profile",
+        headers={"Authorization": f"Bearer {owner['access_token']}"},
+        json={"opening_hours": hours},
+    )
+    assert response.status_code == 200
+    assert response.json()["profile"]["opening_hours"] == hours
