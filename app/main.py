@@ -143,6 +143,19 @@ async def api_info() -> dict[str, str]:
     return {"name": "Client One", "version": "0.2.0", "status": "foundation"}
 
 
+@app.post("/api/v1/logout", tags=["account"])
+async def logout(
+    request: Request,
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+    identity: dict[str, Any] = Depends(current_identity),
+) -> dict[str, str]:
+    """Revoke the current bearer session; clients must discard the token."""
+    if credentials is None:
+        raise HTTPException(status_code=401, detail="authentication required")
+    request.app.state.store.revoke_session(credentials.credentials)
+    return {"status": "logged_out"}
+
+
 @app.get("/api/v1/me", tags=["account"])
 async def get_me(identity: dict[str, Any] = Depends(current_identity)) -> dict[str, Any]:
     """Return the authenticated user and only their actual memberships."""
