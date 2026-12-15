@@ -4,6 +4,8 @@ import sqlite3
 from contextlib import asynccontextmanager
 from typing import Any, Literal
 
+from livekit.api import TokenVerifier, WebhookReceiver
+
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -122,6 +124,72 @@ async def current_identity(
             detail="invalid or expired session",
             headers={"WWW-Authenticate": "Bearer"},
         ) from exc
+
+
+@app.post("/webhooks/livekit", tags=["integrations"])
+async def receive_livekit_webhook(request: Request) -> dict[str, Any]:
+    """Verify LiveKit's signed raw-body webhook before applying tenant-bound effects."""
+    content_type = request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+    if content_type != "application/webhook+json":
+        raise HTTPException(status_code=415, detail="unsupported webhook content type")
+
+    content_length = request.headers.get("content-length")
+    if content_length:
+        try:
+            if int(content_length) > 1_048_576:
+                raise HTTPException(status_code=413, detail="webhook payload too large")
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="invalid content length") from exc
+
+    chunks: list[bytes] = []
+    total = 0
+    async for chunk in request.stream():
+        total += len(chunk)
+        if total > 1_048_576:
+            raise HTTPException(status_code=413, detail="webhook payload too large")
+        chunks.append(chunk)
+    try:
+        raw_body = b"".join(chunks).decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise HTTPException(status_code=400, detail="webhook body must be UTF-8") from exc
+
+    authorization = request.headers.get("authorization")
+    api_key = os.getenv("LIVEKIT_API_KEY")
+    api_secret = os.getenv("LIVEKIT_API_SECRET")
+    if not api_key or not api_secret:
+        raise HTTPException(status_code=503, detail="LiveKit webhook integration is not configured")
+    if not authorization:
+        raise HTTPException(status_code=401, detail="missing webhook authorization")
+
+    try:
+        event = WebhookReceiver(TokenVerifier(api_key, api_secret)).receive(
+            raw_body, authorization
+        )
+    except Exception as exc:
+        # Never log or return the signed token, raw payload, or SDK exception.
+        raise HTTPException(status_code=401, detail="invalid LiveKit webhook") from exc
+
+    event_id = getattr(event, "id", "")
+    event_type = getattr(event, "event", "")
+    room = getattr(event, "room", None)
+    room_name = getattr(room, "name", None) if room is not None else None
+    if not event_id or not event_type:
+        raise HTTPException(status_code=400, detail="incomplete LiveKit event")
+
+    try:
+        result = request.app.state.store.process_livekit_webhook(
+            event_id=event_id,
+            event_type=event_type,
+            room_name=room_name,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="invalid LiveKit event") from exc
+
+    return {
+        "status": "accepted",
+        "duplicate": result["duplicate"],
+        "processing": result["status"],
+    }
 
 
 @app.get("/health", tags=["system"])
