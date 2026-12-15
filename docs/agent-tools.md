@@ -12,7 +12,7 @@ The service resolves the tenant and call through `livekit_room_bindings`. It doe
 
 ### `get_business_context()`
 
-Returns the business name, sector, language, timezone, tone, opening hours and configured services. It deliberately omits internal tenant identifiers and the public phone field. The context is resolved on the server for the current room.
+Returns the business name, sector, language, timezone, tone, opening hours and active service catalogue. When the catalogue is configured, each service is reduced to `id`, `name`, `description`, `duration_minutes`, `buffer_before_minutes` and `buffer_after_minutes`; audit metadata and tenant identifiers are not sent to the model. The context is resolved on the server for the current room. These service definitions are contextual information only: the current availability and appointment APIs do not yet enforce their durations or buffers.
 
 ### `create_service_request(...)`
 
