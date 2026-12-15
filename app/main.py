@@ -1097,3 +1097,75 @@ async def get_calendar_availability(
         "count": len(slots),
         "booking_confirmation_required": True,
     }
+
+
+@app.get("/internal/v1/livekit/builder/availability", tags=["internal"])
+async def get_builder_availability(
+    request: Request,
+    date_from: date = Query(...),
+    date_to: date = Query(...),
+    duration_minutes: int = Query(..., ge=1, le=720),
+    slot_step_minutes: int = Query(default=15, ge=1, le=240),
+    max_slots: int = Query(default=8, ge=1, le=20),
+) -> dict[str, Any]:
+    """Return bounded availability to an active call, scoped by trusted room metadata."""
+    room_name = await verify_agent_builder_request(request)
+    try:
+        # This checks both the server-side room binding and that the call is active.
+        agent_context = AgentOperations(
+            request.app.state.store, room_name=room_name
+        ).get_business_context()
+        room_context = request.app.state.store.get_livekit_call_context(room_name)
+        tenant_id = room_context["tenant_id"]
+        if date_to < date_from or (date_to - date_from).days > 30:
+            raise HTTPException(
+                status_code=422,
+                detail="date range must be between 1 and 31 calendar days",
+            )
+        if not agent_context["opening_hours"] or set(agent_context["opening_hours"]) != set(
+            ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+        ):
+            raise HTTPException(
+                status_code=409, detail="weekly opening hours are not configured"
+            )
+        zone = ZoneInfo(agent_context["timezone"])
+        range_start = datetime.combine(date_from, datetime.min.time(), tzinfo=zone)
+        range_end = datetime.combine(
+            date_to + timedelta(days=1), datetime.min.time(), tzinfo=zone
+        )
+        occupied = request.app.state.calendar.get_occupied_intervals(
+            tenant_id, range_start, range_end
+        )
+        exceptions = {
+            item["date"]: item["intervals"]
+            for item in request.app.state.calendar.list_for_range(
+                tenant_id, date_from, date_to
+            )
+        }
+        slots = generate_available_slots(
+            opening_hours=agent_context["opening_hours"],
+            timezone_name=agent_context["timezone"],
+            date_from=date_from,
+            date_to=date_to,
+            duration_minutes=duration_minutes,
+            occupied_intervals=occupied,
+            exceptions=exceptions,
+            slot_step_minutes=slot_step_minutes,
+            max_slots=max_slots,
+            not_before=datetime.now(timezone.utc),
+        )
+    except NotFoundError as exc:
+        raise HTTPException(status_code=404, detail="room not found") from exc
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail="room not found") from exc
+    except ConflictError as exc:
+        raise HTTPException(status_code=409, detail="call is no longer active") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {
+        "available_slots": slots,
+        "timezone": agent_context["timezone"],
+        "duration_minutes": duration_minutes,
+        "count": len(slots),
+        "confirmation_required": True,
+    }
