@@ -442,6 +442,81 @@ class ClientOneStore:
         return {"id": contact_id, "tenant_id": tenant_id, "display_name": display_name,
                 "phone": phone, "email": email, "created_at": now}
 
+    def list_contacts(
+        self, tenant_id: str, *, query: str | None = None, limit: int = 50
+    ) -> list[dict[str, Any]]:
+        if not 1 <= limit <= 100:
+            raise ValueError("limit must be between 1 and 100")
+        with self._connect() as db:
+            self._require_tenant(db, tenant_id)
+            if query and query.strip():
+                term = "%" + query.strip().replace("%", "\\%").replace("_", "\\_") + "%"
+                rows = db.execute(
+                    """SELECT * FROM contacts WHERE tenant_id=?
+                       AND (display_name LIKE ? ESCAPE '\\'
+                            OR phone LIKE ? ESCAPE '\\'
+                            OR email LIKE ? ESCAPE '\\')
+                       ORDER BY created_at DESC LIMIT ?""",
+                    (tenant_id, term, term, term, limit),
+                ).fetchall()
+            else:
+                rows = db.execute(
+                    """SELECT * FROM contacts WHERE tenant_id=?
+                       ORDER BY created_at DESC LIMIT ?""",
+                    (tenant_id, limit),
+                ).fetchall()
+        return [dict(row) for row in rows]
+
+    def update_contact(
+        self, tenant_id: str, contact_id: str, *,
+        display_name: str | None = None, phone: str | None = None,
+        email: str | None = None
+    ) -> dict[str, Any]:
+        with self._connect() as db:
+            row = db.execute(
+                "SELECT * FROM contacts WHERE id=? AND tenant_id=?",
+                (contact_id, tenant_id),
+            ).fetchone()
+            if row is None:
+                raise NotFoundError("contact not found")
+            db.execute(
+                """UPDATE contacts SET display_name=?,phone=?,email=?
+                   WHERE id=? AND tenant_id=?""",
+                (
+                    row["display_name"] if display_name is None else display_name,
+                    row["phone"] if phone is None else phone,
+                    row["email"] if email is None else email,
+                    contact_id,
+                    tenant_id,
+                ),
+            )
+            updated = db.execute(
+                "SELECT * FROM contacts WHERE id=? AND tenant_id=?",
+                (contact_id, tenant_id),
+            ).fetchone()
+        return dict(updated)
+
+    def list_calls(
+        self, tenant_id: str, *, outcome: str | None = None, limit: int = 50
+    ) -> list[dict[str, Any]]:
+        if not 1 <= limit <= 100:
+            raise ValueError("limit must be between 1 and 100")
+        with self._connect() as db:
+            self._require_tenant(db, tenant_id)
+            if outcome is not None:
+                rows = db.execute(
+                    """SELECT * FROM calls WHERE tenant_id=? AND outcome=?
+                       ORDER BY started_at DESC LIMIT ?""",
+                    (tenant_id, outcome, limit),
+                ).fetchall()
+            else:
+                rows = db.execute(
+                    """SELECT * FROM calls WHERE tenant_id=?
+                       ORDER BY started_at DESC LIMIT ?""",
+                    (tenant_id, limit),
+                ).fetchall()
+        return [dict(row) for row in rows]
+
     def create_call(
         self, tenant_id: str, *, livekit_room_id: str | None = None,
         started_at: str | None = None
