@@ -140,3 +140,31 @@ def test_rejects_naive_occupied_intervals():
                 datetime(2026, 12, 21, 10, 0),
             )],
         )
+
+
+def test_not_before_excludes_past_slots_without_consuming_result_limit():
+    slots = generate_available_slots(
+        opening_hours=weekly(monday=[{"start": "09:00", "end": "12:00"}]),
+        timezone_name="Europe/Madrid",
+        date_from=date(2026, 12, 21),
+        date_to=date(2026, 12, 21),
+        duration_minutes=60,
+        slot_step_minutes=60,
+        max_slots=1,
+        not_before=datetime(2026, 12, 21, 9, 0, tzinfo=timezone.utc),
+    )
+    assert [slot["starts_at"] for slot in slots] == [
+        "2026-12-21T09:00:00+00:00"
+    ]
+
+
+def test_not_before_must_be_timezone_aware():
+    with pytest.raises(ValueError, match="timezone-aware"):
+        generate_available_slots(
+            opening_hours=weekly(monday=[{"start": "09:00", "end": "10:00"}]),
+            timezone_name="Europe/Madrid",
+            date_from=date(2026, 12, 21),
+            date_to=date(2026, 12, 21),
+            duration_minutes=30,
+            not_before=datetime(2026, 12, 21, 8, 0),
+        )

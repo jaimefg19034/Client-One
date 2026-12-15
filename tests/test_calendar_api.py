@@ -116,3 +116,82 @@ def test_calendar_exception_isolation_between_tenants(api):
         params={"date_from": "2027-01-01", "date_to": "2027-01-31"},
     )
     assert response.status_code == 404
+
+
+def test_availability_preview_excludes_existing_bookings(api):
+    client, store, tenant_id, headers, _ = api
+    store.update_profile(
+        tenant_id,
+        opening_hours={
+            "monday": [{"start": "09:00", "end": "12:00"}],
+            "tuesday": [], "wednesday": [], "thursday": [],
+            "friday": [], "saturday": [], "sunday": [],
+        },
+    )
+    store.create_appointment(
+        tenant_id,
+        service_name="Mantenimiento",
+        starts_at="2027-01-04T08:00:00+00:00",
+        ends_at="2027-01-04T09:00:00+00:00",
+    )
+    response = client.get(
+        f"/api/v1/organizations/{tenant_id}/calendar/availability",
+        headers=headers,
+        params={
+            "date_from": "2027-01-04",
+            "date_to": "2027-01-04",
+            "duration_minutes": 60,
+            "slot_step_minutes": 60,
+        },
+    )
+    assert response.status_code == 200
+    data = response.json()
+    assert data["mode"] == "duration_preview"
+    assert data["resource_scope"] == "tenant"
+    assert [slot["starts_at"] for slot in data["slots"]] == [
+        "2027-01-04T09:00:00+00:00",
+        "2027-01-04T10:00:00+00:00",
+    ]
+    assert data["booking_confirmation_required"] is True
+
+
+def test_availability_preview_applies_persisted_closure(api):
+    client, store, tenant_id, headers, owner = api
+    store.update_profile(
+        tenant_id,
+        opening_hours={
+            "monday": [{"start": "09:00", "end": "12:00"}],
+            "tuesday": [], "wednesday": [], "thursday": [],
+            "friday": [], "saturday": [], "sunday": [],
+        },
+    )
+    closed = client.put(
+        f"/api/v1/organizations/{tenant_id}/calendar/exceptions/2027-01-04",
+        headers=headers, json={"intervals": [], "label": "Festivo"},
+    )
+    assert closed.status_code == 200
+    response = client.get(
+        f"/api/v1/organizations/{tenant_id}/calendar/availability",
+        headers=headers,
+        params={
+            "date_from": "2027-01-04",
+            "date_to": "2027-01-04",
+            "duration_minutes": 60,
+        },
+    )
+    assert response.status_code == 200
+    assert response.json()["slots"] == []
+
+
+def test_availability_preview_requires_configured_opening_hours(api):
+    client, _, tenant_id, headers, _ = api
+    response = client.get(
+        f"/api/v1/organizations/{tenant_id}/calendar/availability",
+        headers=headers,
+        params={
+            "date_from": "2027-01-04",
+            "date_to": "2027-01-04",
+            "duration_minutes": 60,
+        },
+    )
+    assert response.status_code == 409
