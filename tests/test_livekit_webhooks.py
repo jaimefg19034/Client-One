@@ -109,7 +109,7 @@ def test_webhook_rejects_tampered_body(api):
 def test_webhook_rejects_token_signed_by_another_project(api):
     client, store = api
     body = '{"id":"evt-wrong-key-001","event":"room_started","room":{"name":"x"}}'
-    token = sign(body, secret="wrong-project-secret")
+    token = sign(body, secret="wrong-project-secret-with-more-than-32-bytes")
 
     response = send(client, body, token)
     assert response.status_code == 401
