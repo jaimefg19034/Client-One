@@ -9,9 +9,10 @@ from __future__ import annotations
 import json
 import sqlite3
 import uuid
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
 
 
 class NotFoundError(LookupError):
@@ -37,11 +38,15 @@ class ClientOneStore:
             Path(self.database_path).parent.mkdir(parents=True, exist_ok=True)
         self.initialize()
 
-    def _connect(self) -> sqlite3.Connection:
+    @contextmanager
+    def _connect(self) -> Iterator[sqlite3.Connection]:
         connection = sqlite3.connect(self.database_path, timeout=10)
         connection.row_factory = sqlite3.Row
         connection.execute("PRAGMA foreign_keys = ON")
-        return connection
+        try:
+            yield connection
+        finally:
+            connection.close()
 
     def initialize(self) -> None:
         with self._connect() as db:
@@ -120,6 +125,28 @@ class ClientOneStore:
                 );
                 CREATE INDEX IF NOT EXISTS idx_requests_tenant_status_created
                     ON service_requests(tenant_id, status, created_at DESC);
+
+                -- Transactional outbox: integrations consume events only after a
+                -- business transaction has committed. Payloads intentionally avoid PII.
+                CREATE TABLE IF NOT EXISTS automation_events (
+                    id TEXT NOT NULL,
+                    tenant_id TEXT NOT NULL,
+                    event_type TEXT NOT NULL,
+                    payload_json TEXT NOT NULL,
+                    idempotency_key TEXT NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'pending'
+                        CHECK(status IN ('pending','processing','delivered','failed')),
+                    attempts INTEGER NOT NULL DEFAULT 0 CHECK(attempts >= 0),
+                    last_error TEXT,
+                    delivery_ref TEXT,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    PRIMARY KEY (id, tenant_id),
+                    UNIQUE (tenant_id, idempotency_key),
+                    FOREIGN KEY (tenant_id) REFERENCES organizations(id) ON DELETE CASCADE
+                );
+                CREATE INDEX IF NOT EXISTS idx_automation_events_pending
+                    ON automation_events(status, created_at);
                 """
             )
 
@@ -273,6 +300,19 @@ class ClientOneStore:
                  category.strip(), description.strip(), urgency, "new",
                  preferred_contact_time, now, now),
             )
+            # The outbox event is committed atomically with the request. A future
+            # worker can deliver it to n8n/webhooks without losing committed events.
+            event_id = _id()
+            db.execute(
+                """INSERT INTO automation_events(
+                    id,tenant_id,event_type,payload_json,idempotency_key,
+                    status,attempts,created_at,updated_at
+                ) VALUES(?,?,?,?,?,'pending',0,?,?)""",
+                (event_id, tenant_id, "service_request.created",
+                 json.dumps({"request_id": request_id, "category": category.strip(),
+                             "urgency": urgency}, ensure_ascii=False),
+                 f"service_request.created:{request_id}", now, now),
+            )
             row = db.execute(
                 "SELECT * FROM service_requests WHERE id=? AND tenant_id=?",
                 (request_id, tenant_id),
@@ -332,6 +372,66 @@ class ClientOneStore:
                 (request_id, tenant_id),
             ).fetchone()
         return dict(updated)
+
+    def claim_next_automation_event(self) -> dict[str, Any] | None:
+        """Atomically lease the oldest pending event for a single worker."""
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute(
+                """SELECT * FROM automation_events WHERE status='pending'
+                   ORDER BY created_at ASC LIMIT 1"""
+            ).fetchone()
+            if row is None:
+                return None
+            now = _now()
+            db.execute(
+                """UPDATE automation_events
+                   SET status='processing',attempts=attempts+1,updated_at=?
+                   WHERE id=? AND tenant_id=? AND status='pending'""",
+                (now, row["id"], row["tenant_id"]),
+            )
+            claimed = db.execute(
+                """SELECT * FROM automation_events WHERE id=? AND tenant_id=?""",
+                (row["id"], row["tenant_id"]),
+            ).fetchone()
+        result = dict(claimed)
+        result["payload"] = json.loads(result.pop("payload_json"))
+        return result
+
+    def mark_automation_event_delivered(
+        self, tenant_id: str, event_id: str, *, delivery_ref: str | None = None
+    ) -> None:
+        with self._connect() as db:
+            cursor = db.execute(
+                """UPDATE automation_events
+                   SET status='delivered',delivery_ref=?,last_error=NULL,updated_at=?
+                   WHERE id=? AND tenant_id=? AND status='processing'""",
+                (delivery_ref, _now(), event_id, tenant_id),
+            )
+            if cursor.rowcount == 0:
+                raise NotFoundError("processing automation event not found")
+
+    def retry_automation_event(
+        self, tenant_id: str, event_id: str, *, error: str, max_attempts: int = 5
+    ) -> str:
+        if max_attempts < 1:
+            raise ValueError("max_attempts must be positive")
+        with self._connect() as db:
+            row = db.execute(
+                """SELECT attempts FROM automation_events
+                   WHERE id=? AND tenant_id=? AND status='processing'""",
+                (event_id, tenant_id),
+            ).fetchone()
+            if row is None:
+                raise NotFoundError("processing automation event not found")
+            status = "failed" if row["attempts"] >= max_attempts else "pending"
+            db.execute(
+                """UPDATE automation_events
+                   SET status=?,last_error=?,updated_at=?
+                   WHERE id=? AND tenant_id=?""",
+                (status, error[:1000], _now(), event_id, tenant_id),
+            )
+        return status
 
     @staticmethod
     def _require_tenant(db: sqlite3.Connection, tenant_id: str) -> None:
