@@ -1,0 +1,103 @@
+"""Deterministic, timezone-safe availability calculation."""
+from __future__ import annotations
+import re
+from datetime import date, datetime, time, timedelta, timezone
+from typing import Iterable, Mapping
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+from app.storage import WEEKDAYS, validate_opening_hours
+
+def _minutes(value: str) -> int:
+    if not isinstance(value, str) or not re.fullmatch(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]", value):
+        raise ValueError("opening intervals must use strict HH:MM")
+    return int(value[:2]) * 60 + int(value[3:])
+
+def _valid_local_instant(local_value: datetime, zone: ZoneInfo) -> datetime | None:
+    candidates: dict[datetime, datetime] = {}
+    for fold in (0, 1):
+        aware = local_value.replace(tzinfo=zone, fold=fold)
+        instant = aware.astimezone(timezone.utc)
+        if instant.astimezone(zone).replace(tzinfo=None) == local_value:
+            candidates[instant] = aware
+    if len(candidates) != 1:
+        return None
+    return next(iter(candidates.values()))
+
+def _normalize_intervals(intervals: object) -> list[tuple[int, int]]:
+    if not isinstance(intervals, list):
+        raise ValueError("date exception must be a list of intervals")
+    normalized: list[tuple[int, int]] = []
+    previous_end = -1
+    for item in intervals:
+        if not isinstance(item, dict) or set(item) != {"start", "end"}:
+            raise ValueError("each interval must contain only start and end")
+        start, end = _minutes(item["start"]), _minutes(item["end"])
+        if start >= end or start < previous_end:
+            raise ValueError("intervals must be ordered, non-overlapping and within one day")
+        normalized.append((start, end))
+        previous_end = end
+    return normalized
+
+def generate_available_slots(
+    *, opening_hours: Mapping[str, object], timezone_name: str,
+    date_from: date, date_to: date, duration_minutes: int,
+    occupied_intervals: Iterable[tuple[datetime, datetime]] = (),
+    exceptions: Mapping[str, object] | None = None,
+    slot_step_minutes: int = 15, max_slots: int = 100,
+) -> list[dict[str, str]]:
+    """Generate free UTC slots from local opening hours; omit ambiguous DST times.
+
+    exceptions maps ISO dates to replacement intervals; an empty list closes a date.
+    """
+    if not isinstance(date_from, date) or isinstance(date_from, datetime) or not isinstance(date_to, date) or isinstance(date_to, datetime):
+        raise ValueError("date range must use date values")
+    if date_to < date_from or (date_to - date_from).days > 30:
+        raise ValueError("date range must be between 1 and 31 calendar days")
+    if not isinstance(duration_minutes, int) or isinstance(duration_minutes, bool) or not 1 <= duration_minutes <= 720:
+        raise ValueError("duration_minutes must be between 1 and 720")
+    if not isinstance(slot_step_minutes, int) or isinstance(slot_step_minutes, bool) or not 1 <= slot_step_minutes <= 240:
+        raise ValueError("slot_step_minutes must be between 1 and 240")
+    if not isinstance(max_slots, int) or isinstance(max_slots, bool) or not 1 <= max_slots <= 500:
+        raise ValueError("max_slots must be between 1 and 500")
+    try:
+        zone = ZoneInfo(timezone_name)
+    except (ZoneInfoNotFoundError, TypeError, ValueError) as exc:
+        raise ValueError("timezone_name must be a valid IANA timezone") from exc
+    normalized_hours = validate_opening_hours(dict(opening_hours))
+    exception_intervals: dict[date, list[tuple[int, int]]] = {}
+    for raw_day, intervals in (exceptions or {}).items():
+        try:
+            exception_day = date.fromisoformat(raw_day)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("exception keys must be ISO dates") from exc
+        exception_intervals[exception_day] = _normalize_intervals(intervals)
+    occupied: list[tuple[datetime, datetime]] = []
+    for start, end in occupied_intervals:
+        if not isinstance(start, datetime) or not isinstance(end, datetime):
+            raise ValueError("occupied intervals must contain datetimes")
+        if start.tzinfo is None or start.utcoffset() is None or end.tzinfo is None or end.utcoffset() is None:
+            raise ValueError("occupied intervals must be timezone-aware")
+        start_utc, end_utc = start.astimezone(timezone.utc), end.astimezone(timezone.utc)
+        if end_utc <= start_utc:
+            raise ValueError("occupied interval end must be after start")
+        occupied.append((start_utc, end_utc))
+    results: list[dict[str, str]] = []
+    current_day = date_from
+    duration = timedelta(minutes=duration_minutes)
+    while current_day <= date_to and len(results) < max_slots:
+        weekday = WEEKDAYS[current_day.weekday()]
+        intervals = exception_intervals[current_day] if current_day in exception_intervals else _normalize_intervals(normalized_hours[weekday])
+        for interval_start, interval_end in intervals:
+            candidate_minute = interval_start
+            while candidate_minute + duration_minutes <= interval_end and len(results) < max_slots:
+                local_start = datetime.combine(current_day, time(candidate_minute // 60, candidate_minute % 60))
+                local_end = local_start + duration
+                aware_start = _valid_local_instant(local_start, zone)
+                aware_end = _valid_local_instant(local_end, zone)
+                if aware_start is not None and aware_end is not None:
+                    start_utc, end_utc = aware_start.astimezone(timezone.utc), aware_end.astimezone(timezone.utc)
+                    if (end_utc - start_utc == duration and aware_start.utcoffset() == aware_end.utcoffset()
+                        and not any(start_utc < busy_end and end_utc > busy_start for busy_start, busy_end in occupied)):
+                        results.append({"starts_at": start_utc.isoformat(), "ends_at": end_utc.isoformat(), "timezone": timezone_name})
+                candidate_minute += slot_step_minutes
+        current_day += timedelta(days=1)
+    return results
