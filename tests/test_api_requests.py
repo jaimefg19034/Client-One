@@ -120,3 +120,69 @@ def test_request_api_rejects_invalid_fields_and_limits(api):
     assert invalid_body.status_code == 422
     assert invalid_limit.status_code == 422
     assert invalid_status.status_code == 422
+
+
+def test_request_status_transition_is_saved_and_invalid_transition_conflicts(api):
+    client, store = api
+    owner = create_owner(store)
+    tenant_id = owner["organization"]["id"]
+    headers = {"Authorization": f"Bearer {owner['access_token']}"}
+    base_url = f"/api/v1/organizations/{tenant_id}/requests"
+    created = client.post(
+        base_url, headers=headers,
+        json={"category": "averia", "description": "Equipo detenido"},
+    )
+    request_id = created.json()["item"]["id"]
+
+    changed = client.patch(
+        f"{base_url}/{request_id}/status",
+        headers=headers,
+        json={"status": "in_progress"},
+    )
+    invalid = client.patch(
+        f"{base_url}/{request_id}/status",
+        headers=headers,
+        json={"status": "resolved"},
+    )
+    assert changed.status_code == 200
+    assert changed.json()["item"]["status"] == "in_progress"
+    assert invalid.status_code == 409
+
+
+def test_viewer_cannot_change_request_status(api):
+    client, store = api
+    owner = create_owner(store)
+    tenant_id = owner["organization"]["id"]
+    created = store.create_request(
+        tenant_id, category="consulta", description="Consulta de servicio"
+    )
+    with store._connect() as db:
+        db.execute(
+            "UPDATE memberships SET role='viewer' WHERE user_id=? AND tenant_id=?",
+            (owner["user"]["id"], tenant_id),
+        )
+
+    response = client.patch(
+        f"/api/v1/organizations/{tenant_id}/requests/{created['id']}/status",
+        headers={"Authorization": f"Bearer {owner['access_token']}"},
+        json={"status": "in_progress"},
+    )
+    assert response.status_code == 403
+
+
+def test_request_status_endpoint_does_not_disclose_other_tenants(api):
+    client, store = api
+    first = create_owner(store, "first@example.com")
+    second = create_owner(store, "second@example.com")
+    foreign_request = store.create_request(
+        second["organization"]["id"],
+        category="consulta",
+        description="Solicitud privada",
+    )
+
+    response = client.patch(
+        f"/api/v1/organizations/{first['organization']['id']}/requests/{foreign_request['id']}/status",
+        headers={"Authorization": f"Bearer {first['access_token']}"},
+        json={"status": "in_progress"},
+    )
+    assert response.status_code == 404
