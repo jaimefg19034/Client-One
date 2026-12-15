@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import secrets
 from datetime import timedelta
+from urllib.parse import urlsplit
 from typing import Any, Callable
 
 from app.storage import ClientOneStore
@@ -38,8 +39,26 @@ async def start_livekit_session(
     clean_url = livekit_url.strip()
     if not clean_agent or len(clean_agent.encode("utf-8")) > 256:
         raise ValueError("invalid LiveKit agent name")
-    if not clean_url.startswith(("wss://", "ws://")):
-        raise ValueError("LIVEKIT_URL must be a ws:// or wss:// URL")
+    try:
+        parsed_url = urlsplit(clean_url)
+        hostname = parsed_url.hostname
+        # Accessing .port also validates malformed port values.
+        _ = parsed_url.port
+    except ValueError as exc:
+        raise ValueError("LIVEKIT_URL is invalid") from exc
+    if (
+        parsed_url.scheme not in {"wss", "ws"}
+        or not hostname
+        or parsed_url.username is not None
+        or parsed_url.password is not None
+        or parsed_url.query
+        or parsed_url.fragment
+    ):
+        raise ValueError("LIVEKIT_URL must be a valid WebSocket URL without credentials")
+    if parsed_url.scheme == "ws" and hostname.lower() not in {
+        "localhost", "127.0.0.1", "::1"
+    }:
+        raise ValueError("LIVEKIT_URL must use wss:// outside localhost")
     if not api_key or not api_secret:
         raise LiveKitNotConfigured("LiveKit server credentials are not configured")
 
