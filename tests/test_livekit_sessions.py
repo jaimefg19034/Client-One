@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 import asyncio
+import json
 
 import pytest
 
@@ -112,6 +113,8 @@ def test_session_maps_call_before_explicit_dispatch_and_returns_scoped_token():
     assert store.created[0]["livekit_room_id"] == result["room_name"]
     assert dispatch.requests[0].room == result["room_name"]
     assert dispatch.requests[0].agent_name == "client-one-agent"
+    metadata = json.loads(dispatch.requests[0].metadata)
+    assert metadata == {"schema_version": 1, "room_name": result["room_name"]}
     assert "tenant-a" not in dispatch.requests[0].metadata
 
 
