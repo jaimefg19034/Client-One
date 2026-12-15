@@ -30,17 +30,17 @@ SQLite is used only to keep local development free and simple. The current store
 - request idempotency keys;
 - a transactional automation outbox with retry state.
 
-Every business query requires a `tenant_id`. Composite foreign keys prevent a request from referencing another tenant's contact or call. This is a useful foundation, not a complete security boundary: the API currently does not expose tenant data endpoints.
+Every business query requires a `tenant_id`. Composite foreign keys prevent a request from referencing another tenant's contact or call. The API now exposes a small authenticated profile surface: `GET /api/v1/me`, plus tenant-scoped profile read/update routes. The requested tenant ID is never accepted as proof of access; the server resolves the authenticated user from a hashed session token and checks their membership in that tenant. Owners/admins may update the profile; other roles are read-only. Unknown profile fields are rejected.
 
 ## Authentication foundation and production gate
 
 The current code now includes an account/owner registration service, scrypt password hashes, opaque random bearer sessions stored only as SHA-256 hashes, 12-hour expiry, and server-side session revocation. Registration creates the company, owner membership and first session in one database transaction.
 
-These are service-layer foundations only. There are deliberately no public signup/login routes yet. Before exposing them, add email verification, rate limiting and abuse controls, secure cookie/CSRF strategy for browser sessions, session rotation and recovery flows, audit events, and explicit role-based authorization on every endpoint.
+These are service-layer foundations only. There are deliberately no public signup/login routes yet. The first private profile routes now use the session service and check tenant membership/role on every request. Before exposing public signup/login, add email verification, rate limiting and abuse controls, secure cookie/CSRF strategy for browser sessions, session rotation and recovery flows, and audit events. Extend the same authorization pattern to every new endpoint.
 
 Before exposing customer data:
-1. Resolve tenant scope from the authenticated identity and selected membership, never from an arbitrary client-supplied tenant ID.
-2. Enforce role-based authorization for every read and write.
+1. Continue resolving tenant scope from the authenticated identity and selected membership, never from an arbitrary client-supplied tenant ID.
+2. Enforce and test role-based authorization for every read and write; the initial profile endpoints are only the first implementation.
 3. Move production data to PostgreSQL with versioned migrations and tenant isolation tests.
 4. Configure secrets, webhook signatures, rate limits, audit logs, backups and restore drills.
 5. Add retention and deletion controls for personal data, plus GDPR/LOPDGDD review.
