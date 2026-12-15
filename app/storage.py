@@ -700,6 +700,7 @@ class ClientOneStore:
             ).fetchone()
             if existing is not None:
                 expected = {
+                    "contact_id": None,
                     "call_id": binding["call_id"],
                     "category": clean_category,
                     "description": clean_description,
