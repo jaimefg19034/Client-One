@@ -22,6 +22,7 @@ from app.livekit_sessions import LiveKitNotConfigured, start_livekit_session
 from app.agent_tools import AgentOperations
 from app.scheduling import generate_available_slots
 from app.calendar import CalendarExceptionStore, validate_daily_intervals
+from app.service_catalog import ServiceCatalogStore
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -186,6 +187,47 @@ class AppointmentCreate(BaseModel):
         return value
 
 
+class ServiceCatalogCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, max_length=120)
+    description: str | None = Field(default=None, max_length=1000)
+    duration_minutes: int = Field(ge=5, le=720)
+    buffer_before_minutes: int = Field(default=0, ge=0, le=240)
+    buffer_after_minutes: int = Field(default=0, ge=0, le=240)
+
+    @field_validator("name", "description")
+    @classmethod
+    def normalize_service_text(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        if not value and value is not None:
+            raise ValueError("service text cannot be blank")
+        return value or None
+
+
+class ServiceCatalogUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    description: str | None = Field(default=None, max_length=1000)
+    duration_minutes: int | None = Field(default=None, ge=5, le=720)
+    buffer_before_minutes: int | None = Field(default=None, ge=0, le=240)
+    buffer_after_minutes: int | None = Field(default=None, ge=0, le=240)
+    active: bool | None = None
+
+    @field_validator("name", "description")
+    @classmethod
+    def normalize_optional_service_text(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        if not value:
+            raise ValueError("service text cannot be blank")
+        return value
+
+
 class CalendarExceptionUpsert(BaseModel):
     """A dated replacement schedule; an empty interval list closes the day."""
     model_config = ConfigDict(extra="forbid")
@@ -215,6 +257,7 @@ async def lifespan(app: FastAPI):
     database_path = os.getenv("DATABASE_PATH", "./data/client_one.sqlite3")
     app.state.store = ClientOneStore(database_path)
     app.state.calendar = CalendarExceptionStore(database_path)
+    app.state.services = ServiceCatalogStore(database_path)
     app.state.store.cleanup_expired_sessions()
     yield
 
@@ -805,6 +848,81 @@ async def create_livekit_session(
         raise HTTPException(status_code=502, detail="could not start voice session") from exc
 
     return {"organization": membership, "session": result}
+
+@app.get("/api/v1/organizations/{tenant_id}/services", tags=["services"])
+async def list_services(
+    tenant_id: str,
+    request: Request,
+    active_only: bool = Query(default=False),
+    identity: dict[str, Any] = Depends(current_identity),
+) -> dict[str, Any]:
+    """List this tenant's service definitions; inactive entries are optional."""
+    try:
+        membership = request.app.state.store.get_membership(identity["user"]["id"], tenant_id)
+        items = request.app.state.services.list(tenant_id, active_only=active_only)
+    except NotFoundError as exc:
+        raise HTTPException(status_code=404, detail="organization not found") from exc
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail="organization not found") from exc
+    return {"organization": membership, "items": items, "count": len(items)}
+
+
+@app.post(
+    "/api/v1/organizations/{tenant_id}/services",
+    tags=["services"],
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_service(
+    tenant_id: str,
+    payload: ServiceCatalogCreate,
+    request: Request,
+    identity: dict[str, Any] = Depends(current_identity),
+) -> dict[str, Any]:
+    """Create a service definition; only owner/admin can change the catalogue."""
+    try:
+        membership = request.app.state.store.get_membership(identity["user"]["id"], tenant_id)
+        if membership["role"] not in {"owner", "admin"}:
+            raise HTTPException(status_code=403, detail="insufficient permissions")
+        item = request.app.state.services.create(
+            tenant_id, **payload.model_dump(), actor_user_id=identity["user"]["id"]
+        )
+    except NotFoundError as exc:
+        raise HTTPException(status_code=404, detail="organization not found") from exc
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail="organization not found") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {"organization": membership, "item": item}
+
+
+@app.patch(
+    "/api/v1/organizations/{tenant_id}/services/{service_id}",
+    tags=["services"],
+)
+async def update_service(
+    tenant_id: str,
+    service_id: str,
+    payload: ServiceCatalogUpdate,
+    request: Request,
+    identity: dict[str, Any] = Depends(current_identity),
+) -> dict[str, Any]:
+    """Update or deactivate a service without deleting historical references."""
+    try:
+        membership = request.app.state.store.get_membership(identity["user"]["id"], tenant_id)
+        if membership["role"] not in {"owner", "admin"}:
+            raise HTTPException(status_code=403, detail="insufficient permissions")
+        item = request.app.state.services.update(
+            tenant_id, service_id, actor_user_id=identity["user"]["id"],
+            **payload.model_dump(exclude_unset=True),
+        )
+    except NotFoundError as exc:
+        raise HTTPException(status_code=404, detail="organization not found") from exc
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail="service not found") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {"organization": membership, "item": item}
+
 
 @app.get("/api/v1/organizations/{tenant_id}/appointments", tags=["appointments"])
 async def list_appointments(
