@@ -58,7 +58,7 @@ class AgentApiClient:
         timestamp = str(int(time.time()))
         nonce = secrets.token_urlsafe(24)
         body_hash = hashlib.sha256(body).hexdigest()
-        canonical = "\\n".join(
+        canonical = "\n".join(
             (method.upper(), path, timestamp, nonce, body_hash)
         )
         signature = hmac.new(
