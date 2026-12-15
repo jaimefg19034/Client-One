@@ -1073,18 +1073,34 @@ class ClientOneStore:
             ).fetchone()
         return dict(updated)
 
-    def claim_next_automation_event(self) -> dict[str, Any] | None:
-        """Atomically lease the oldest pending event for a single worker."""
+    def claim_next_automation_event(
+        self, *, max_attempts: int = 5
+    ) -> dict[str, Any] | None:
+        """Lease the oldest due event and dead-letter repeatedly abandoned leases."""
+        if max_attempts < 1:
+            raise ValueError("max_attempts must be positive")
         with self._connect() as db:
             db.execute("BEGIN IMMEDIATE")
             now = _now()
             stale_before = (datetime.now(timezone.utc) - timedelta(minutes=5)).isoformat()
+
+            # A worker may crash after claiming an event without reporting a
+            # delivery failure. Bound those crash/reclaim cycles as well.
+            db.execute(
+                """UPDATE automation_events
+                   SET status='failed',last_error='worker_lease_expired:max_attempts',
+                       locked_at=NULL,updated_at=?
+                   WHERE status='processing' AND locked_at IS NOT NULL
+                     AND locked_at<? AND attempts>=?""",
+                (now, stale_before, max_attempts),
+            )
             row = db.execute(
                 """SELECT * FROM automation_events
                    WHERE (status='pending' AND available_at<=?)
-                      OR (status='processing' AND locked_at IS NOT NULL AND locked_at<?)
+                      OR (status='processing' AND locked_at IS NOT NULL
+                          AND locked_at<? AND attempts<?)
                    ORDER BY created_at ASC LIMIT 1""",
-                (now, stale_before),
+                (now, stale_before, max_attempts),
             ).fetchone()
             if row is None:
                 return None
