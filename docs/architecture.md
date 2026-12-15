@@ -24,8 +24,9 @@ Events should contain references and the minimum fields needed for the workflow,
 
 SQLite is used only to keep local development free and simple. The current store provides:
 - organizations and one business profile per organization;
-- tenant-scoped contacts and calls;
-- service requests with tenant-aware foreign keys;
+- tenant-scoped contacts, calls and appointments;
+- service requests and appointments with tenant-aware foreign keys;
+- appointment booking with serialized overlap checks, idempotency and transactional events;
 - guarded request and call state transitions;
 - request idempotency keys;
 - a transactional automation outbox with retry state.
