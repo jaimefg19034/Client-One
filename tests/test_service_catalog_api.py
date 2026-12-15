@@ -185,4 +185,13 @@ def test_agent_context_receives_active_service_catalogue_only(api, monkeypatch):
         headers={"Authorization": "Bearer " + secret, "X-Client-One-Room": room},
     )
     assert context.status_code == 200
-    assert context.json()["services"] == [active.json()["item"]]
+    assert context.json()["services"] == [{
+        "id": active.json()["item"]["id"],
+        "name": "Revisión de caldera",
+        "description": None,
+        "duration_minutes": 60,
+        "buffer_before_minutes": 5,
+        "buffer_after_minutes": 10,
+    }]
+    assert "tenant_id" not in context.json()["services"][0]
+    assert "created_by" not in context.json()["services"][0]
