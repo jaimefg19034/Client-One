@@ -577,6 +577,9 @@ async def create_service_request(
     identity: dict[str, Any] = Depends(current_identity),
 ) -> dict[str, Any]:
     """Create an operational request and its outbox event in one transaction."""
+    clean_idempotency_key = idempotency_key.strip() if idempotency_key is not None else None
+    if idempotency_key is not None and not clean_idempotency_key:
+        raise HTTPException(status_code=422, detail="Idempotency-Key cannot be blank")
     try:
         membership = request.app.state.store.get_membership(
             identity["user"]["id"], tenant_id
@@ -586,7 +589,7 @@ async def create_service_request(
         item = request.app.state.store.create_request(
             tenant_id,
             **payload.model_dump(),
-            idempotency_key=idempotency_key.strip() if idempotency_key else None,
+            idempotency_key=clean_idempotency_key,
         )
     except NotFoundError as exc:
         raise HTTPException(status_code=404, detail="organization not found") from exc
