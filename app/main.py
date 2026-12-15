@@ -131,6 +131,33 @@ class ProfileUpdate(BaseModel):
         return value
 
 
+class AppointmentCreate(BaseModel):
+    """A concrete booking interval; datetimes must include an explicit timezone."""
+    model_config = ConfigDict(extra="forbid")
+
+    service_name: str = Field(min_length=1, max_length=160)
+    starts_at: datetime
+    ends_at: datetime
+    contact_id: str | None = Field(default=None, max_length=64)
+    call_id: str | None = Field(default=None, max_length=64)
+    notes: str | None = Field(default=None, max_length=2000)
+
+    @field_validator("service_name")
+    @classmethod
+    def validate_service_name(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("service_name cannot be blank")
+        return value
+
+    @field_validator("starts_at", "ends_at")
+    @classmethod
+    def require_aware_datetime(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("appointment datetimes must include a timezone")
+        return value
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     database_path = os.getenv("DATABASE_PATH", "./data/client_one.sqlite3")
@@ -725,3 +752,103 @@ async def create_livekit_session(
         raise HTTPException(status_code=502, detail="could not start voice session") from exc
 
     return {"organization": membership, "session": result}
+
+@app.get("/api/v1/organizations/{tenant_id}/appointments", tags=["appointments"])
+async def list_appointments(
+    tenant_id: str,
+    request: Request,
+    status_filter: Literal["scheduled", "cancelled", "completed"] | None = Query(
+        default=None, alias="status"
+    ),
+    starts_after: datetime | None = None,
+    starts_before: datetime | None = None,
+    limit: int = Query(default=50, ge=1, le=100),
+    identity: dict[str, Any] = Depends(current_identity),
+) -> dict[str, Any]:
+    """List bookings within the authenticated tenant."""
+    try:
+        membership = request.app.state.store.get_membership(
+            identity["user"]["id"], tenant_id
+        )
+        items = request.app.state.store.list_appointments(
+            tenant_id,
+            status=status_filter,
+            starts_after=starts_after,
+            starts_before=starts_before,
+            limit=limit,
+        )
+    except NotFoundError as exc:
+        raise HTTPException(status_code=404, detail="organization not found") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {"organization": membership, "items": items, "count": len(items)}
+
+
+@app.post(
+    "/api/v1/organizations/{tenant_id}/appointments",
+    tags=["appointments"],
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_appointment(
+    tenant_id: str,
+    payload: AppointmentCreate,
+    request: Request,
+    idempotency_key: str | None = Header(
+        default=None, alias="Idempotency-Key", min_length=1, max_length=128
+    ),
+    identity: dict[str, Any] = Depends(current_identity),
+) -> dict[str, Any]:
+    """Book a real interval and atomically emit an appointment.created event."""
+    clean_key = idempotency_key.strip() if idempotency_key is not None else None
+    if idempotency_key is not None and not clean_key:
+        raise HTTPException(status_code=422, detail="Idempotency-Key cannot be blank")
+    try:
+        membership = request.app.state.store.get_membership(
+            identity["user"]["id"], tenant_id
+        )
+        if membership["role"] == "viewer":
+            raise HTTPException(status_code=403, detail="insufficient permissions")
+        item = request.app.state.store.create_appointment(
+            tenant_id,
+            **payload.model_dump(),
+            idempotency_key=clean_key,
+        )
+    except NotFoundError as exc:
+        raise HTTPException(
+            status_code=404, detail="organization, contact or call not found"
+        ) from exc
+    except ConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except sqlite3.IntegrityError as exc:
+        raise HTTPException(
+            status_code=404, detail="contact or call not found in this organization"
+        ) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {"organization": membership, "item": item}
+
+
+@app.post(
+    "/api/v1/organizations/{tenant_id}/appointments/{appointment_id}/cancel",
+    tags=["appointments"],
+)
+async def cancel_appointment(
+    tenant_id: str,
+    appointment_id: str,
+    request: Request,
+    identity: dict[str, Any] = Depends(current_identity),
+) -> dict[str, Any]:
+    """Cancel a scheduled booking and enqueue its downstream event atomically."""
+    try:
+        membership = request.app.state.store.get_membership(
+            identity["user"]["id"], tenant_id
+        )
+        if membership["role"] == "viewer":
+            raise HTTPException(status_code=403, detail="insufficient permissions")
+        item = request.app.state.store.cancel_appointment(tenant_id, appointment_id)
+    except NotFoundError as exc:
+        raise HTTPException(status_code=404, detail="appointment not found") from exc
+    except ConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return {"organization": membership, "item": item}
+
