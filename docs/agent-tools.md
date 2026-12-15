@@ -23,7 +23,7 @@ Accepts:
 - `urgency`: `low`, `normal`, `high`, or `emergency`.
 - `preferred_contact_time`: optional, up to 120 characters.
 
-The backend derives the tenant and call ID from the room mapping, checks that the call is still active, and creates the request plus its automation outbox event in one transaction. An idempotency key is derived from the room and stable operation ID, so tool retries do not create duplicate requests. Reusing the same operation ID with different data is rejected.
+The backend derives the tenant and call ID from the room mapping, checks that the call is still active, and creates the request plus its automation outbox event in one transaction. An idempotency key is derived from the room and stable operation ID, so tool retries do not create duplicate requests. Reusing the same operation ID with different data is rejected. A retry of an already committed operation can still retrieve its original result after the call has ended; only new operations require an active call.
 
 The tool returns only the new request ID, status, category and urgency. A newly created request has status `new`; this does not mean an appointment was booked, a technician was dispatched, or a customer notification was sent.
 
