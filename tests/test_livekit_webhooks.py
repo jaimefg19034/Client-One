@@ -69,6 +69,14 @@ def test_signed_room_finished_webhook_closes_only_its_mapped_call(api):
     assert response.json()["processing"] == "processed"
     assert saved["outcome"] == "completed"
     assert saved["ended_at"] is not None
+    with store._connect() as db:
+        events = db.execute(
+            "SELECT event_type,payload_json FROM automation_events WHERE tenant_id=?",
+            (organization["organization"]["id"],),
+        ).fetchall()
+    assert len(events) == 1
+    assert events[0]["event_type"] == "call.completed"
+    assert call["id"] in events[0]["payload_json"]
 
 
 def test_duplicate_livekit_webhook_is_acknowledged_without_reapplying(api):
@@ -94,6 +102,12 @@ def test_duplicate_livekit_webhook_is_acknowledged_without_reapplying(api):
     assert first.json()["duplicate"] is False
     assert second.json()["duplicate"] is True
     assert store.get_call(organization["organization"]["id"], call["id"])["outcome"] == "completed"
+    with store._connect() as db:
+        count = db.execute(
+            "SELECT COUNT(*) FROM automation_events WHERE tenant_id=? AND event_type='call.completed'",
+            (organization["organization"]["id"],),
+        ).fetchone()[0]
+    assert count == 1
 
 
 def test_webhook_rejects_tampered_body(api):
@@ -190,6 +204,12 @@ def test_room_finished_event_does_not_overwrite_existing_final_outcome(api):
     saved = store.get_call(tenant_id, call["id"])
     assert saved["outcome"] == "missed"
     assert saved["summary"] == "No contestó"
+    with store._connect() as db:
+        count = db.execute(
+            "SELECT COUNT(*) FROM automation_events WHERE tenant_id=? AND event_type='call.completed'",
+            (tenant_id,),
+        ).fetchone()[0]
+    assert count == 0
 
 
 def test_non_room_webhook_is_recorded_without_mutating_calls(api):
