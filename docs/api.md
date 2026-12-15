@@ -86,7 +86,7 @@ Call history currently exposes operational metadata only (room ID, timestamps, o
 
 The create payload accepts category, description, urgency, optional contact/call IDs and preferred contact time. The backend scopes the operation to the selected tenant and relies on composite foreign keys to reject references owned by another tenant.
 
-An optional `Idempotency-Key` header makes retries safe within one tenant. Reusing the same key with the same request returns the existing request; reusing it with different request data returns 409. The request and its automation outbox event are committed together.
+An optional `Idempotency-Key` header makes retries safe within one tenant. Reusing the same key with the same request returns the existing request; reusing it with different request data returns 409. Blank keys are rejected rather than silently disabling idempotency. The store acquires a SQLite write reservation before checking the key, so simultaneous retries serialize and return the same winning record. The request and its automation outbox event are committed together.
 
 Status changes use the existing state machine; illegal transitions return 409 and requests outside the tenant return 404. Viewers cannot change request state.
 
