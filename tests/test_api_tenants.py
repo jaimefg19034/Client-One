@@ -1,0 +1,105 @@
+import pytest
+from fastapi.testclient import TestClient
+
+from app.main import app
+
+
+@pytest.fixture
+def api(tmp_path, monkeypatch):
+    monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "api.sqlite3"))
+    with TestClient(app) as client:
+        yield client, client.app.state.store
+
+
+def register(store, name, slug, email):
+    return store.register_owner(
+        company_name=name,
+        slug=slug,
+        email=email,
+        password="a-long-test-password-123",
+    )
+
+
+def test_private_endpoints_require_bearer_auth(api):
+    client, _ = api
+    response = client.get("/api/v1/me")
+    assert response.status_code == 401
+    assert response.headers["www-authenticate"] == "Bearer"
+
+
+def test_member_can_read_and_update_own_business_profile(api):
+    client, store = api
+    owner = register(store, "ClimaNova", "climanova", "owner@example.com")
+    headers = {"Authorization": f"Bearer {owner['access_token']}"}
+
+    response = client.get(
+        f"/api/v1/organizations/{owner['organization']['id']}/profile",
+        headers=headers,
+    )
+    assert response.status_code == 200
+    assert response.json()["organization"]["role"] == "owner"
+    assert response.json()["profile"]["sector"] == "general"
+
+    updated = client.patch(
+        f"/api/v1/organizations/{owner['organization']['id']}/profile",
+        headers=headers,
+        json={
+            "sector": "climatizacion",
+            "tone": "cercano y profesional",
+            "services": ["instalación", "mantenimiento"],
+            "opening_hours": {"monday": "09:00-18:00"},
+        },
+    )
+    assert updated.status_code == 200
+    assert updated.json()["profile"]["sector"] == "climatizacion"
+    assert updated.json()["profile"]["services"] == [
+        "instalación", "mantenimiento"
+    ]
+
+
+def test_user_cannot_read_another_tenant_profile(api):
+    client, store = api
+    first = register(store, "Empresa Uno", "empresa-uno", "uno@example.com")
+    second = register(store, "Empresa Dos", "empresa-dos", "dos@example.com")
+    headers = {"Authorization": f"Bearer {first['access_token']}"}
+
+    response = client.get(
+        f"/api/v1/organizations/{second['organization']['id']}/profile",
+        headers=headers,
+    )
+    assert response.status_code == 404
+
+
+def test_viewer_cannot_modify_business_profile(api):
+    client, store = api
+    owner = register(store, "Empresa", "empresa", "viewer@example.com")
+    tenant_id = owner["organization"]["id"]
+    with store._connect() as db:
+        db.execute(
+            "UPDATE memberships SET role='viewer' WHERE user_id=? AND tenant_id=?",
+            (owner["user"]["id"], tenant_id),
+        )
+
+    response = client.patch(
+        f"/api/v1/organizations/{tenant_id}/profile",
+        headers={"Authorization": f"Bearer {owner['access_token']}"},
+        json={"tone": "nuevo tono"},
+    )
+    assert response.status_code == 403
+
+
+def test_profile_rejects_unknown_fields_and_invalid_nulls(api):
+    client, store = api
+    owner = register(store, "Empresa", "empresa", "owner@example.com")
+    url = f"/api/v1/organizations/{owner['organization']['id']}/profile"
+    headers = {"Authorization": f"Bearer {owner['access_token']}"}
+
+    unknown = client.patch(url, headers=headers, json={"admin": True})
+    assert unknown.status_code == 422
+
+    invalid_null = client.patch(url, headers=headers, json={"sector": None})
+    assert invalid_null.status_code == 422
+
+    clear_phone = client.patch(url, headers=headers, json={"public_phone": None})
+    assert clear_phone.status_code == 200
+    assert clear_phone.json()["profile"]["public_phone"] is None
