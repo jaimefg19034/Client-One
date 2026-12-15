@@ -142,6 +142,29 @@ class ClientOneStore:
                     FOREIGN KEY (tenant_id) REFERENCES organizations(id) ON DELETE CASCADE
                 );
 
+                -- A LiveKit room name is globally unique in this application.
+                -- The mapping is created by the trusted backend before dispatch.
+                CREATE TABLE IF NOT EXISTS livekit_room_bindings (
+                    room_name TEXT PRIMARY KEY,
+                    tenant_id TEXT NOT NULL,
+                    call_id TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    UNIQUE (tenant_id, call_id),
+                    FOREIGN KEY (call_id, tenant_id)
+                        REFERENCES calls(id, tenant_id) ON DELETE CASCADE
+                );
+
+                CREATE TABLE IF NOT EXISTS livekit_webhook_events (
+                    event_id TEXT PRIMARY KEY,
+                    event_type TEXT NOT NULL,
+                    room_name TEXT,
+                    processing_status TEXT NOT NULL
+                        CHECK(processing_status IN ('processed','unknown_room','ignored')),
+                    received_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_livekit_webhook_received
+                    ON livekit_webhook_events(received_at);
+
                 CREATE TABLE IF NOT EXISTS service_requests (
                     id TEXT NOT NULL,
                     tenant_id TEXT NOT NULL,
@@ -556,6 +579,86 @@ class ClientOneStore:
         return {"id": call_id, "tenant_id": tenant_id,
                 "livekit_room_id": livekit_room_id, "started_at": started_at or now,
                 "outcome": "in_progress"}
+
+    def create_livekit_call(
+        self, tenant_id: str, *, room_name: str
+    ) -> dict[str, Any]:
+        """Create a call and its globally unique LiveKit room binding atomically."""
+        clean_room = room_name.strip()
+        if not clean_room or len(clean_room) > 128:
+            raise ValueError("room_name must contain 1 to 128 characters")
+        call_id, now = _id(), _now()
+        with self._connect() as db:
+            self._require_tenant(db, tenant_id)
+            db.execute(
+                """INSERT INTO calls(
+                    id,tenant_id,livekit_room_id,started_at,created_at
+                ) VALUES(?,?,?,?,?)""",
+                (call_id, tenant_id, clean_room, now, now),
+            )
+            db.execute(
+                """INSERT INTO livekit_room_bindings(
+                    room_name,tenant_id,call_id,created_at
+                ) VALUES(?,?,?,?)""",
+                (clean_room, tenant_id, call_id, now),
+            )
+        return {
+            "id": call_id,
+            "tenant_id": tenant_id,
+            "livekit_room_id": clean_room,
+            "started_at": now,
+            "outcome": "in_progress",
+        }
+
+    def process_livekit_webhook(
+        self, *, event_id: str, event_type: str, room_name: str | None
+    ) -> dict[str, Any]:
+        """Record one verified webhook and apply supported call effects once."""
+        clean_event_id = event_id.strip()
+        if not clean_event_id or len(clean_event_id) > 128:
+            raise ValueError("invalid LiveKit event id")
+        clean_type = event_type.strip()
+        if not clean_type or len(clean_type) > 80:
+            raise ValueError("invalid LiveKit event type")
+        clean_room = room_name.strip() if room_name else None
+        now = _now()
+        with self._connect() as db:
+            existing = db.execute(
+                "SELECT processing_status FROM livekit_webhook_events WHERE event_id=?",
+                (clean_event_id,),
+            ).fetchone()
+            if existing is not None:
+                return {
+                    "duplicate": True,
+                    "status": existing["processing_status"],
+                }
+
+            binding = None
+            if clean_room:
+                binding = db.execute(
+                    """SELECT tenant_id,call_id FROM livekit_room_bindings
+                       WHERE room_name=?""",
+                    (clean_room,),
+                ).fetchone()
+
+            if binding is None:
+                processing_status = "unknown_room" if clean_room else "ignored"
+            else:
+                processing_status = "processed"
+                if clean_type == "room_finished":
+                    db.execute(
+                        """UPDATE calls
+                           SET outcome='completed', ended_at=COALESCE(ended_at, ?)
+                           WHERE id=? AND tenant_id=? AND outcome='in_progress'""",
+                        (now, binding["call_id"], binding["tenant_id"]),
+                    )
+            db.execute(
+                """INSERT INTO livekit_webhook_events(
+                    event_id,event_type,room_name,processing_status,received_at
+                ) VALUES(?,?,?,?,?)""",
+                (clean_event_id, clean_type, clean_room, processing_status, now),
+            )
+        return {"duplicate": False, "status": processing_status}
 
     def finish_call(
         self, tenant_id: str, call_id: str, *, outcome: str, summary: str | None = None
