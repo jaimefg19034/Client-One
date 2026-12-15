@@ -134,19 +134,19 @@ def test_request_status_transition_is_saved_and_invalid_transition_conflicts(api
     )
     request_id = created.json()["item"]["id"]
 
-    changed = client.patch(
-        f"{base_url}/{request_id}/status",
-        headers=headers,
-        json={"status": "in_progress"},
-    )
     invalid = client.patch(
         f"{base_url}/{request_id}/status",
         headers=headers,
         json={"status": "resolved"},
     )
+    changed = client.patch(
+        f"{base_url}/{request_id}/status",
+        headers=headers,
+        json={"status": "in_progress"},
+    )
+    assert invalid.status_code == 409
     assert changed.status_code == 200
     assert changed.json()["item"]["status"] == "in_progress"
-    assert invalid.status_code == 409
 
 
 def test_viewer_cannot_change_request_status(api):
