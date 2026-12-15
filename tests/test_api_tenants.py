@@ -116,3 +116,18 @@ def test_logout_revokes_the_current_session(api):
     assert logout.status_code == 200
     assert logout.json()["status"] == "logged_out"
     assert after_logout.status_code == 401
+
+def test_profile_rejects_unknown_iana_timezone_without_changing_saved_value(api):
+    client, store = api
+    owner = register(store, "Empresa", "empresa-timezone", "timezone@example.com")
+    tenant_id = owner["organization"]["id"]
+    url = f"/api/v1/organizations/{tenant_id}/profile"
+    headers = {"Authorization": f"Bearer {owner['access_token']}"}
+
+    invalid = client.patch(url, headers=headers, json={"timezone": "Mars/Olympus"})
+    assert invalid.status_code == 422
+    assert store.get_profile(tenant_id)["timezone"] == "Europe/Madrid"
+
+    valid = client.patch(url, headers=headers, json={"timezone": "Europe/Paris"})
+    assert valid.status_code == 200
+    assert valid.json()["profile"]["timezone"] == "Europe/Paris"
