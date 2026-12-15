@@ -1,3 +1,5 @@
+from concurrent.futures import ThreadPoolExecutor
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -186,3 +188,36 @@ def test_request_status_endpoint_does_not_disclose_other_tenants(api):
         json={"status": "in_progress"},
     )
     assert response.status_code == 404
+
+
+
+def test_concurrent_idempotent_request_creation_returns_one_record(api):
+    client, store = api
+    owner = create_owner(store)
+    tenant_id = owner["organization"]["id"]
+    payload = {
+        "category": "mantenimiento",
+        "description": "La unidad exterior hace ruido.",
+        "urgency": "normal",
+    }
+
+    def create():
+        return store.create_request(
+            tenant_id,
+            **payload,
+            idempotency_key="simultaneous-call-request",
+        )
+
+    with ThreadPoolExecutor(max_workers=8) as executor:
+        results = list(executor.map(lambda _: create(), range(8)))
+
+    request_ids = {item["id"] for item in results}
+    assert len(request_ids) == 1
+    assert len(store.list_requests(tenant_id)) == 1
+    with store._connect() as db:
+        events = db.execute(
+            """SELECT COUNT(*) FROM automation_events
+               WHERE tenant_id=? AND event_type='service_request.created'""",
+            (tenant_id,),
+        ).fetchone()[0]
+    assert events == 1
