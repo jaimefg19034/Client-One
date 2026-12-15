@@ -1,4 +1,5 @@
 from datetime import date, datetime, timezone
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -78,7 +79,7 @@ def test_nonexistent_dst_wall_times_are_not_offered():
     )
     local_starts = [
         datetime.fromisoformat(slot["starts_at"]).astimezone(
-            __import__("zoneinfo").ZoneInfo("Europe/Madrid")
+            ZoneInfo("Europe/Madrid")
         ).strftime("%H:%M")
         for slot in slots
     ]
@@ -97,7 +98,7 @@ def test_ambiguous_dst_wall_times_are_not_offered():
     )
     local_starts = [
         datetime.fromisoformat(slot["starts_at"]).astimezone(
-            __import__("zoneinfo").ZoneInfo("Europe/Madrid")
+            ZoneInfo("Europe/Madrid")
         ).strftime("%H:%M")
         for slot in slots
     ]
