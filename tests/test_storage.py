@@ -1,4 +1,5 @@
 import json
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
@@ -250,4 +251,30 @@ def test_outbox_dead_letters_repeatedly_abandoned_worker_leases(store):
     assert event["status"] == "failed"
     assert event["last_error"] == "worker_lease_expired:max_attempts"
     assert event["locked_at"] is None
+
+def test_concurrent_request_status_changes_are_serialized(store):
+    org = store.create_organization("Empresa", "empresa-concurrent-status")
+    request = store.create_request(
+        org["id"], category="averia", description="Equipo parado"
+    )
+
+    def transition(_):
+        try:
+            store.change_request_status(org["id"], request["id"], "in_progress")
+            return "changed"
+        except ConflictError:
+            return "conflict"
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        outcomes = list(pool.map(transition, range(8)))
+
+    assert outcomes.count("changed") == 1
+    assert outcomes.count("conflict") == 7
+    with store._connect() as db:
+        event_count = db.execute(
+            """SELECT COUNT(*) FROM automation_events
+               WHERE tenant_id=? AND event_type='service_request.status_changed'""",
+            (org["id"],),
+        ).fetchone()[0]
+    assert event_count == 1
 
