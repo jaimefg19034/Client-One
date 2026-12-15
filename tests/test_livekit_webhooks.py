@@ -1,4 +1,5 @@
 import base64
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import sqlite3
 from datetime import timedelta
@@ -220,3 +221,47 @@ def test_room_finished_event_with_no_room_is_ignored(api):
 
     assert response.status_code == 200
     assert response.json()["processing"] == "ignored"
+
+
+def test_concurrent_duplicate_webhooks_are_processed_once(api):
+    client, store = api
+    organization = store.register_owner(
+        company_name="Empresa", slug="empresa-concurrent-webhook",
+        email="concurrent-webhook@example.com", password="a-long-test-password-123",
+    )
+    tenant_id = organization["organization"]["id"]
+    call = store.create_livekit_call(tenant_id, room_name="concurrent-room")
+    body = (
+        '{"id":"evt-concurrent-001","event":"room_finished",'
+        '"room":{"name":"concurrent-room"}}'
+    )
+    token = sign(body)
+
+    def deliver(_):
+        return send(client, body, token)
+
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        responses = list(pool.map(deliver, range(6)))
+
+    assert all(response.status_code == 200 for response in responses)
+    assert sum(not response.json()["duplicate"] for response in responses) == 1
+    assert sum(response.json()["duplicate"] for response in responses) == 5
+    assert store.get_call(tenant_id, call["id"])["outcome"] == "completed"
+
+
+def test_failed_room_binding_rolls_back_the_new_call(api):
+    client, store = api
+    first = store.register_owner(
+        company_name="Empresa uno", slug="empresa-rollback-one",
+        email="rollback-one@example.com", password="a-long-test-password-123",
+    )
+    second = store.register_owner(
+        company_name="Empresa dos", slug="empresa-rollback-two",
+        email="rollback-two@example.com", password="a-long-test-password-123",
+    )
+    store.create_livekit_call(first["organization"]["id"], room_name="already-bound-room")
+
+    with pytest.raises(sqlite3.IntegrityError):
+        store.create_livekit_call(second["organization"]["id"], room_name="already-bound-room")
+
+    assert store.list_calls(second["organization"]["id"]) == []
