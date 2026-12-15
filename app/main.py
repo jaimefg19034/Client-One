@@ -1043,6 +1043,11 @@ async def get_calendar_availability(
         membership = request.app.state.store.get_membership(
             identity["user"]["id"], tenant_id
         )
+        if date_to < date_from or (date_to - date_from).days > 30:
+            raise HTTPException(
+                status_code=422,
+                detail="date range must be between 1 and 31 calendar days",
+            )
         profile = request.app.state.store.get_profile(tenant_id)
         if not profile["opening_hours"] or set(profile["opening_hours"]) != set(
             ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")

@@ -14,7 +14,7 @@ Implemented in `app/scheduling.py`:
 - Exclusion of occupied intervals.
 - Nonexistent and ambiguous DST wall times are omitted rather than silently shifted.
 
-Implemented: tenant-scoped persistence and authenticated CRUD API for dated calendar exceptions (`GET /calendar/exceptions`, `PUT /calendar/exceptions/{date}`, `DELETE /calendar/exceptions/{date}`). Only owners/admins can change overrides; all members can read their own tenant's entries. Date ranges are limited to 31 calendar days and edits preserve creation audit fields. Not yet implemented: service catalogue/durations/buffers, resources and staff calendars, a public availability API, integration into the booking transaction, and trusted Alex availability/booking tools. The calculation function is not yet a production booking guarantee. Until those layers are connected, callers must not infer that a time is available merely because an appointment-create request might succeed.
+Implemented: tenant-scoped persistence and authenticated CRUD API for dated calendar exceptions (`GET /calendar/exceptions`, `PUT /calendar/exceptions/{date}`, `DELETE /calendar/exceptions/{date}`). Only owners/admins can change overrides; all members can read their own tenant's entries. Date ranges are limited to 31 calendar days and edits preserve creation audit fields. Implemented: authenticated `GET /calendar/availability` preview using the requested duration, weekly opening hours, persisted date overrides, scheduled tenant-wide appointments and a current-time cutoff. It returns UTC slots and explicitly marks them as previews requiring booking confirmation. Not yet implemented: service catalogue/durations/buffers, resources and staff calendars, atomic enforcement of opening hours during booking, and trusted Alex availability/booking tools. The calculation function is not yet a production booking guarantee. Until those layers are connected, callers must not infer that a time is available merely because an appointment-create request might succeed.
 
 ## Weekly opening-hours format
 
@@ -88,7 +88,7 @@ Events must be written in the same transaction as the state change and contain o
 2. Add a pure timezone-safe availability engine with DST, occupancy and dated-override tests. **Implemented; not yet exposed by API.**
 3. Persisted dated exceptions with tenant isolation and owner/admin controls. **Implemented.**
 4. Add service definitions with durations and buffers.
-5. Add resources and tenant-scoped resource calendars.
+5. Add service definitions with durations and buffers, then schedulable resources and tenant-scoped resource calendars.
 6. Expose read-only availability and booking operations to the trusted Alex tool bridge.
 7. Re-check availability atomically during booking and test concurrent requests.
 8. Test complete call flows before enabling the tools in LiveKit Builder.
