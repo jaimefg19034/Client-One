@@ -14,7 +14,7 @@ Implemented in `app/scheduling.py`:
 - Exclusion of occupied intervals.
 - Nonexistent and ambiguous DST wall times are omitted rather than silently shifted.
 
-Implemented: tenant-scoped persistence and authenticated CRUD API for dated calendar exceptions (`GET /calendar/exceptions`, `PUT /calendar/exceptions/{date}`, `DELETE /calendar/exceptions/{date}`). Only owners/admins can change overrides; all members can read their own tenant's entries. Date ranges are limited to 31 calendar days and edits preserve creation audit fields. Implemented: authenticated `GET /calendar/availability` and active-call-only `GET /internal/v1/livekit/builder/availability` previews using the requested duration, weekly opening hours, persisted date overrides, scheduled tenant-wide appointments and a current-time cutoff. The Builder endpoint derives tenant identity from the trusted room header and refuses finished calls. Both return UTC slots and explicitly mark them as previews requiring booking confirmation. Not yet implemented: service catalogue/durations/buffers, resources and staff calendars, atomic enforcement of opening hours during booking, and trusted Alex availability/booking tools. The calculation function is not yet a production booking guarantee. Until those layers are connected, callers must not infer that a time is available merely because an appointment-create request might succeed.
+Implemented: tenant-scoped persistence and authenticated CRUD API for dated calendar exceptions (`GET /calendar/exceptions`, `PUT /calendar/exceptions/{date}`, `DELETE /calendar/exceptions/{date}`). Only owners/admins can change overrides; all members can read their own tenant's entries. Date ranges are limited to 31 calendar days and edits preserve creation audit fields. Implemented: authenticated `GET /calendar/availability` and active-call-only `GET /internal/v1/livekit/builder/availability` previews using the requested duration, weekly opening hours, persisted date overrides, scheduled tenant-wide appointments and a current-time cutoff. The Builder endpoint derives tenant identity from the trusted room header and refuses finished calls. Both return UTC slots and explicitly mark them as previews requiring booking confirmation. Appointment creation and rescheduling now re-check configured weekly hours and dated overrides inside the same `BEGIN IMMEDIATE` transaction as the booking, so a concurrent calendar edit cannot slip between validation and commit. Ambiguous DST wall times and appointments crossing a local day or offset transition are rejected. For legacy organizations whose weekly hours are still empty/unconfigured, manual booking retains the previous behaviour; availability APIs return a configuration error and never offer slots. Not yet implemented: service catalogue/durations/buffers, resources and staff calendars, resource-specific concurrency, and trusted Alex booking/confirmation tools. The calculation function is not yet a production booking guarantee. Until those layers are connected, callers must not infer that a time is available merely because an appointment-create request might succeed.
 
 ## Weekly opening-hours format
 
@@ -63,7 +63,7 @@ The calculation engine detects wall-time validity using round-trip conversion fo
 
 ## Booking and race safety
 
-Availability is advisory because another caller may book a slot after it is displayed. The booking transaction must repeat every conflict check while holding the database's serialization lock (or an equivalent PostgreSQL constraint/transaction). A slot is confirmed only after the database commit succeeds.
+Availability is advisory because another caller may book a slot after it is displayed. The booking transaction repeats overlap and configured opening-hours/date-exception checks while holding SQLite's `BEGIN IMMEDIATE` serialization lock. A slot is confirmed only after the database commit succeeds. Legacy organizations without configured weekly hours are not constrained by an opening-hours policy until they configure it.
 
 The current overlap scope is tenant-wide. The target model is resource-specific:
 - A booking consumes one eligible resource (technician, room, vehicle or generic capacity unit).
@@ -85,12 +85,13 @@ Events must be written in the same transaction as the state change and contain o
 ## Rollout order
 
 1. Validate and normalize weekly opening hours. **Implemented.**
-2. Add a pure timezone-safe availability engine with DST, occupancy and dated-override tests. **Implemented; not yet exposed by API.**
+2. Add a pure timezone-safe availability engine with DST, occupancy and dated-override tests. **Implemented and exposed through authenticated and trusted-room preview endpoints.**
 3. Persisted dated exceptions with tenant isolation and owner/admin controls. **Implemented.**
-4. Add service definitions with durations and buffers.
-5. Add service definitions with durations and buffers, then schedulable resources and tenant-scoped resource calendars.
-6. Expose read-only availability and booking operations to the trusted Alex tool bridge.
-7. Re-check availability atomically during booking and test concurrent requests.
-8. Test complete call flows before enabling the tools in LiveKit Builder.
+4. Re-check configured opening hours and dated exceptions atomically during create/reschedule. **Implemented for tenant-wide scheduling.**
+5. Add service definitions with durations and buffers.
+6. Add schedulable resources and tenant-scoped resource calendars.
+7. Expose availability and safe booking operations to the trusted Alex tool bridge.
+8. Add resource-specific concurrent booking guarantees and tests.
+9. Test complete call flows before enabling the tools in LiveKit Builder.
 
 No external calendar, email, SMS, telephony or paid scheduling service is required for the initial local implementation.

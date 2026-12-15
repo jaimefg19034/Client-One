@@ -11,12 +11,12 @@ def stores(tmp_path):
     path = tmp_path / "calendar.sqlite3"
     core = ClientOneStore(path)
     calendar = CalendarExceptionStore(path)
-    organization = core.create_organization("ClimaNova", "climanova")
-    other = core.create_organization("Otra empresa", "otra")
     owner = core.register_owner(
-        company_name="Tercera empresa", slug="tercera",
+        company_name="ClimaNova", slug="climanova",
         email="owner@example.com", password="a-long-test-password-123",
     )
+    organization = owner["organization"]
+    other = core.create_organization("Otra empresa", "otra")
     return core, calendar, organization, other, owner
 
 
