@@ -59,13 +59,14 @@ Call summaries and any future transcripts need explicit retention rules and role
 
 ## Implementation gates
 
-- Add the official `livekit-api` Python dependency with a bounded version range and lock/CI verification.
-- Add a unique LiveKit room mapping and webhook receipt table.
-- Implement raw-body signature verification using the official SDK.
-- Add idempotent room/job event processing and tenant-bound call updates.
+- [x] Add the official `livekit-api` Python dependency with a bounded version range and CI verification.
+- [x] Add a unique LiveKit room mapping and webhook receipt table.
+- [x] Implement raw-body signature verification using the official SDK.
+- [x] Add idempotent webhook receipt processing and tenant-bound call updates.
+- [x] Add authenticated session provisioning, room-scoped participant tokens, and explicit agent dispatch.
 - Test valid signature, invalid signature, body tampering, duplicate delivery, unknown room, out-of-order job events, and cross-tenant room mapping.
-- Connect a deployed agent worker whose dispatch name matches `LIVEKIT_AGENT_NAME`.
-- Configure a LiveKit Cloud webhook URL only after a secure HTTPS deployment exists.
-- Register the room-scoped `AgentOperations` methods as LiveKit function tools in the deployed worker; resolve the room from trusted `JobContext`, never from LLM arguments.
+- [ ] Connect a deployed agent worker whose dispatch name matches `LIVEKIT_AGENT_NAME`.
+- [ ] Configure a LiveKit Cloud webhook URL only after a secure HTTPS deployment exists.
+- [ ] Register the room-scoped `AgentOperations` methods as LiveKit function tools in the deployed worker; resolve the room from trusted `JobContext`, never from LLM arguments.
 
 No LiveKit credentials, webhook URLs, or external services are configured by this document.
