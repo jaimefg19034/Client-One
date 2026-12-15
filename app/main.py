@@ -1,15 +1,28 @@
 """Client One API entry point."""
 import os
+import sqlite3
 from contextlib import asynccontextmanager
-from typing import Any
+from typing import Any, Literal
 
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.storage import AuthenticationError, ClientOneStore, NotFoundError
+from app.storage import (AuthenticationError, ClientOneStore, ConflictError, NotFoundError)
 
 bearer_scheme = HTTPBearer(auto_error=False)
+
+
+class ServiceRequestCreate(BaseModel):
+    """Validated request intake payload; tenant scope comes from the route membership."""
+    model_config = ConfigDict(extra="forbid")
+
+    category: str = Field(min_length=1, max_length=80)
+    description: str = Field(min_length=1, max_length=4000)
+    urgency: Literal["low", "normal", "high", "emergency"] = "normal"
+    contact_id: str | None = Field(default=None, max_length=64)
+    call_id: str | None = Field(default=None, max_length=64)
+    preferred_contact_time: str | None = Field(default=None, max_length=120)
 
 
 class ProfileUpdate(BaseModel):
@@ -104,6 +117,70 @@ async def get_business_profile(
     except NotFoundError as exc:
         raise HTTPException(status_code=404, detail="organization not found") from exc
     return {"organization": membership, "profile": profile}
+
+
+@app.get("/api/v1/organizations/{tenant_id}/requests", tags=["requests"])
+async def list_service_requests(
+    tenant_id: str,
+    request: Request,
+    status_filter: Literal[
+        "new", "in_progress", "waiting", "resolved", "cancelled"
+    ] | None = Query(default=None, alias="status"),
+    limit: int = Query(default=50, ge=1, le=100),
+    identity: dict[str, Any] = Depends(current_identity),
+) -> dict[str, Any]:
+    """List only requests belonging to a tenant the current user belongs to."""
+    try:
+        membership = request.app.state.store.get_membership(
+            identity["user"]["id"], tenant_id
+        )
+        items = request.app.state.store.list_requests(
+            tenant_id, status=status_filter, limit=limit
+        )
+    except NotFoundError as exc:
+        raise HTTPException(status_code=404, detail="organization not found") from exc
+    return {"organization": membership, "items": items, "count": len(items)}
+
+
+@app.post(
+    "/api/v1/organizations/{tenant_id}/requests",
+    tags=["requests"],
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_service_request(
+    tenant_id: str,
+    payload: ServiceRequestCreate,
+    request: Request,
+    idempotency_key: str | None = Header(
+        default=None, alias="Idempotency-Key", min_length=1, max_length=128
+    ),
+    identity: dict[str, Any] = Depends(current_identity),
+) -> dict[str, Any]:
+    """Create an operational request and its outbox event in one transaction."""
+    try:
+        membership = request.app.state.store.get_membership(
+            identity["user"]["id"], tenant_id
+        )
+        if membership["role"] == "viewer":
+            raise HTTPException(status_code=403, detail="insufficient permissions")
+        item = request.app.state.store.create_request(
+            tenant_id,
+            **payload.model_dump(),
+            idempotency_key=idempotency_key.strip() if idempotency_key else None,
+        )
+    except NotFoundError as exc:
+        raise HTTPException(status_code=404, detail="organization not found") from exc
+    except ConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except sqlite3.IntegrityError as exc:
+        # Composite foreign keys reject contacts/calls owned by another tenant.
+        raise HTTPException(
+            status_code=404,
+            detail="contact or call not found in this organization",
+        ) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {"organization": membership, "item": item}
 
 
 @app.patch("/api/v1/organizations/{tenant_id}/profile", tags=["organizations"])
