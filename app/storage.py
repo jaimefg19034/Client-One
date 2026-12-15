@@ -502,6 +502,18 @@ class ClientOneStore:
                     (tenant_id, idempotency_key),
                 ).fetchone()
                 if existing is not None:
+                    expected = {
+                        "contact_id": contact_id,
+                        "call_id": call_id,
+                        "category": category.strip(),
+                        "description": description.strip(),
+                        "urgency": urgency,
+                        "preferred_contact_time": preferred_contact_time,
+                    }
+                    if any(existing[key] != value for key, value in expected.items()):
+                        raise ConflictError(
+                            "idempotency key already used with a different request"
+                        )
                     return dict(existing)
             db.execute(
                 """INSERT INTO service_requests(
