@@ -6,6 +6,7 @@ resolves them from the server-side room binding.
 """
 from __future__ import annotations
 
+import json
 import secrets
 from datetime import timedelta
 from urllib.parse import urlsplit
@@ -94,7 +95,7 @@ async def start_livekit_session(
                 api_module.CreateAgentDispatchRequest(
                     agent_name=clean_agent,
                     room=room_name,
-                    metadata=__import__('json').dumps({"schema_version": 1, "room_name": room_name}),
+                    metadata=json.dumps({"schema_version": 1, "room_name": room_name}, separators=(",", ":")),
                 )
             )
     except Exception:
