@@ -1,6 +1,6 @@
 # Scheduling and availability contract
 
-This document distinguishes the implemented calculation engine from the still-pending persistence, API and booking integration.
+This document records the current scheduling implementation and the boundaries that remain before resource-aware, agent-driven production booking.
 
 ## Current capability boundary
 
@@ -14,7 +14,7 @@ Implemented in `app/scheduling.py`:
 - Exclusion of occupied intervals.
 - Nonexistent and ambiguous DST wall times are omitted rather than silently shifted.
 
-Implemented: tenant-scoped persistence and authenticated CRUD API for dated calendar exceptions (`GET /calendar/exceptions`, `PUT /calendar/exceptions/{date}`, `DELETE /calendar/exceptions/{date}`). Only owners/admins can change overrides; all members can read their own tenant's entries. Date ranges are limited to 31 calendar days and edits preserve creation audit fields. Implemented: authenticated `GET /calendar/availability` and active-call-only `GET /internal/v1/livekit/builder/availability` previews using the requested duration, weekly opening hours, persisted date overrides, scheduled tenant-wide appointments and a current-time cutoff. The Builder endpoint derives tenant identity from the trusted room header and refuses finished calls. Both return UTC slots and explicitly mark them as previews requiring booking confirmation. Appointment creation and rescheduling now re-check configured weekly hours and dated overrides inside the same `BEGIN IMMEDIATE` transaction as the booking, so a concurrent calendar edit cannot slip between validation and commit. Ambiguous DST wall times and appointments crossing a local day or offset transition are rejected. For legacy organizations whose weekly hours are still empty/unconfigured, manual booking retains the previous behaviour; availability APIs return a configuration error and never offer slots. Not yet implemented: service catalogue/durations/buffers, resources and staff calendars, resource-specific concurrency, and trusted Alex booking/confirmation tools. The calculation function is not yet a production booking guarantee. Until those layers are connected, callers must not infer that a time is available merely because an appointment-create request might succeed.
+Implemented: tenant-scoped persistence and authenticated CRUD API for dated calendar exceptions (`GET /calendar/exceptions`, `PUT /calendar/exceptions/{date}`, `DELETE /calendar/exceptions/{date}`). Only owners/admins can change overrides; all members can read their own tenant's entries. Date ranges are limited to 31 calendar days and edits preserve creation audit fields. Implemented: authenticated `GET /calendar/availability` and active-call-only `GET /internal/v1/livekit/builder/availability` previews using the requested duration, weekly opening hours, persisted date overrides, scheduled tenant-wide appointments and a current-time cutoff. The Builder endpoint derives tenant identity from the trusted room header and refuses finished calls. Both return UTC slots and explicitly mark them as previews requiring booking confirmation. Appointment creation and rescheduling now re-check configured weekly hours and dated overrides inside the same `BEGIN IMMEDIATE` transaction as the booking, so a concurrent calendar edit cannot slip between validation and commit. Ambiguous DST wall times and appointments crossing a local day or offset transition are rejected. For legacy organizations whose weekly hours are still empty/unconfigured, manual booking retains the previous behaviour; availability APIs return a configuration error and never offer slots. Not yet implemented: service catalogue/durations/buffers, resources and staff calendars, resource-specific concurrency, and trusted Alex booking/confirmation tools. The calculation engine is a preview, not a reservation. The booking transaction independently re-checks tenant-wide conflicts and configured business hours; resource-specific assignment and service-specific buffers are still pending.
 
 ## Weekly opening-hours format
 
@@ -43,7 +43,7 @@ Rules:
 
 ## Slot search contract
 
-A future availability API must:
+The availability API contract is:
 1. Require an authenticated tenant or a trusted LiveKit room binding. Tenant identity is resolved server-side, never accepted from model-generated tool arguments.
 2. Require a bounded local date range (maximum 31 days), a known active service, and a positive configured duration.
 3. Convert each local opening interval into candidate instants using the tenant's IANA timezone.
@@ -73,7 +73,7 @@ The current overlap scope is tenant-wide. The target model is resource-specific:
 
 ## Exceptions and lifecycle
 
-The calculation function accepts date overrides in memory, but persistence and administration are still pending. The full model must support dated overrides (special opening hours, closures, holidays), staff leave, service pauses, cancellation cutoffs, booking lead time, maximum advance booking, and manual blocks. Every override must be tenant-scoped and auditable.
+Dated overrides (special opening hours and closures) are persisted and auditable through the calendar API. The broader model must still support staff leave, service pauses, cancellation cutoffs, booking lead time, maximum advance booking, and manual resource blocks. Every override must remain tenant-scoped and auditable.
 
 Appointment lifecycle events remain:
 - `appointment.created`
