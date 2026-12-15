@@ -496,6 +496,16 @@ class ClientOneStore:
             ).fetchone()
         return dict(updated)
 
+    def get_call(self, tenant_id: str, call_id: str) -> dict[str, Any]:
+        with self._connect() as db:
+            row = db.execute(
+                "SELECT * FROM calls WHERE id=? AND tenant_id=?",
+                (call_id, tenant_id),
+            ).fetchone()
+        if row is None:
+            raise NotFoundError("call not found")
+        return dict(row)
+
     def list_calls(
         self, tenant_id: str, *, outcome: str | None = None, limit: int = 50
     ) -> list[dict[str, Any]]:
