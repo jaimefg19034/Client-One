@@ -26,12 +26,22 @@ The token is resolved against a server-side SHA-256 hash. Expired and revoked se
 | GET | `/api/v1/organizations/{tenant_id}/requests` | Tenant members |
 | POST | `/api/v1/organizations/{tenant_id}/requests` | Owner/admin/operator |
 | PATCH | `/api/v1/organizations/{tenant_id}/requests/{request_id}/status` | Owner/admin/operator |
+| GET | `/api/v1/organizations/{tenant_id}/contacts` | Tenant members |
+| POST | `/api/v1/organizations/{tenant_id}/contacts` | Owner/admin/operator |
+| PATCH | `/api/v1/organizations/{tenant_id}/contacts/{contact_id}` | Owner/admin/operator |
+| GET | `/api/v1/organizations/{tenant_id}/calls` | Tenant members |
 
 A tenant that the user does not belong to returns the same 404 response as an unknown tenant. A viewer cannot modify company configuration or create operational requests.
 
 ## Profile updates
 
 Only these fields are accepted: `sector`, `language`, `timezone`, `tone`, `public_phone`, `opening_hours`, and `services`. Unknown properties are rejected. Required profile values cannot be cleared with null; `public_phone` can.
+
+## Contacts and calls
+
+Contacts can be created, searched by name/phone/email, and updated within the selected tenant. The API does not expose hard deletion: contacts may be referenced by service requests, so deletion needs a deliberate retention/anonymization policy. Viewers can read contacts but cannot create or edit them.
+
+Call history currently exposes operational metadata only (room ID, timestamps, outcome and summary). It does not expose audio recordings or transcripts. Results can be filtered by outcome and are always tenant-scoped. The API does not yet ingest LiveKit events; calls must currently be created by an internal service until the signed webhook integration is implemented.
 
 ## Service requests
 
@@ -47,7 +57,7 @@ List filters support the request statuses `new`, `in_progress`, `waiting`, `reso
 
 - Public signup/login, email verification, password recovery and abuse/rate controls.
 - Browser session cookie and CSRF strategy.
-- Call history API, contact management API and request status mutation endpoint.
+- LiveKit call-event ingestion, audio/transcript retention controls and contact deletion/anonymization policy.
 - PostgreSQL, versioned migrations, audit log and production deployment.
 - LiveKit tool connection, telephony, calendar/CRM integrations and a web dashboard.
 
