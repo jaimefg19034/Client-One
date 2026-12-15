@@ -126,7 +126,7 @@ class ProfileUpdate(BaseModel):
             raise ValueError("timezone must be a valid IANA timezone")
         try:
             ZoneInfo(value)
-        except ZoneInfoNotFoundError as exc:
+        except (ZoneInfoNotFoundError, ValueError) as exc:
             raise ValueError("timezone must be a valid IANA timezone") from exc
         return value
 
