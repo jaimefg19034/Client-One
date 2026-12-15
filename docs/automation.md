@@ -12,6 +12,7 @@ Client One registra eventos de negocio en `automation_events` dentro de la misma
 | `call.failed` / `call.missed` / `call.completed` | El backend finaliza una llamada por fallo de despacho o por un cierre operativo | ID de llamada, resultado y origen |
 | `appointment.created` | Se confirma una reserva | ID de reserva, intervalo UTC y servicio |
 | `appointment.cancelled` | Se cancela una reserva | ID de reserva |
+| `appointment.rescheduled` | Se cambia el intervalo de una reserva | ID de reserva e intervalo anterior/nuevo en UTC |
 
 No se incluyen transcripciones, grabaciones, teléfonos ni correos en estos payloads.
 
