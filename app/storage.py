@@ -331,6 +331,21 @@ class ClientOneStore:
             "organizations": [dict(row) for row in memberships],
         }
 
+    def get_membership(self, user_id: str, tenant_id: str) -> dict[str, Any]:
+        """Return a user's role in one tenant without trusting caller-supplied roles."""
+        with self._connect() as db:
+            row = db.execute(
+                """SELECT o.id,o.name,o.slug,m.role
+                   FROM memberships m
+                   JOIN organizations o ON o.id=m.tenant_id
+                   WHERE m.user_id=? AND m.tenant_id=?""",
+                (user_id, tenant_id),
+            ).fetchone()
+        if row is None:
+            # Deliberately do not reveal whether another tenant exists.
+            raise NotFoundError("organization not found")
+        return dict(row)
+
     def revoke_session(self, access_token: str) -> None:
         token_hash = hashlib.sha256(access_token.encode()).hexdigest()
         with self._connect() as db:
