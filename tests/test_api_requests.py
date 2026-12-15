@@ -1,6 +1,14 @@
+import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
+
+
+@pytest.fixture
+def api(tmp_path, monkeypatch):
+    monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "requests-api.sqlite3"))
+    with TestClient(app) as client:
+        yield client, client.app.state.store
 
 
 def create_owner(store, email="owner@example.com"):
