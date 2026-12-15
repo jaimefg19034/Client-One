@@ -10,11 +10,11 @@ Implemented in `app/scheduling.py`:
 - Pure deterministic slot calculation from the validated weekly opening-hours profile.
 - IANA timezone conversion; returned instants are UTC ISO-8601 plus the tenant timezone name.
 - Bounded date ranges (maximum 31 calendar days), duration, step and result count.
-- Dated in-memory overrides: an empty interval list closes a date; a non-empty list replaces that day's weekly hours.
+- Dated overrides persisted per tenant in `calendar_exceptions`: an empty interval list closes a date; a non-empty list replaces that day's weekly hours. Changes retain creator/updater audit metadata.
 - Exclusion of occupied intervals.
 - Nonexistent and ambiguous DST wall times are omitted rather than silently shifted.
 
-Not yet implemented: persisted business exceptions, service catalogue/durations/buffers, resources and staff calendars, API endpoints, integration into the booking transaction, and trusted Alex availability/booking tools. The calculation function is not yet a production booking guarantee. Until those layers are connected, callers must not infer that a time is available merely because an appointment-create request might succeed.
+Implemented: tenant-scoped persistence and authenticated CRUD API for dated calendar exceptions (`GET /calendar/exceptions`, `PUT /calendar/exceptions/{date}`, `DELETE /calendar/exceptions/{date}`). Only owners/admins can change overrides; all members can read their own tenant's entries. Date ranges are limited to 31 calendar days and edits preserve creation audit fields. Not yet implemented: service catalogue/durations/buffers, resources and staff calendars, a public availability API, integration into the booking transaction, and trusted Alex availability/booking tools. The calculation function is not yet a production booking guarantee. Until those layers are connected, callers must not infer that a time is available merely because an appointment-create request might succeed.
 
 ## Weekly opening-hours format
 
@@ -86,10 +86,11 @@ Events must be written in the same transaction as the state change and contain o
 
 1. Validate and normalize weekly opening hours. **Implemented.**
 2. Add a pure timezone-safe availability engine with DST, occupancy and dated-override tests. **Implemented; not yet exposed by API.**
-3. Persist dated exceptions and service definitions with durations and buffers.
-4. Add resources and tenant-scoped resource calendars.
-5. Expose read-only availability and booking operations to the trusted Alex tool bridge.
-6. Re-check availability atomically during booking and test concurrent requests.
-7. Test complete call flows before enabling the tools in LiveKit Builder.
+3. Persisted dated exceptions with tenant isolation and owner/admin controls. **Implemented.**
+4. Add service definitions with durations and buffers.
+5. Add resources and tenant-scoped resource calendars.
+6. Expose read-only availability and booking operations to the trusted Alex tool bridge.
+7. Re-check availability atomically during booking and test concurrent requests.
+8. Test complete call flows before enabling the tools in LiveKit Builder.
 
 No external calendar, email, SMS, telephony or paid scheduling service is required for the initial local implementation.
