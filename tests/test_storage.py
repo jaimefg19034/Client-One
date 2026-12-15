@@ -16,7 +16,11 @@ def test_organization_get_and_profile_configuration(store):
     profile = store.update_profile(
         org["id"], sector="climatizacion", language="es-ES",
         services=[{"name": "Mantenimiento", "active": True}],
-        opening_hours={"monday": ["08:00", "18:00"]},
+        opening_hours={
+            "monday": [{"start": "09:00", "end": "18:00"}],
+            "tuesday": [], "wednesday": [], "thursday": [],
+            "friday": [], "saturday": [], "sunday": [],
+        },
     )
     assert profile["sector"] == "climatizacion"
     assert profile["services"][0]["name"] == "Mantenimiento"
