@@ -195,3 +195,76 @@ def test_availability_preview_requires_configured_opening_hours(api):
         },
     )
     assert response.status_code == 409
+
+
+def test_livekit_builder_availability_uses_trusted_room_and_company_schedule(api, monkeypatch):
+    client, store, tenant_id, _, _ = api
+    monkeypatch.setenv("CLIENT_ONE_AGENT_BUILDER_SECRET", "builder-secret-" + "x" * 40)
+    store.update_profile(
+        tenant_id,
+        opening_hours={
+            "monday": [{"start": "09:00", "end": "12:00"}],
+            "tuesday": [], "wednesday": [], "thursday": [],
+            "friday": [], "saturday": [], "sunday": [],
+        },
+    )
+    room_name = "trusted-room-availability-001"
+    store.create_livekit_call(tenant_id, room_name=room_name)
+    response = client.get(
+        "/internal/v1/livekit/builder/availability",
+        headers={
+            "Authorization": "Bearer " + "builder-secret-" + "x" * 40,
+            "X-Client-One-Room": room_name,
+        },
+        params={
+            "date_from": "2027-01-04",
+            "date_to": "2027-01-04",
+            "duration_minutes": 60,
+            "slot_step_minutes": 60,
+        },
+    )
+    assert response.status_code == 200
+    data = response.json()
+    assert data["timezone"] == "Europe/Madrid"
+    assert data["confirmation_required"] is True
+    assert len(data["available_slots"]) == 3
+
+
+def test_livekit_builder_availability_rejects_untrusted_room_header(api, monkeypatch):
+    client, _, _, _, _ = api
+    monkeypatch.setenv("CLIENT_ONE_AGENT_BUILDER_SECRET", "builder-secret-" + "x" * 40)
+    response = client.get(
+        "/internal/v1/livekit/builder/availability",
+        headers={
+            "Authorization": "Bearer " + "builder-secret-" + "x" * 40,
+            "X-Client-One-Room": "room-not-mapped",
+        },
+        params={
+            "date_from": "2027-01-04",
+            "date_to": "2027-01-04",
+            "duration_minutes": 60,
+        },
+    )
+    assert response.status_code == 404
+
+
+def test_livekit_builder_availability_rejects_finished_calls(api, monkeypatch):
+    client, store, tenant_id, _, _ = api
+    monkeypatch.setenv("CLIENT_ONE_AGENT_BUILDER_SECRET", "builder-secret-" + "x" * 40)
+    room_name = "finished-room-availability-001"
+    store.create_livekit_call(tenant_id, room_name=room_name)
+    call = store.get_livekit_call_context(room_name)
+    store.finish_call(tenant_id, call["call_id"], outcome="completed")
+    response = client.get(
+        "/internal/v1/livekit/builder/availability",
+        headers={
+            "Authorization": "Bearer " + "builder-secret-" + "x" * 40,
+            "X-Client-One-Room": room_name,
+        },
+        params={
+            "date_from": "2027-01-04",
+            "date_to": "2027-01-04",
+            "duration_minutes": 60,
+        },
+    )
+    assert response.status_code == 409
