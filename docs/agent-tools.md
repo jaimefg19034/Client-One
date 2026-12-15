@@ -1,6 +1,6 @@
 # LiveKit agent business tools
 
-Status: the room-scoped service layer is implemented and tested; it is not yet registered with the Alex agent.
+Status: the room-scoped service layer and signed internal HTTP bridge are implemented and covered by tests. The bridge is not yet configured in a deployed worker, and Alex is not yet registered with these tools.
 
 ## Security model
 
@@ -38,7 +38,7 @@ business = operations.get_business_context()
 # framework's stable tool-call metadata; do not ask the model to invent it.
 ```
 
-The exact registration depends on the selected LiveKit Agents SDK version and is intentionally not claimed as connected yet.
+The internal HTTP bridge is available for a separate worker process. It signs each request with HMAC-SHA256 over the HTTP method, URL path, Unix timestamp, one-time nonce and SHA-256 body digest. The API accepts timestamps within five minutes, consumes each nonce once, and requires `CLIENT_ONE_AGENT_SHARED_SECRET` (minimum 32 UTF-8 bytes). The same secret must be configured in the API and worker secret stores. Never put it in browser code, room metadata, prompts, tool arguments or Git. The bridge endpoints are `GET /internal/v1/livekit/rooms/{room_name}/context` and `POST /internal/v1/livekit/rooms/{room_name}/requests`. The worker must derive the room name from its trusted LiveKit job context and must never accept it from the model.
 
 ## Tests
 
@@ -46,7 +46,8 @@ The suite verifies that business context is resolved from the room, requests att
 
 ## Remaining integration work
 
-- Register the service methods as LiveKit agent function tools using the current Agents SDK.
+- Implement the worker-side HMAC signer and HTTP client using the exact canonical request format above.
+- Register the worker functions with the current LiveKit Agents SDK and derive the room name from the trusted job context.
 - Obtain the stable tool-call ID from the runtime and bind the room from `ctx.room.name`.
 - Add explicit conversational rules: ask for missing details, repeat the summary once for confirmation, then create the request; never say “booked” or “sent” unless a separate integration confirms it.
 - Test end-to-end in a local or staging agent before connecting any production phone number.
