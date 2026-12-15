@@ -19,7 +19,8 @@ Fase inicial: backend multiempresa con sesiones, permisos por rol y rutas privad
 
 Decisiones técnicas y límites de seguridad: [docs/architecture.md](docs/architecture.md).  
 Rutas HTTP, permisos y ejemplos de la API: [docs/api.md](docs/api.md).  
-Contrato de integración segura con LiveKit: [docs/livekit-integration.md](docs/livekit-integration.md).
+Contrato de integración segura con LiveKit: [docs/livekit-integration.md](docs/livekit-integration.md).  
+Herramientas de negocio seguras para Alex: [docs/agent-tools.md](docs/agent-tools.md).
 - `app/`: API y lógica de negocio.
 - Persistencia inicial local para desarrollo; migración a PostgreSQL antes de producción.
 - LiveKit: transporte de voz y ejecución del agente.
