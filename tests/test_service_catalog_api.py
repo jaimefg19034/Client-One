@@ -159,3 +159,30 @@ def test_service_update_rejects_empty_patch_and_invalid_values(api):
         headers=headers, json={"duration_minutes": 0},
     )
     assert invalid.status_code == 422
+
+
+def test_agent_context_receives_active_service_catalogue_only(api, monkeypatch):
+    client, store, tenant_id, headers, _ = api
+    url = f"/api/v1/organizations/{tenant_id}/services"
+    active = client.post(url, headers=headers, json={
+        "name": "Revisión de caldera", "duration_minutes": 60,
+        "buffer_before_minutes": 5, "buffer_after_minutes": 10,
+    })
+    inactive = client.post(url, headers=headers, json={
+        "name": "Servicio antiguo", "duration_minutes": 30,
+    })
+    assert active.status_code == inactive.status_code == 201
+    client.patch(
+        f"{url}/{inactive.json()['item']['id']}", headers=headers,
+        json={"active": False},
+    )
+    room = "room-agent-service-catalogue"
+    store.create_livekit_call(tenant_id, room_name=room)
+    secret = "builder-secret-" + "x" * 40
+    monkeypatch.setenv("CLIENT_ONE_AGENT_BUILDER_SECRET", secret)
+    context = client.get(
+        "/internal/v1/livekit/builder/context",
+        headers={"Authorization": "Bearer " + secret, "X-Client-One-Room": room},
+    )
+    assert context.status_code == 200
+    assert context.json()["services"] == [active.json()["item"]]
