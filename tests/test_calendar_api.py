@@ -268,3 +268,114 @@ def test_livekit_builder_availability_rejects_finished_calls(api, monkeypatch):
         },
     )
     assert response.status_code == 409
+
+
+def test_booking_is_rejected_outside_weekly_opening_hours(api):
+    client, store, tenant_id, headers, _ = api
+    store.update_profile(
+        tenant_id,
+        opening_hours={
+            "monday": [{"start": "09:00", "end": "12:00"}],
+            "tuesday": [], "wednesday": [], "thursday": [],
+            "friday": [], "saturday": [], "sunday": [],
+        },
+    )
+    response = client.post(
+        f"/api/v1/organizations/{tenant_id}/appointments",
+        headers=headers,
+        json={
+            "service_name": "Mantenimiento",
+            "starts_at": "2027-01-04T13:00:00+00:00",
+            "ends_at": "2027-01-04T14:00:00+00:00",
+        },
+    )
+    assert response.status_code == 409
+    assert "outside configured business opening hours" in response.json()["detail"]
+
+
+def test_booking_uses_persisted_exception_hours_instead_of_weekly_hours(api):
+    client, store, tenant_id, headers, _ = api
+    store.update_profile(
+        tenant_id,
+        opening_hours={
+            "monday": [{"start": "09:00", "end": "12:00"}],
+            "tuesday": [], "wednesday": [], "thursday": [],
+            "friday": [], "saturday": [], "sunday": [],
+        },
+    )
+    changed = client.put(
+        f"/api/v1/organizations/{tenant_id}/calendar/exceptions/2027-01-04",
+        headers=headers,
+        json={"intervals": [{"start": "13:00", "end": "15:00"}]},
+    )
+    assert changed.status_code == 200
+    allowed = client.post(
+        f"/api/v1/organizations/{tenant_id}/appointments",
+        headers=headers,
+        json={
+            "service_name": "Mantenimiento",
+            "starts_at": "2027-01-04T12:00:00+00:00",
+            "ends_at": "2027-01-04T13:00:00+00:00",
+        },
+    )
+    assert allowed.status_code == 201
+    rejected = client.post(
+        f"/api/v1/organizations/{tenant_id}/appointments",
+        headers=headers,
+        json={
+            "service_name": "Mantenimiento",
+            "starts_at": "2027-01-04T08:00:00+00:00",
+            "ends_at": "2027-01-04T09:00:00+00:00",
+        },
+    )
+    assert rejected.status_code == 409
+
+
+def test_reschedule_rechecks_opening_hours(api):
+    client, store, tenant_id, headers, _ = api
+    store.update_profile(
+        tenant_id,
+        opening_hours={
+            "monday": [{"start": "09:00", "end": "12:00"}],
+            "tuesday": [], "wednesday": [], "thursday": [],
+            "friday": [], "saturday": [], "sunday": [],
+        },
+    )
+    appointment = store.create_appointment(
+        tenant_id,
+        service_name="Mantenimiento",
+        starts_at="2027-01-04T08:00:00+00:00",
+        ends_at="2027-01-04T09:00:00+00:00",
+    )
+    response = client.patch(
+        f"/api/v1/organizations/{tenant_id}/appointments/{appointment['id']}",
+        headers=headers,
+        json={
+            "starts_at": "2027-01-04T13:00:00+00:00",
+            "ends_at": "2027-01-04T14:00:00+00:00",
+        },
+    )
+    assert response.status_code == 409
+
+
+def test_booking_rejects_ambiguous_daylight_saving_wall_time(api):
+    client, store, tenant_id, headers, _ = api
+    store.update_profile(
+        tenant_id,
+        opening_hours={
+            "monday": [], "tuesday": [], "wednesday": [],
+            "thursday": [], "friday": [], "saturday": [],
+            "sunday": [{"start": "01:00", "end": "04:00"}],
+        },
+    )
+    response = client.post(
+        f"/api/v1/organizations/{tenant_id}/appointments",
+        headers=headers,
+        json={
+            "service_name": "Mantenimiento",
+            "starts_at": "2027-10-31T00:00:00+00:00",
+            "ends_at": "2027-10-31T00:30:00+00:00",
+        },
+    )
+    assert response.status_code == 409
+    assert "ambiguous daylight-saving" in response.json()["detail"]
