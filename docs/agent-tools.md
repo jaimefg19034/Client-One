@@ -1,6 +1,6 @@
 # LiveKit agent business tools
 
-Status: the room-scoped service layer and signed internal HTTP bridge are implemented and covered by tests. The bridge is not yet configured in a deployed worker, and Alex is not yet registered with these tools.
+Status: the room-scoped service layer, HMAC worker bridge, and a simpler LiveKit Agent Builder HTTP-tool bridge are implemented and covered by tests. Neither bridge is configured in the LiveKit project yet.
 
 ## Security model
 
@@ -38,7 +38,15 @@ business = operations.get_business_context()
 # framework's stable tool-call metadata; do not ask the model to invent it.
 ```
 
-The internal HTTP bridge is available for a separate worker process. It signs each request with HMAC-SHA256 over the HTTP method, URL path, Unix timestamp, one-time nonce and SHA-256 body digest. The API accepts timestamps within five minutes, consumes each nonce once, and requires `CLIENT_ONE_AGENT_SHARED_SECRET` (minimum 32 UTF-8 bytes). The same secret must be configured in the API and worker secret stores. Never put it in browser code, room metadata, prompts, tool arguments or Git. The bridge endpoints are `GET /internal/v1/livekit/rooms/{room_name}/context` and `POST /internal/v1/livekit/rooms/{room_name}/requests`. The worker must derive the room name from its trusted LiveKit job context and must never accept it from the model.
+### Direct integration with the existing Agent Builder
+
+LiveKit Agent Builder supports server-side HTTP tools and secret/metadata template values. Client One now exposes `GET /internal/v1/livekit/builder/context` and `POST /internal/v1/livekit/builder/requests`. The authenticated session dispatcher adds the generated room name to trusted job metadata. Configure a string metadata field named `room_name` in the Builder Advanced tab, then configure both HTTP tools with these headers: `Authorization: Bearer {{secrets.CLIENT_ONE_AGENT_BUILDER_SECRET}}` and `X-Client-One-Room: {{metadata.room_name}}`. Do not add `room_name` as a model-facing tool parameter. The API resolves the tenant only from the room mapping created before dispatch.
+
+For the Builder request tool, expose only `category`, `description`, `urgency`, and `preferred_contact_time`. The backend creates an idempotency fingerprint from the normalized request payload and room mapping, so identical payloads within one call are deduplicated without asking the model to invent an operation ID. Trade-off: two intentionally identical requests in the same call will also be merged. Set the same random secret (at least 32 UTF-8 bytes) as `CLIENT_ONE_AGENT_BUILDER_SECRET` in the API environment and in LiveKit Agent Builder's secrets store. The secret is a bearer credential and must never be exposed to the browser or model prompt.
+
+### Custom worker bridge
+
+The internal HTTP bridge is also available for a separately running custom worker. It signs each request with HMAC-SHA256 over the HTTP method, URL path, Unix timestamp, one-time nonce and SHA-256 body digest. The API accepts timestamps within five minutes, consumes each nonce once, and requires `CLIENT_ONE_AGENT_SHARED_SECRET` (minimum 32 UTF-8 bytes). The same secret must be configured in the API and worker secret stores. Never put it in browser code, room metadata, prompts, tool arguments or Git. The bridge endpoints are `GET /internal/v1/livekit/rooms/{room_name}/context` and `POST /internal/v1/livekit/rooms/{room_name}/requests`. The worker must derive the room name from its trusted LiveKit job context and must never accept it from the model.
 
 ## Tests
 
@@ -46,8 +54,9 @@ The suite verifies that business context is resolved from the room, requests att
 
 ## Remaining integration work
 
-- Implement the worker-side HMAC signer and HTTP client using the exact canonical request format above.
-- Register the worker functions with the current LiveKit Agents SDK and derive the room name from the trusted job context.
+- Configure the Builder metadata field and two HTTP tools, or use the HMAC client in a custom worker.
+- Store the Builder bearer secret in the LiveKit secrets store and API environment; never expose it to the caller.
+- Test an end-to-end session and confirm that the correct company context and service request appear in Client One.
 - Obtain the stable tool-call ID from the runtime and bind the room from `ctx.room.name`.
 - Add explicit conversational rules: ask for missing details, repeat the summary once for confirmation, then create the request; never say “booked” or “sent” unless a separate integration confirms it.
 - Test end-to-end in a local or staging agent before connecting any production phone number.
