@@ -1,6 +1,11 @@
 """Client One API entry point."""
 import os
 import sqlite3
+import hashlib
+import hmac
+import re
+import time
+from datetime import datetime, timedelta, timezone
 from contextlib import asynccontextmanager
 from typing import Any, Literal
 
@@ -12,8 +17,20 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.storage import (AuthenticationError, ClientOneStore, ConflictError, NotFoundError)
 from app.livekit_sessions import LiveKitNotConfigured, start_livekit_session
+from app.agent_tools import AgentOperations
 
 bearer_scheme = HTTPBearer(auto_error=False)
+
+
+class AgentServiceRequestCreate(BaseModel):
+    """Narrow payload for a signed LiveKit worker request."""
+    model_config = ConfigDict(extra="forbid")
+
+    operation_id: str = Field(min_length=1, max_length=128)
+    category: str = Field(min_length=1, max_length=80)
+    description: str = Field(min_length=1, max_length=2000)
+    urgency: Literal["low", "normal", "high", "emergency"] = "normal"
+    preferred_contact_time: str | None = Field(default=None, max_length=120)
 
 
 class ContactCreate(BaseModel):
@@ -106,6 +123,45 @@ app = FastAPI(
 )
 
 
+async def verify_agent_internal_request(request: Request) -> None:
+    """Authenticate worker calls with HMAC, timestamp and a one-time nonce."""
+    secret = os.getenv("CLIENT_ONE_AGENT_SHARED_SECRET", "")
+    if len(secret.encode("utf-8")) < 32:
+        raise HTTPException(status_code=503, detail="agent integration is not configured")
+
+    timestamp = request.headers.get("x-client-one-timestamp", "")
+    nonce = request.headers.get("x-client-one-nonce", "")
+    signature = request.headers.get("x-client-one-signature", "")
+    if not re.fullmatch(r"[0-9]{10}", timestamp):
+        raise HTTPException(status_code=401, detail="invalid internal authentication")
+    if not re.fullmatch(r"[A-Za-z0-9_-]{20,128}", nonce):
+        raise HTTPException(status_code=401, detail="invalid internal authentication")
+    if not re.fullmatch(r"[a-f0-9]{64}", signature):
+        raise HTTPException(status_code=401, detail="invalid internal authentication")
+
+    now_epoch = int(time.time())
+    sent_epoch = int(timestamp)
+    if abs(now_epoch - sent_epoch) > 300:
+        raise HTTPException(status_code=401, detail="expired internal authentication")
+
+    body = await request.body()
+    body_hash = hashlib.sha256(body).hexdigest()
+    canonical = "\\n".join(
+        (request.method.upper(), request.url.path, timestamp, nonce, body_hash)
+    )
+    expected = hmac.new(
+        secret.encode("utf-8"), canonical.encode("utf-8"), hashlib.sha256
+    ).hexdigest()
+    if not hmac.compare_digest(expected, signature):
+        raise HTTPException(status_code=401, detail="invalid internal authentication")
+
+    expires_at = (datetime.fromtimestamp(
+        sent_epoch + 600, tz=timezone.utc
+    )).isoformat()
+    if not request.app.state.store.consume_agent_api_nonce(nonce, expires_at=expires_at):
+        raise HTTPException(status_code=409, detail="internal request already used")
+
+
 async def current_identity(
     request: Request,
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
@@ -191,6 +247,47 @@ async def receive_livekit_webhook(request: Request) -> dict[str, Any]:
         "duplicate": result["duplicate"],
         "processing": result["status"],
     }
+
+
+@app.get("/internal/v1/livekit/rooms/{room_name}/context", tags=["internal"])
+async def get_agent_business_context(
+    room_name: str,
+    request: Request,
+    _: None = Depends(verify_agent_internal_request),
+) -> dict[str, Any]:
+    """Return tenant context resolved exclusively from a trusted room binding."""
+    try:
+        return AgentOperations(
+            request.app.state.store, room_name=room_name
+        ).get_business_context()
+    except NotFoundError as exc:
+        raise HTTPException(status_code=404, detail="room not found") from exc
+    except ConflictError as exc:
+        raise HTTPException(status_code=409, detail="call is no longer active") from exc
+
+
+@app.post(
+    "/internal/v1/livekit/rooms/{room_name}/requests",
+    tags=["internal"],
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_agent_service_request(
+    room_name: str,
+    payload: AgentServiceRequestCreate,
+    request: Request,
+    _: None = Depends(verify_agent_internal_request),
+) -> dict[str, Any]:
+    """Create a request in the tenant mapped to this room, never a caller-supplied tenant."""
+    try:
+        return AgentOperations(
+            request.app.state.store, room_name=room_name
+        ).create_service_request(**payload.model_dump())
+    except NotFoundError as exc:
+        raise HTTPException(status_code=404, detail="room not found") from exc
+    except ConflictError as exc:
+        raise HTTPException(status_code=409, detail="operation conflicts with call state") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="invalid agent operation") from exc
 
 
 @app.get("/health", tags=["system"])
