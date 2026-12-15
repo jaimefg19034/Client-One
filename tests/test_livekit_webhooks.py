@@ -310,3 +310,59 @@ def test_failed_room_binding_rolls_back_the_new_call(api):
         store.create_livekit_call(second["organization"]["id"], room_name="already-bound-room")
 
     assert store.list_calls(second["organization"]["id"]) == []
+
+
+
+def test_backend_finalization_racing_room_finished_webhook_emits_one_terminal_event(api):
+    client, store = api
+    organization = store.register_owner(
+        company_name="Empresa",
+        slug="empresa-call-finalization-race",
+        email="finalization-race@example.com",
+        password="a-long-test-password-123",
+    )
+    tenant_id = organization["organization"]["id"]
+    call = store.create_livekit_call(
+        tenant_id, room_name="finalization-race-room"
+    )
+    body = (
+        '{"id":"evt-finalization-race-001","event":"room_finished",'
+        '"room":{"name":"finalization-race-room"}}'
+    )
+    token = sign(body)
+
+    def finish_in_backend():
+        try:
+            result = store.finish_call(
+                tenant_id, call["id"], outcome="missed", summary="Sin respuesta"
+            )
+            return ("backend", result["outcome"])
+        except ConflictError:
+            return ("backend", "conflict")
+
+    def finish_from_webhook():
+        response = send(client, body, token)
+        assert response.status_code == 200
+        return ("webhook", response.json()["processing"])
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        backend_future = pool.submit(finish_in_backend)
+        webhook_future = pool.submit(finish_from_webhook)
+        backend_result = backend_future.result()
+        webhook_result = webhook_future.result()
+
+    saved = store.get_call(tenant_id, call["id"])
+    assert saved["outcome"] in {"missed", "completed"}
+    assert saved["ended_at"] is not None
+
+    with store._connect() as db:
+        events = db.execute(
+            """SELECT event_type,payload_json FROM automation_events
+               WHERE tenant_id=? AND json_extract(payload_json, '$.call_id')=?""",
+            (tenant_id, call["id"]),
+        ).fetchall()
+
+    assert len(events) == 1
+    assert events[0]["event_type"] == f"call.{saved['outcome']}"
+    assert backend_result[0] == "backend"
+    assert webhook_result == ("webhook", "processed")
