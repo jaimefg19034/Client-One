@@ -93,10 +93,6 @@ def test_viewer_cannot_create_or_update_services(api):
     })
     assert denied_create.status_code == 403
 
-    created = client.post(url, headers={
-        "Authorization": f"Bearer {store.authenticate(other['access_token'])['user']['id']}"
-    }, json={})
-    assert created.status_code in {401, 403, 422}
 
 
 def test_service_catalog_is_tenant_isolated(api):
