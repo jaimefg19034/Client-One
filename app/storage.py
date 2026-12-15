@@ -687,9 +687,9 @@ class ClientOneStore:
             ).fetchone()
             if binding is None:
                 raise NotFoundError("LiveKit room is not mapped")
-            if binding["outcome"] != "in_progress":
-                raise ConflictError("call is no longer active")
 
+            # A retry of an already committed operation remains safe even if
+            # the call has since ended; only new operations require an active call.
             existing = db.execute(
                 """SELECT * FROM service_requests
                    WHERE tenant_id=? AND idempotency_key=?""",
@@ -706,6 +706,9 @@ class ClientOneStore:
                 if any(existing[key] != value for key, value in expected.items()):
                     raise ConflictError("operation id was reused with different request data")
                 return dict(existing)
+
+            if binding["outcome"] != "in_progress":
+                raise ConflictError("call is no longer active")
 
             db.execute(
                 """INSERT INTO service_requests(
