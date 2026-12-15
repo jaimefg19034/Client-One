@@ -623,6 +623,9 @@ class ClientOneStore:
         clean_room = room_name.strip() if room_name else None
         now = _now()
         with self._connect() as db:
+            # Serialize the receipt lookup + insert so concurrent retries cannot
+            # both pass the duplicate check before either commits.
+            db.execute("BEGIN IMMEDIATE")
             existing = db.execute(
                 "SELECT processing_status FROM livekit_webhook_events WHERE event_id=?",
                 (clean_event_id,),
