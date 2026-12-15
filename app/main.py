@@ -2,6 +2,7 @@
 import os
 import sqlite3
 import hashlib
+import json
 import hmac
 import re
 import time
@@ -347,7 +348,7 @@ async def create_builder_service_request(
     try:
         payload_data = payload.model_dump()
         fingerprint = hashlib.sha256(
-            __import__("json").dumps(
+            json.dumps(
                 payload_data, sort_keys=True, ensure_ascii=False, separators=(",", ":")
             ).encode("utf-8")
         ).hexdigest()
