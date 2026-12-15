@@ -95,6 +95,14 @@ Status changes use the existing state machine; illegal transitions return 409 an
 
 List filters support the request statuses `new`, `in_progress`, `waiting`, `resolved`, and `cancelled`; page size is limited to 100.
 
+## Appointments
+
+Appointment creation requires an ISO-8601 start and end datetime with an explicit UTC offset or timezone. The API normalizes instants to UTC, limits a booking to at most 12 hours, and rejects invalid intervals. An optional `Idempotency-Key` makes retries safe; reusing it with different booking data returns 409.
+
+The store serializes booking attempts with a SQLite write transaction and rejects any interval that overlaps an existing `scheduled` appointment for that tenant. Adjacent intervals are allowed. Cancelled appointments release their interval. Booking and cancellation each write a minimal transactional outbox event (`appointment.created` / `appointment.cancelled`). Contact and call references are protected by tenant-aware foreign keys. Viewers can read appointments but cannot create or cancel them.
+
+This is the first booking primitive, not a complete calendar integration: business opening hours, staff/resource calendars, holidays, travel buffers, external calendar synchronization, rescheduling and customer notifications are not yet implemented. Do not tell a caller a slot is available until those scheduling rules are implemented and the booking endpoint has accepted the reservation.
+
 ## Automation outbox
 
 `service_request.created`, `service_request.status_changed` and final call outcomes (`call.completed`, `call.failed`, `call.missed`) are written transactionally to the outbox. Status-change payloads contain the request ID and old/new states, not the request description or customer contact data. The worker bounds both delivery failures and repeated abandoned leases using its retry limit. Run `python -m app.automation_worker` as a separate process with the same `DATABASE_PATH` as the API and a configured signed webhook destination. See [automation.md](automation.md) for local setup, payload verification, retry behavior and deployment limits.
