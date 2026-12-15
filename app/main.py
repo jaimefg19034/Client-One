@@ -157,7 +157,7 @@ async def verify_agent_internal_request(request: Request) -> None:
 
     body = await request.body()
     body_hash = hashlib.sha256(body).hexdigest()
-    canonical = "\\n".join(
+    canonical = "\n".join(
         (request.method.upper(), request.url.path, timestamp, nonce, body_hash)
     )
     expected = hmac.new(
