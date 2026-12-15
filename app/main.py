@@ -120,9 +120,13 @@ async def patch_business_profile(
         )
         if membership["role"] not in {"owner", "admin"}:
             raise HTTPException(status_code=403, detail="insufficient permissions")
-        profile = request.app.state.store.update_profile(
-            tenant_id, **payload.model_dump(exclude_unset=True)
-        )
+        updates = payload.model_dump(exclude_unset=True)
+        if any(value is None for key, value in updates.items() if key != "public_phone"):
+            raise HTTPException(
+                status_code=422,
+                detail="only public_phone can be cleared with null",
+            )
+        profile = request.app.state.store.update_profile(tenant_id, **updates)
     except NotFoundError as exc:
         raise HTTPException(status_code=404, detail="organization not found") from exc
     except ValueError as exc:
