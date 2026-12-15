@@ -21,6 +21,7 @@ Decisiones técnicas y límites de seguridad: [docs/architecture.md](docs/archit
 Rutas HTTP, permisos y ejemplos de la API: [docs/api.md](docs/api.md).  
 Contrato de integración segura con LiveKit: [docs/livekit-integration.md](docs/livekit-integration.md).  
 Automatizaciones y worker de outbox: [docs/automation.md](docs/automation.md).  
+Contrato de agenda, disponibilidad, zonas horarias y concurrencia: [docs/scheduling.md](docs/scheduling.md).  
 Herramientas de negocio seguras para Alex: [docs/agent-tools.md](docs/agent-tools.md).
 - `app/`: API y lógica de negocio.
 - Persistencia inicial local para desarrollo; migración a PostgreSQL antes de producción.
