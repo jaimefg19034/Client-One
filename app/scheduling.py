@@ -43,6 +43,7 @@ def generate_available_slots(
     occupied_intervals: Iterable[tuple[datetime, datetime]] = (),
     exceptions: Mapping[str, object] | None = None,
     slot_step_minutes: int = 15, max_slots: int = 100,
+    not_before: datetime | None = None,
 ) -> list[dict[str, str]]:
     """Generate free UTC slots from local opening hours; omit ambiguous DST times.
 
@@ -70,6 +71,13 @@ def generate_available_slots(
         except (TypeError, ValueError) as exc:
             raise ValueError("exception keys must be ISO dates") from exc
         exception_intervals[exception_day] = _normalize_intervals(intervals)
+    cutoff: datetime | None = None
+    if not_before is not None:
+        if not_before.tzinfo is None or not_before.utcoffset():
+            if not_before.tzinfo is None or not_before.utcoffset() is None:
+                raise ValueError("not_before must be timezone-aware")
+        cutoff = not_before.astimezone(timezone.utc)
+
     occupied: list[tuple[datetime, datetime]] = []
     for start, end in occupied_intervals:
         if not isinstance(start, datetime) or not isinstance(end, datetime):
@@ -96,6 +104,7 @@ def generate_available_slots(
                 if aware_start is not None and aware_end is not None:
                     start_utc, end_utc = aware_start.astimezone(timezone.utc), aware_end.astimezone(timezone.utc)
                     if (end_utc - start_utc == duration and aware_start.utcoffset() == aware_end.utcoffset()
+                        and (cutoff is None or start_utc >= cutoff)
                         and not any(start_utc < busy_end and end_utc > busy_start for busy_start, busy_end in occupied)):
                         results.append({"starts_at": start_utc.isoformat(), "ends_at": end_utc.isoformat(), "timezone": timezone_name})
                 candidate_minute += slot_step_minutes
