@@ -357,6 +357,20 @@ class ClientOneStore:
             if cursor.rowcount == 0:
                 raise AuthenticationError("session not found or already revoked")
 
+    def cleanup_expired_sessions(self, *, retention_days: int = 30) -> int:
+        """Prune long-expired or long-revoked sessions without touching active tokens."""
+        if retention_days < 1:
+            raise ValueError("retention_days must be at least one")
+        cutoff = (datetime.now(timezone.utc) - timedelta(days=retention_days)).isoformat()
+        with self._connect() as db:
+            cursor = db.execute(
+                """DELETE FROM auth_sessions
+                   WHERE expires_at < ?
+                      OR (revoked_at IS NOT NULL AND revoked_at < ?)""",
+                (cutoff, cutoff),
+            )
+            return cursor.rowcount
+
     def ping(self) -> bool:
         with self._connect() as db:
             db.execute("SELECT 1").fetchone()
