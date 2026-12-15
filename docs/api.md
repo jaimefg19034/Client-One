@@ -31,6 +31,7 @@ The token is resolved against a server-side SHA-256 hash. Expired and revoked se
 | POST | `/api/v1/organizations/{tenant_id}/contacts` | Owner/admin/operator |
 | PATCH | `/api/v1/organizations/{tenant_id}/contacts/{contact_id}` | Owner/admin/operator |
 | GET | `/api/v1/organizations/{tenant_id}/calls` | Tenant members |
+| GET | `/api/v1/organizations/{tenant_id}/calls/{call_id}` | Tenant members |
 
 A tenant that the user does not belong to returns the same 404 response as an unknown tenant. A viewer cannot modify company configuration or create operational requests.
 
