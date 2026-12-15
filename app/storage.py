@@ -621,6 +621,138 @@ class ClientOneStore:
             "outcome": "in_progress",
         }
 
+    def get_livekit_call_context(self, room_name: str) -> dict[str, Any]:
+        """Resolve the business context from a trusted server-side room binding."""
+        clean_room = room_name.strip()
+        with self._connect() as db:
+            row = db.execute(
+                """SELECT b.tenant_id,b.call_id,c.outcome,c.started_at,
+                          o.name AS organization_name,
+                          p.sector,p.language,p.timezone,p.tone,p.public_phone,
+                          p.opening_hours_json,p.services_json
+                   FROM livekit_room_bindings b
+                   JOIN calls c ON c.id=b.call_id AND c.tenant_id=b.tenant_id
+                   JOIN organizations o ON o.id=b.tenant_id
+                   JOIN business_profiles p ON p.tenant_id=b.tenant_id
+                   WHERE b.room_name=?""",
+                (clean_room,),
+            ).fetchone()
+        if row is None:
+            raise NotFoundError("LiveKit room is not mapped")
+        result = dict(row)
+        result["opening_hours"] = json.loads(result.pop("opening_hours_json"))
+        result["services"] = json.loads(result.pop("services_json"))
+        return result
+
+    def create_livekit_service_request(
+        self,
+        room_name: str,
+        *,
+        operation_id: str,
+        category: str,
+        description: str,
+        urgency: str = "normal",
+        preferred_contact_time: str | None = None,
+    ) -> dict[str, Any]:
+        """Create a request using tenant/call identity resolved from the room mapping."""
+        clean_room = room_name.strip()
+        clean_operation = operation_id.strip()
+        clean_category = category.strip()
+        clean_description = description.strip()
+        if not clean_room or len(clean_room) > 128:
+            raise ValueError("invalid room name")
+        if not clean_operation or len(clean_operation) > 128:
+            raise ValueError("operation_id must contain 1 to 128 characters")
+        if not clean_category or len(clean_category) > 80:
+            raise ValueError("category must contain 1 to 80 characters")
+        if not clean_description or len(clean_description) > 2000:
+            raise ValueError("description must contain 1 to 2000 characters")
+        if urgency not in {"low", "normal", "high", "emergency"}:
+            raise ValueError("invalid urgency")
+        if preferred_contact_time is not None and len(preferred_contact_time) > 120:
+            raise ValueError("preferred contact time is too long")
+
+        idempotency_key = "agent:" + hashlib.sha256(
+            f"{clean_room}:{clean_operation}".encode("utf-8")
+        ).hexdigest()
+        request_id, now = _id(), _now()
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            binding = db.execute(
+                """SELECT b.tenant_id,b.call_id,c.outcome
+                   FROM livekit_room_bindings b
+                   JOIN calls c ON c.id=b.call_id AND c.tenant_id=b.tenant_id
+                   WHERE b.room_name=?""",
+                (clean_room,),
+            ).fetchone()
+            if binding is None:
+                raise NotFoundError("LiveKit room is not mapped")
+            if binding["outcome"] != "in_progress":
+                raise ConflictError("call is no longer active")
+
+            existing = db.execute(
+                """SELECT * FROM service_requests
+                   WHERE tenant_id=? AND idempotency_key=?""",
+                (binding["tenant_id"], idempotency_key),
+            ).fetchone()
+            if existing is not None:
+                expected = {
+                    "call_id": binding["call_id"],
+                    "category": clean_category,
+                    "description": clean_description,
+                    "urgency": urgency,
+                    "preferred_contact_time": preferred_contact_time,
+                }
+                if any(existing[key] != value for key, value in expected.items()):
+                    raise ConflictError("operation id was reused with different request data")
+                return dict(existing)
+
+            db.execute(
+                """INSERT INTO service_requests(
+                    id,tenant_id,contact_id,call_id,idempotency_key,category,description,
+                    urgency,status,preferred_contact_time,created_at,updated_at
+                ) VALUES(?,?,NULL,?,?,?,?,?,'new',?,?,?)""",
+                (
+                    request_id,
+                    binding["tenant_id"],
+                    binding["call_id"],
+                    idempotency_key,
+                    clean_category,
+                    clean_description,
+                    urgency,
+                    preferred_contact_time,
+                    now,
+                    now,
+                ),
+            )
+            db.execute(
+                """INSERT INTO automation_events(
+                    id,tenant_id,event_type,payload_json,idempotency_key,
+                    status,attempts,created_at,updated_at
+                ) VALUES(?,?,?,?,?,'pending',0,?,?)""",
+                (
+                    _id(),
+                    binding["tenant_id"],
+                    "service_request.created",
+                    json.dumps(
+                        {
+                            "request_id": request_id,
+                            "category": clean_category,
+                            "urgency": urgency,
+                        },
+                        ensure_ascii=False,
+                    ),
+                    f"service_request.created:{request_id}",
+                    now,
+                    now,
+                ),
+            )
+            row = db.execute(
+                "SELECT * FROM service_requests WHERE id=? AND tenant_id=?",
+                (request_id, binding["tenant_id"]),
+            ).fetchone()
+        return dict(row)
+
     def process_livekit_webhook(
         self, *, event_id: str, event_type: str, room_name: str | None
     ) -> dict[str, Any]:
