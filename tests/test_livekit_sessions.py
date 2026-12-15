@@ -184,3 +184,19 @@ def test_malformed_or_credential_bearing_websocket_url_is_rejected():
                 api_module=fake_api(),
             ))
     assert store.created == []
+
+
+
+def test_localhost_may_use_plain_websocket_for_development():
+    store = FakeStore()
+    result = asyncio.run(start_livekit_session(
+        store,
+        tenant_id="tenant-a",
+        agent_name="client-one-agent",
+        livekit_url="ws://localhost:7880",
+        api_key="test-key",
+        api_secret="test-secret",
+        api_module=fake_api(),
+        api_client_factory=lambda: FakeApiClient(FakeDispatch()),
+    ))
+    assert result["server_url"] == "ws://localhost:7880"
