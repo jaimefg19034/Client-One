@@ -147,3 +147,40 @@ def test_invalid_configuration_fails_before_creating_call():
             api_module=fake_api(),
         ))
     assert store.created == []
+
+
+
+def test_insecure_websocket_is_rejected_outside_localhost():
+    store = FakeStore()
+    with pytest.raises(ValueError, match="wss"):
+        asyncio.run(start_livekit_session(
+            store,
+            tenant_id="tenant-a",
+            agent_name="client-one-agent",
+            livekit_url="ws://voice.example.com",
+            api_key="test-key",
+            api_secret="test-secret",
+            api_module=fake_api(),
+        ))
+    assert store.created == []
+
+
+def test_malformed_or_credential_bearing_websocket_url_is_rejected():
+    store = FakeStore()
+    for url in (
+        "wss://",
+        "wss://user:password@example.com",
+        "wss://example.com:invalid",
+        "https://example.com",
+    ):
+        with pytest.raises(ValueError, match="LIVEKIT_URL"):
+            asyncio.run(start_livekit_session(
+                store,
+                tenant_id="tenant-a",
+                agent_name="client-one-agent",
+                livekit_url=url,
+                api_key="test-key",
+                api_secret="test-secret",
+                api_module=fake_api(),
+            ))
+    assert store.created == []
