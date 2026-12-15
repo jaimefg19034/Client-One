@@ -94,7 +94,7 @@ async def start_livekit_session(
                 api_module.CreateAgentDispatchRequest(
                     agent_name=clean_agent,
                     room=room_name,
-                    metadata='{"schema_version":1}',
+                    metadata=__import__('json').dumps({"schema_version": 1, "room_name": room_name}),
                 )
             )
     except Exception:
