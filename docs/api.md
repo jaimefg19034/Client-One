@@ -33,6 +33,7 @@ The token is resolved against a server-side SHA-256 hash. Expired and revoked se
 | PATCH | `/api/v1/organizations/{tenant_id}/contacts/{contact_id}` | Owner/admin/operator |
 | GET | `/api/v1/organizations/{tenant_id}/calls` | Tenant members |
 | GET | `/api/v1/organizations/{tenant_id}/calls/{call_id}` | Tenant members |
+| POST | `/api/v1/organizations/{tenant_id}/livekit/session` | Owner/admin/operator; requires LiveKit configuration |
 
 A tenant that the user does not belong to returns the same 404 response as an unknown tenant. A viewer cannot modify company configuration or create operational requests.
 
@@ -42,13 +43,13 @@ Only these fields are accepted: `sector`, `language`, `timezone`, `tone`, `publi
 
 ## LiveKit webhook
 
-LiveKit sends signed `application/webhook+json` POST requests to `/webhooks/livekit`. The receiver verifies the raw UTF-8 body and Authorization JWT with the official LiveKit SDK. The endpoint requires `LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET`; without them it returns 503. It rejects invalid signatures and payloads over 1 MiB. Duplicate event IDs are acknowledged without applying effects twice. Only rooms previously mapped by a trusted backend operation can update a call; unknown room names are recorded but never assigned to a tenant. Currently `room_finished` closes a mapped in-progress call. This endpoint does not create LiveKit rooms, dispatch agents, or provision phone numbers.
+LiveKit sends signed `application/webhook+json` POST requests to `/webhooks/livekit`. The receiver verifies the raw UTF-8 body and Authorization JWT with the official LiveKit SDK. The endpoint requires `LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET`; without them it returns 503. It rejects invalid signatures and payloads over 1 MiB. Duplicate event IDs are acknowledged without applying effects twice. Only rooms previously mapped by a trusted backend operation can update a call; unknown room names are recorded but never assigned to a tenant. Currently `room_finished` closes a mapped in-progress call. The authenticated session endpoint creates a unique room binding, explicitly dispatches the configured agent, and returns a room-scoped participant token with a ten-minute lifetime. The endpoint requires `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, and `LIVEKIT_AGENT_NAME`; otherwise it returns 503. If dispatch fails, the call is marked failed and no participant token is returned. The endpoint does not provision phone numbers.
 
 ## Contacts and calls
 
 Contacts can be created, searched by name/phone/email, and updated within the selected tenant. The API does not expose hard deletion: contacts may be referenced by service requests, so deletion needs a deliberate retention/anonymization policy. Viewers can read contacts but cannot create or edit them.
 
-Call history currently exposes operational metadata only (room ID, timestamps, outcome and summary). It does not expose audio recordings or transcripts. Results can be filtered by outcome and are always tenant-scoped. Calls must currently be created and mapped by a trusted internal room-creation service before LiveKit can update them. The webhook receiver does not create rooms or calls.
+Call history currently exposes operational metadata only (room ID, timestamps, outcome and summary). It does not expose audio recordings or transcripts. Results can be filtered by outcome and are always tenant-scoped. Calls created through the authenticated LiveKit session endpoint are mapped before explicit dispatch, allowing subsequent verified webhooks to resolve their tenant. The session endpoint does not create phone numbers or deploy the agent worker.
 
 ## Service requests
 
@@ -66,6 +67,7 @@ List filters support the request statuses `new`, `in_progress`, `waiting`, `reso
 - Browser session cookie and CSRF strategy.
 - Audio/transcript retention controls and contact deletion/anonymization policy.
 - PostgreSQL, versioned migrations, audit log and production deployment.
-- LiveKit tool connection, telephony, calendar/CRM integrations and a web dashboard.
+- LiveKit agent worker deployment and registration of room-scoped business tools.
+- Telephony, calendar/CRM integrations and a web dashboard.
 
 Do not expose this API to the public Internet until the production gates in [architecture.md](architecture.md) are completed and independently reviewed.
