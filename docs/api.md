@@ -9,6 +9,7 @@ The API is an early development surface, not a production-ready public service. 
 | GET | `/health` | Liveness |
 | GET | `/health/ready` | Database readiness |
 | GET | `/api/v1` | API metadata |
+| POST | `/webhooks/livekit` | Signed LiveKit webhook; requires configured project credentials |
 
 ## Private routes
 
@@ -47,7 +48,7 @@ LiveKit sends signed `application/webhook+json` POST requests to `/webhooks/live
 
 Contacts can be created, searched by name/phone/email, and updated within the selected tenant. The API does not expose hard deletion: contacts may be referenced by service requests, so deletion needs a deliberate retention/anonymization policy. Viewers can read contacts but cannot create or edit them.
 
-Call history currently exposes operational metadata only (room ID, timestamps, outcome and summary). It does not expose audio recordings or transcripts. Results can be filtered by outcome and are always tenant-scoped. The API does not yet ingest LiveKit events; calls must currently be created by an internal service until the signed webhook integration is implemented.
+Call history currently exposes operational metadata only (room ID, timestamps, outcome and summary). It does not expose audio recordings or transcripts. Results can be filtered by outcome and are always tenant-scoped. Calls must currently be created and mapped by a trusted internal room-creation service before LiveKit can update them. The webhook receiver does not create rooms or calls.
 
 ## Service requests
 
@@ -63,7 +64,7 @@ List filters support the request statuses `new`, `in_progress`, `waiting`, `reso
 
 - Public signup/login, email verification, password recovery and abuse/rate controls.
 - Browser session cookie and CSRF strategy.
-- LiveKit call-event ingestion, audio/transcript retention controls and contact deletion/anonymization policy.
+- Audio/transcript retention controls and contact deletion/anonymization policy.
 - PostgreSQL, versioned migrations, audit log and production deployment.
 - LiveKit tool connection, telephony, calendar/CRM integrations and a web dashboard.
 
