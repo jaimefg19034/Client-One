@@ -939,6 +939,11 @@ class ClientOneStore:
             raise ValueError("invalid urgency")
         request_id, now = _id(), _now()
         with self._connect() as db:
+            # Acquire the SQLite write reservation before checking the key.
+            # Otherwise two concurrent requests can both observe no row; the
+            # unique constraint prevents duplication but turns one valid retry
+            # into an IntegrityError/HTTP 404 instead of returning the winner.
+            db.execute("BEGIN IMMEDIATE")
             self._require_tenant(db, tenant_id)
             if idempotency_key:
                 existing = db.execute(
