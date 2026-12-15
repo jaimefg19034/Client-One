@@ -212,6 +212,30 @@ def test_room_finished_event_does_not_overwrite_existing_final_outcome(api):
     assert count == 0
 
 
+def test_backend_final_call_outcome_emits_one_matching_automation_event(api):
+    client, store = api
+    organization = store.register_owner(
+        company_name="Empresa", slug="empresa-call-failed-event",
+        email="call-failed@example.com", password="a-long-test-password-123",
+    )
+    tenant_id = organization["organization"]["id"]
+    call = store.create_livekit_call(tenant_id, room_name="failed-dispatch-room")
+
+    store.finish_call(tenant_id, call["id"], outcome="failed")
+    with pytest.raises(Exception):
+        store.finish_call(tenant_id, call["id"], outcome="failed")
+
+    with store._connect() as db:
+        events = db.execute(
+            "SELECT event_type,payload_json FROM automation_events WHERE tenant_id=?",
+            (tenant_id,),
+        ).fetchall()
+
+    assert len(events) == 1
+    assert events[0]["event_type"] == "call.failed"
+    assert call["id"] in events[0]["payload_json"]
+
+
 def test_non_room_webhook_is_recorded_without_mutating_calls(api):
     client, store = api
     organization = store.register_owner(
