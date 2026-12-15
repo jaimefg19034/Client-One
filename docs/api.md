@@ -34,9 +34,24 @@ The token is resolved against a server-side SHA-256 hash. Expired and revoked se
 | GET | `/api/v1/organizations/{tenant_id}/calls` | Tenant members |
 | GET | `/api/v1/organizations/{tenant_id}/calls/{call_id}` | Tenant members |
 | POST | `/api/v1/organizations/{tenant_id}/livekit/session` | Owner/admin/operator; requires LiveKit configuration |
-| POST | `/api/v1/organizations/{tenant_id}/livekit/session` | Owner/admin/operator; requires LiveKit configuration |
 
 A tenant that the user does not belong to returns the same 404 response as an unknown tenant. A viewer cannot modify company configuration or create operational requests.
+
+## Internal LiveKit worker routes
+
+These routes are not browser APIs. Each request must include:
+- `X-Client-One-Timestamp`: Unix timestamp in seconds.
+- `X-Client-One-Nonce`: unique random URL-safe nonce.
+- `X-Client-One-Signature`: lowercase hexadecimal HMAC-SHA256.
+
+The signed canonical message is the UTF-8 encoding of five newline-separated fields: uppercase HTTP method, URL path (without query string), timestamp, nonce, and lowercase SHA-256 hex digest of the exact request body. The HMAC key is `CLIENT_ONE_AGENT_SHARED_SECRET`, which must contain at least 32 UTF-8 bytes. The API rejects timestamps more than five minutes from its clock and rejects a nonce after its first successful use. Nonces are stored in the application database; therefore multiple API instances must share the same production database. Do not configure this secret in a browser or expose it to callers.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/internal/v1/livekit/rooms/{room_name}/context` | Resolve business context from the trusted room mapping |
+| POST | `/internal/v1/livekit/rooms/{room_name}/requests` | Create an idempotent request for that room's mapped call |
+
+The worker must derive `room_name` from its trusted LiveKit job context. The API does not accept tenant or call identifiers in the JSON body. Missing/weak configuration returns 503; invalid signatures or stale timestamps return 401; nonce reuse returns 409. These endpoints are implemented, but no worker-side signer, deployed worker or live agent tool registration is configured yet.
 
 ## Profile updates
 
