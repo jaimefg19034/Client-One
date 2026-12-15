@@ -897,6 +897,31 @@ class ClientOneStore:
                 if exists is None:
                     raise NotFoundError("call not found")
                 raise ConflictError("call is already finalized")
+            # Final call outcomes become downstream automation events atomically.
+            # The webhook path has its own guarded transition and emits call.completed
+            # only when it changes an in-progress call.
+            db.execute(
+                """INSERT OR IGNORE INTO automation_events(
+                    id,tenant_id,event_type,payload_json,idempotency_key,
+                    status,attempts,created_at,updated_at
+                ) VALUES(?,?,?,?,?,'pending',0,?,?)""",
+                (
+                    _id(),
+                    tenant_id,
+                    f"call.{outcome}",
+                    json.dumps(
+                        {
+                            "call_id": call_id,
+                            "outcome": outcome,
+                            "source": "backend",
+                        },
+                        ensure_ascii=False,
+                    ),
+                    f"call.{outcome}:{call_id}",
+                    _now(),
+                    _now(),
+                ),
+            )
             row = db.execute(
                 "SELECT * FROM calls WHERE id=? AND tenant_id=?", (call_id, tenant_id)
             ).fetchone()
