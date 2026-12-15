@@ -37,7 +37,18 @@ uvicorn app.main:app --reload
 
 API: http://127.0.0.1:8000  
 Documentación interactiva: http://127.0.0.1:8000/docs  
-Comprobación: http://127.0.0.1:8000/health
+Liveness: http://127.0.0.1:8000/health  
+Readiness + SQLite: http://127.0.0.1:8000/health/ready
+
+La base local se crea en `data/client_one.sqlite3`. Puedes cambiar la ruta mediante la variable de entorno `DATABASE_PATH`.
+
+Pruebas:
+
+```bash
+pytest -q
+```
+
+La capa de autenticación ya tiene servicios internos de registro, inicio de sesión y revocación de sesiones, pero todavía no se publican rutas de autenticación: antes añadiremos verificación de correo, limitación de intentos y autorización por organización.
 
 ## Antes de producción
 No exponer el servicio tal cual a Internet. Faltan autenticación, autorización por organización, migraciones, gestión de secretos, límites de uso, auditoría, políticas RGPD/LOPDGDD y pruebas de aislamiento multiempresa.
