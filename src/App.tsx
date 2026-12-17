@@ -1,0 +1,376 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  Activity, ArrowDownRight, ArrowUpRight, AudioLines, Bell, CalendarDays, Check,
+  CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, Clock3,
+  Command, ContactRound, Gauge, Headphones, LayoutDashboard, LifeBuoy, LogOut,
+  Menu, MessageSquareText, MoreHorizontal, Phone, Plus, Search, Send, Settings2,
+  ShieldCheck, Sparkles, Users, Workflow, Wrench, X, Zap, Building2, RefreshCw,
+  SlidersHorizontal, CalendarCheck, AlertCircle, LoaderCircle, Radio, Play,
+  CircleDot, Bot, BriefcaseBusiness, PanelLeftClose, PanelLeftOpen
+} from 'lucide-react';
+import { api, ApiError, Config, formatDate, orgPath, rows } from './api';
+
+type Page = 'overview' | 'calls' | 'requests' | 'calendar' | 'contacts' | 'assistant' | 'services' | 'team' | 'automations' | 'settings';
+type RecordItem = Record<string, any>;
+const navigation: { group: string; items: { id: Page; label: string; icon: any; hint?: string }[] }[] = [
+  { group: 'OPERACIONES', items: [
+    { id: 'overview', label: 'Centro de mando', icon: LayoutDashboard },
+    { id: 'calls', label: 'Llamadas', icon: Phone },
+    { id: 'requests', label: 'Solicitudes', icon: MessageSquareText },
+    { id: 'calendar', label: 'Agenda', icon: CalendarDays },
+    { id: 'contacts', label: 'Contactos', icon: ContactRound }
+  ]},
+  { group: 'INTELIGENCIA', items: [
+    { id: 'assistant', label: 'Recepcionista IA', icon: AudioLines, hint: 'ALEX' },
+    { id: 'services', label: 'Servicios', icon: Wrench },
+    { id: 'team', label: 'Equipo y recursos', icon: Users },
+    { id: 'automations', label: 'Automatizaciones', icon: Workflow }
+  ]},
+  { group: 'EMPRESA', items: [{ id: 'settings', label: 'Configuración', icon: Settings2 }] }
+];
+
+const demoCalls: RecordItem[] = [
+  { id: 'CL-2048', caller_name: 'Laura Martín', phone: '+34 612 458 920', outcome: 'completed', summary: 'Solicita revisión de aire acondicionado. Prefiere visita por la mañana.', created_at: new Date(Date.now() - 1000 * 60 * 18).toISOString(), duration_seconds: 184 },
+  { id: 'CL-2047', caller_name: 'Carlos Ruiz', phone: '+34 677 201 334', outcome: 'completed', summary: 'Consulta disponibilidad para instalación de equipo.', created_at: new Date(Date.now() - 1000 * 60 * 56).toISOString(), duration_seconds: 246 },
+  { id: 'CL-2046', caller_name: 'María López', phone: '+34 633 109 582', outcome: 'missed', summary: 'Llamada no atendida. Pendiente de devolución.', created_at: new Date(Date.now() - 1000 * 60 * 132).toISOString(), duration_seconds: 0 },
+  { id: 'CL-2045', caller_name: 'Pedro Sánchez', phone: '+34 610 782 119', outcome: 'completed', summary: 'Solicita presupuesto para mantenimiento anual.', created_at: new Date(Date.now() - 1000 * 60 * 220).toISOString(), duration_seconds: 132 }
+];
+const demoRequests: RecordItem[] = [
+  { id: 'SR-0182', category: 'Reparación', description: 'El equipo de climatización pierde agua en la unidad interior.', urgency: 'high', status: 'in_progress', created_at: new Date(Date.now() - 1000 * 60 * 25).toISOString(), contact_name: 'Laura Martín' },
+  { id: 'SR-0181', category: 'Instalación', description: 'Instalación de equipo split en vivienda.', urgency: 'normal', status: 'waiting', created_at: new Date(Date.now() - 1000 * 60 * 90).toISOString(), contact_name: 'Carlos Ruiz' },
+  { id: 'SR-0180', category: 'Mantenimiento', description: 'Presupuesto para mantenimiento anual de dos equipos.', urgency: 'low', status: 'resolved', created_at: new Date(Date.now() - 1000 * 60 * 190).toISOString(), contact_name: 'Pedro Sánchez' }
+];
+const demoContacts: RecordItem[] = [
+  { id: 'CT-01', display_name: 'Laura Martín', phone: '+34 612 458 920', email: 'laura.martin@email.com' },
+  { id: 'CT-02', display_name: 'Carlos Ruiz', phone: '+34 677 201 334', email: 'carlos.ruiz@email.com' },
+  { id: 'CT-03', display_name: 'María López', phone: '+34 633 109 582', email: 'maria.lopez@email.com' },
+  { id: 'CT-04', display_name: 'Pedro Sánchez', phone: '+34 610 782 119', email: 'pedro.s@email.com' }
+];
+const demoServices: RecordItem[] = [
+  { id: 'SV-01', name: 'Diagnóstico y reparación', description: 'Revisión y reparación de equipos de climatización.', duration_minutes: 90, buffer_before_minutes: 10, buffer_after_minutes: 15, active: true },
+  { id: 'SV-02', name: 'Instalación', description: 'Instalación y puesta en marcha de equipos.', duration_minutes: 180, buffer_before_minutes: 15, buffer_after_minutes: 20, active: true },
+  { id: 'SV-03', name: 'Mantenimiento preventivo', description: 'Limpieza, revisión y mantenimiento periódico.', duration_minutes: 60, buffer_before_minutes: 0, buffer_after_minutes: 10, active: true }
+];
+const demoAppointments: RecordItem[] = [
+  { id: 'AP-301', service_name: 'Diagnóstico y reparación', starts_at: new Date(Date.now() + 1000 * 60 * 60 * 2).toISOString(), ends_at: new Date(Date.now() + 1000 * 60 * 60 * 3.5).toISOString(), status: 'scheduled', contact_name: 'Laura Martín' },
+  { id: 'AP-302', service_name: 'Mantenimiento preventivo', starts_at: new Date(Date.now() + 1000 * 60 * 60 * 5).toISOString(), ends_at: new Date(Date.now() + 1000 * 60 * 60 * 6).toISOString(), status: 'scheduled', contact_name: 'Pedro Sánchez' }
+];
+
+const titleMap: Record<Page, string> = {
+  overview: 'Centro de mando', calls: 'Llamadas', requests: 'Solicitudes', calendar: 'Agenda',
+  contacts: 'Contactos', assistant: 'Recepcionista IA', services: 'Servicios',
+  team: 'Equipo y recursos', automations: 'Automatizaciones', settings: 'Configuración'
+};
+const getId = (x: RecordItem) => String(x.id ?? x.request_id ?? x.call_id ?? x.contact_id ?? Math.random());
+const getStatus = (x: RecordItem) => String(x.status ?? x.outcome ?? 'unknown').toLowerCase();
+const getName = (x: RecordItem) => String(x.display_name ?? x.caller_name ?? x.contact_name ?? x.name ?? x.customer_name ?? 'Cliente');
+const getDate = (x: RecordItem) => x.created_at ?? x.started_at ?? x.starts_at ?? x.createdAt;
+
+function App() {
+  const [page, setPage] = useState<Page>('overview');
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
+  const [config, setConfig] = useState<Config>(() => ({
+    baseUrl: localStorage.getItem('co_api') || import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000',
+    token: sessionStorage.getItem('co_token') || '',
+    tenantId: sessionStorage.getItem('co_tenant') || ''
+  }));
+  const [connected, setConnected] = useState(false);
+  const [profile, setProfile] = useState<RecordItem>({});
+  const [calls, setCalls] = useState<RecordItem[]>(demoCalls);
+  const [requests, setRequests] = useState<RecordItem[]>(demoRequests);
+  const [contacts, setContacts] = useState<RecordItem[]>(demoContacts);
+  const [services, setServices] = useState<RecordItem[]>(demoServices);
+  const [appointments, setAppointments] = useState<RecordItem[]>(demoAppointments);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [query, setQuery] = useState('');
+  const [modal, setModal] = useState<'connect' | 'request' | 'contact' | 'service' | 'appointment' | null>(null);
+  const [toast, setToast] = useState('');
+  const [requestFilter, setRequestFilter] = useState('all');
+  const [draft, setDraft] = useState<RecordItem>({});
+  const [saving, setSaving] = useState(false);
+  const [showNotifications, setShowNotifications] = useState(false);
+
+  const notify = (message: string) => { setToast(message); window.setTimeout(() => setToast(''), 3200); };
+  const path = (suffix: string) => orgPath(config.tenantId, suffix);
+  const loadData = useCallback(async () => {
+    if (!config.token || !config.tenantId) { setConnected(false); return; }
+    setLoading(true); setError('');
+    try {
+      const [me, p, c, r, co, s, a] = await Promise.all([
+        api<any>(config, '/api/v1/me'),
+        api<any>(config, path('/profile')),
+        api<any>(config, path('/calls')),
+        api<any>(config, path('/requests')),
+        api<any>(config, path('/contacts')),
+        api<any>(config, path('/services?active_only=false')),
+        api<any>(config, path('/appointments'))
+      ]);
+      setProfile(p?.profile ?? p ?? {});
+      setCalls(rows(c)); setRequests(rows(r)); setContacts(rows(co)); setServices(rows(s)); setAppointments(rows(a));
+      setConnected(true);
+      sessionStorage.setItem('co_token', config.token);
+      sessionStorage.setItem('co_tenant', config.tenantId);
+      localStorage.setItem('co_api', config.baseUrl);
+      void me;
+    } catch (e) {
+      setConnected(false);
+      setError(e instanceof Error ? e.message : 'No se pudo conectar con Client One API.');
+    } finally { setLoading(false); }
+  }, [config.baseUrl, config.token, config.tenantId]);
+
+  useEffect(() => { if (config.token && config.tenantId) void loadData(); }, [loadData]);
+  const changePage = (next: Page) => { setPage(next); setMobileOpen(false); setQuery(''); setError(''); };
+  const signOut = async () => {
+    try { if (connected) await api(config, '/api/v1/logout', { method: 'POST' }); } catch { /* local sign-out remains available */ }
+    sessionStorage.removeItem('co_token'); sessionStorage.removeItem('co_tenant');
+    setConfig({ ...config, token: '', tenantId: '' }); setConnected(false); notify('Sesión desconectada.');
+  };
+  const save = async () => {
+    if (!modal) return;
+    setSaving(true);
+    try {
+      if (!connected) throw new Error('Conecta una cuenta real para guardar cambios. El modo de demostración no modifica datos.');
+      if (modal === 'request') {
+        await api(config, path('/requests'), { method: 'POST', body: JSON.stringify({ category: draft.category, description: draft.description, urgency: draft.urgency || 'normal' }) });
+      } else if (modal === 'contact') {
+        await api(config, path('/contacts'), { method: 'POST', body: JSON.stringify({ display_name: draft.display_name, phone: draft.phone || null, email: draft.email || null }) });
+      } else if (modal === 'service') {
+        await api(config, path('/services'), { method: 'POST', body: JSON.stringify({ name: draft.name, description: draft.description || null, duration_minutes: Number(draft.duration_minutes), buffer_before_minutes: Number(draft.buffer_before_minutes || 0), buffer_after_minutes: Number(draft.buffer_after_minutes || 0) }) });
+      } else if (modal === 'appointment') {
+        const start = new Date(draft.starts_at);
+        const end = new Date(start.getTime() + Number(draft.duration_minutes || 60) * 60000);
+        await api(config, path('/appointments'), { method: 'POST', body: JSON.stringify({ service_name: draft.service_name, starts_at: start.toISOString(), ends_at: end.toISOString(), notes: draft.notes || null }) });
+      }
+      setModal(null); setDraft({}); await loadData(); notify('Cambios guardados correctamente.');
+    } catch (e) { notify(e instanceof Error ? e.message : 'No se pudo guardar.'); }
+    finally { setSaving(false); }
+  };
+  const updateRequest = async (item: RecordItem, status: string) => {
+    if (!connected) { notify('Conecta la API para modificar solicitudes.'); return; }
+    try {
+      await api(config, path('/requests/' + encodeURIComponent(getId(item)) + '/status'), { method: 'PATCH', body: JSON.stringify({ status }) });
+      await loadData(); notify('Estado actualizado.');
+    } catch (e) { notify(e instanceof Error ? e.message : 'No se pudo actualizar.'); }
+  };
+
+  const filteredRequests = useMemo(() => requests.filter(x => {
+    const text = [x.id, x.category, x.description, getName(x)].join(' ').toLowerCase();
+    return text.includes(query.toLowerCase()) && (requestFilter === 'all' || getStatus(x) === requestFilter);
+  }), [requests, query, requestFilter]);
+  const filteredContacts = useMemo(() => contacts.filter(x => [getName(x), x.phone, x.email].join(' ').toLowerCase().includes(query.toLowerCase())), [contacts, query]);
+  const activeRequests = requests.filter(x => !['resolved', 'cancelled'].includes(getStatus(x))).length;
+  const todayCalls = calls.filter(x => getDate(x) && new Date(getDate(x)).toDateString() === new Date().toDateString()).length;
+  const pendingAppointments = appointments.filter(x => !['cancelled', 'completed'].includes(getStatus(x))).length;
+  const companyName = profile.company_name || profile.name || 'ClimaNova';
+  const greeting = new Intl.DateTimeFormat('es-ES', { hour: 'numeric' }).format(new Date());
+  const greetingText = Number(greeting.split(':')[0]) < 12 ? 'Buenos días' : Number(greeting.split(':')[0]) < 20 ? 'Buenas tardes' : 'Buenas noches';
+
+  return <div className="app-shell">
+    <aside className={'sidebar ' + (collapsed ? 'sidebar-collapsed ' : '') + (mobileOpen ? 'sidebar-mobile-open' : '')}>
+      <div className="brand-row">
+        <div className="brand-mark"><AudioLines size={19} strokeWidth={2.2}/></div>
+        {!collapsed && <div className="brand-word">client<span>one</span><small>OPERATIONS PLATFORM</small></div>}
+        <button className="icon-button sidebar-toggle" onClick={() => setCollapsed(!collapsed)} aria-label="Contraer menú">{collapsed ? <PanelLeftOpen size={17}/> : <PanelLeftClose size={17}/>}</button>
+      </div>
+      <button className="workspace-switch" onClick={() => setModal('connect')}>
+        <div className="workspace-avatar"><Building2 size={16}/></div>
+        {!collapsed && <><span><b>{companyName}</b><small>Espacio de trabajo</small></span><ChevronDown size={15}/></>}
+      </button>
+      <div className="nav-scroll">
+        {navigation.map(group => <div className="nav-group" key={group.group}>
+          {!collapsed && <div className="nav-caption">{group.group}</div>}
+          {group.items.map(item => <button key={item.id} className={'nav-item ' + (page === item.id ? 'active' : '')} onClick={() => changePage(item.id)} title={collapsed ? item.label : undefined}>
+            <item.icon size={18}/>{!collapsed && <><span>{item.label}</span>{item.hint && <em>{item.hint}</em>}{item.id === 'requests' && activeRequests > 0 && <i>{activeRequests}</i>}</>}
+          </button>)}
+        </div>)}
+      </div>
+      <div className="sidebar-bottom">
+        <div className={'connection-card ' + (connected ? 'online' : '')}>
+          <span className="status-light"/>{!collapsed && <span><b>{connected ? 'API conectada' : 'Modo demostración'}</b><small>{connected ? 'Datos sincronizados' : 'Datos ilustrativos'}</small></span>}
+          {!collapsed && <button className="tiny-icon" onClick={() => connected ? void loadData() : setModal('connect')} aria-label="Conectar o sincronizar">{connected ? <RefreshCw size={14}/> : <ArrowUpRight size={14}/>}</button>}
+        </div>
+        <button className="profile-button" onClick={() => changePage('settings')}>
+          <div className="profile-avatar">CO</div>{!collapsed && <><span><b>Administrador</b><small>Cuenta de empresa</small></span><MoreHorizontal size={17}/></>}
+        </button>
+      </div>
+    </aside>
+
+    {mobileOpen && <button className="mobile-scrim" onClick={() => setMobileOpen(false)} aria-label="Cerrar menú"/>}
+    <main className="main-area">
+      <header className="topbar">
+        <div className="topbar-left">
+          <button className="icon-button mobile-menu" onClick={() => setMobileOpen(true)} aria-label="Abrir menú"><Menu size={19}/></button>
+          <div className="breadcrumbs"><span>Client One</span><ChevronRight size={14}/><b>{titleMap[page]}</b></div>
+        </div>
+        <div className="topbar-actions">
+          <div className="system-state"><span className="status-light"/>{connected ? 'Todos los sistemas operativos' : 'Vista de demostración'}</div>
+          <button className="icon-button notification-button" onClick={() => setShowNotifications(!showNotifications)} aria-label="Notificaciones"><Bell size={18}/><i/></button>
+          {showNotifications && <div className="notification-pop"><b>Centro de notificaciones</b><p>No hay notificaciones nuevas.</p></div>}
+          <button className="help-button" onClick={() => notify('Centro de ayuda: documentación próximamente.') }><CircleHelp size={17}/><span>Ayuda</span></button>
+          <div className="top-avatar">CO</div>
+        </div>
+      </header>
+
+      <div className="content-wrap">
+        {error && <div className="alert-banner"><AlertCircle size={17}/><span>{error}</span><button onClick={() => setModal('connect')}>Revisar conexión</button></div>}
+        {loading && <div className="sync-line"><LoaderCircle size={14}/> Sincronizando datos con Client One API…</div>}
+        {page === 'overview' && <Overview calls={calls} requests={requests} appointments={appointments} activeRequests={activeRequests} todayCalls={todayCalls} pendingAppointments={pendingAppointments} companyName={companyName} connected={connected} onNavigate={changePage} onCreate={() => setModal('request')}/>}
+        {page === 'calls' && <Calls calls={calls} query={query} setQuery={setQuery} connected={connected}/>}
+        {page === 'requests' && <Requests items={filteredRequests} filter={requestFilter} setFilter={setRequestFilter} query={query} setQuery={setQuery} onCreate={() => {setDraft({urgency:'normal'});setModal('request')}} onUpdate={updateRequest} connected={connected}/>}
+        {page === 'calendar' && <Calendar appointments={appointments} onCreate={() => {setDraft({duration_minutes:60});setModal('appointment')}} connected={connected}/>}
+        {page === 'contacts' && <Contacts items={filteredContacts} query={query} setQuery={setQuery} onCreate={() => {setDraft({});setModal('contact')}} connected={connected}/>}
+        {page === 'assistant' && <Assistant profile={profile} connected={connected} onConnect={() => setModal('connect')} onSave={async (values) => {
+          if (!connected) { notify('Conecta la API para guardar la configuración.'); return; }
+          try { await api(config, path('/profile'), {method:'PATCH', body:JSON.stringify(values)}); await loadData(); notify('Perfil de empresa actualizado.'); }
+          catch(e) { notify(e instanceof Error ? e.message : 'No se pudo guardar.'); }
+        }}/>}
+        {page === 'services' && <Services items={services} onCreate={() => {setDraft({duration_minutes:60,buffer_before_minutes:0,buffer_after_minutes:0});setModal('service')}} connected={connected}/>}
+        {page === 'team' && <Team connected={connected}/>}
+        {page === 'automations' && <Automations connected={connected}/>}
+        {page === 'settings' && <Settings profile={profile} connected={connected} config={config} onConnect={() => setModal('connect')} onDisconnect={signOut} onSave={async (values) => {
+          if (!connected) { notify('Conecta la API para guardar cambios.'); return; }
+          try { await api(config, path('/profile'), {method:'PATCH', body:JSON.stringify(values)}); await loadData(); notify('Configuración guardada.'); }
+          catch(e) { notify(e instanceof Error ? e.message : 'No se pudo guardar.'); }
+        }}/>}
+        <footer className="page-footer"><span>CLIENT ONE <i>·</i> OPERATIONS INTELLIGENCE</span><span>Construido para que cada conversación termine en una acción.</span></footer>
+      </div>
+    </main>
+
+    {modal && <Modal title={modal === 'connect' ? 'Conectar espacio de trabajo' : modal === 'request' ? 'Nueva solicitud' : modal === 'contact' ? 'Nuevo contacto' : modal === 'service' ? 'Crear servicio' : 'Programar cita'} onClose={() => {setModal(null);setDraft({})}}>
+      {modal === 'connect' ? <div className="form-stack">
+        <div className="modal-intro"><div className="modal-icon"><ShieldCheck size={20}/></div><p>Conecta tu espacio con una instancia de Client One API. El token se guarda únicamente en la sesión de este navegador.</p></div>
+        <Field label="URL de la API"><input value={config.baseUrl} onChange={e => setConfig({...config,baseUrl:e.target.value})} placeholder="http://127.0.0.1:8000"/></Field>
+        <Field label="ID de organización (tenant)"><input value={config.tenantId} onChange={e => setConfig({...config,tenantId:e.target.value})} placeholder="Identificador de tu organización"/></Field>
+        <Field label="Token de sesión"><input type="password" value={config.token} onChange={e => setConfig({...config,token:e.target.value})} placeholder="Pega tu token de acceso"/></Field>
+        <div className="inline-note"><AlertCircle size={15}/> El backend todavía no dispone de un flujo público de registro e inicio de sesión. Necesitas una sesión válida creada por el servicio.</div>
+        <button className="primary-button full" onClick={async () => {await loadData(); if (config.token && config.tenantId) notify('Solicitud de conexión enviada.');}} disabled={loading}><RefreshCw size={16}/> {loading ? 'Conectando…' : 'Conectar y sincronizar'}</button>
+      </div> : <div className="form-stack">
+        {modal === 'request' && <><Field label="Categoría"><input value={draft.category || ''} onChange={e=>setDraft({...draft,category:e.target.value})} placeholder="Ej. Reparación"/></Field><Field label="Descripción"><textarea value={draft.description || ''} onChange={e=>setDraft({...draft,description:e.target.value})} placeholder="Describe qué necesita el cliente…" rows={4}/></Field><Field label="Prioridad"><select value={draft.urgency || 'normal'} onChange={e=>setDraft({...draft,urgency:e.target.value})}><option value="low">Baja</option><option value="normal">Normal</option><option value="high">Alta</option><option value="emergency">Emergencia</option></select></Field></>}
+        {modal === 'contact' && <><Field label="Nombre completo"><input value={draft.display_name || ''} onChange={e=>setDraft({...draft,display_name:e.target.value})} placeholder="Nombre y apellidos"/></Field><Field label="Teléfono"><input value={draft.phone || ''} onChange={e=>setDraft({...draft,phone:e.target.value})} placeholder="+34…"/></Field><Field label="Correo electrónico"><input type="email" value={draft.email || ''} onChange={e=>setDraft({...draft,email:e.target.value})} placeholder="cliente@empresa.com"/></Field></>}
+        {modal === 'service' && <><Field label="Nombre del servicio"><input value={draft.name || ''} onChange={e=>setDraft({...draft,name:e.target.value})} placeholder="Ej. Mantenimiento preventivo"/></Field><Field label="Descripción"><textarea value={draft.description || ''} onChange={e=>setDraft({...draft,description:e.target.value})} rows={3}/></Field><div className="form-grid"><Field label="Duración (min)"><input type="number" min="5" max="720" value={draft.duration_minutes} onChange={e=>setDraft({...draft,duration_minutes:e.target.value})}/></Field><Field label="Margen antes"><input type="number" min="0" max="240" value={draft.buffer_before_minutes} onChange={e=>setDraft({...draft,buffer_before_minutes:e.target.value})}/></Field><Field label="Margen después"><input type="number" min="0" max="240" value={draft.buffer_after_minutes} onChange={e=>setDraft({...draft,buffer_after_minutes:e.target.value})}/></Field></div></>}
+        {modal === 'appointment' && <><Field label="Nombre del servicio"><input value={draft.service_name || ''} onChange={e=>setDraft({...draft,service_name:e.target.value})} placeholder="Servicio solicitado"/></Field><Field label="Fecha y hora"><input type="datetime-local" value={draft.starts_at || ''} onChange={e=>setDraft({...draft,starts_at:e.target.value})}/></Field><Field label="Duración (min)"><input type="number" min="5" value={draft.duration_minutes} onChange={e=>setDraft({...draft,duration_minutes:e.target.value})}/></Field><Field label="Notas"><textarea value={draft.notes || ''} onChange={e=>setDraft({...draft,notes:e.target.value})} rows={2}/></Field></>}
+        {!connected && <div className="inline-note"><AlertCircle size={15}/> Esta acción requiere una conexión real. Los datos de demostración no se modificarán.</div>}
+        <button className="primary-button full" onClick={() => void save()} disabled={saving || !connected}><Check size={16}/>{saving ? 'Guardando…' : 'Guardar'}</button>
+      </div>}
+    </Modal>}
+    {toast && <div className="toast"><CheckCircle2 size={17}/>{toast}</div>}
+  </div>;
+}
+
+function PageHeading({eyebrow,title,description,action}:{eyebrow:string;title:string;description:string;action?:any}) {
+  return <div className="page-heading"><div><div className="eyebrow">{eyebrow}</div><h1>{title}</h1><p>{description}</p></div>{action}</div>;
+}
+function Button({children,onClick,variant='primary'}:{children:any;onClick:()=>void;variant?:'primary'|'secondary'|'quiet'}) {
+  return <button className={variant==='primary'?'primary-button':variant==='secondary'?'secondary-button':'quiet-button'} onClick={onClick}>{children}</button>;
+}
+function Metric({label,value,delta,icon:Icon,kind='blue'}:{label:string;value:string|number;delta:string;icon:any;kind?:string}) {
+  return <div className="metric-card"><div className={'metric-icon '+kind}><Icon size={18}/></div><div className="metric-label">{label}</div><div className="metric-value">{value}</div><div className="metric-foot"><span className="metric-delta"><ArrowUpRight size={13}/>{delta}</span><span>vs. periodo anterior</span></div></div>;
+}
+function Status({value}:{value:string}) {
+  const map:Record<string,[string,string]> = {
+    completed:['Completada','green'], resolved:['Resuelta','green'], scheduled:['Programada','blue'], in_progress:['En curso','blue'],
+    waiting:['Pendiente','amber'], missed:['No atendida','red'], cancelled:['Cancelada','muted'], failed:['Fallida','red'],
+    low:['Baja','muted'], normal:['Normal','blue'], high:['Alta','amber'], emergency:['Urgente','red']
+  };
+  const [label,color]=map[value] || [value.replaceAll('_',' '),'muted'];
+  return <span className={'status-pill '+color}><i/>{label}</span>;
+}
+function SearchBox({value,onChange,placeholder='Buscar…'}:{value:string;onChange:(v:string)=>void;placeholder?:string}) {
+  return <div className="search-box"><Search size={16}/><input value={value} onChange={e=>onChange(e.target.value)} placeholder={placeholder}/><kbd>⌘ K</kbd></div>;
+}
+function Empty({icon:Icon,title,description,action}:{icon:any;title:string;description:string;action?:any}) {
+  return <div className="empty-state"><div className="empty-icon"><Icon size={22}/></div><b>{title}</b><p>{description}</p>{action}</div>;
+}
+function Overview({calls,requests,appointments,activeRequests,todayCalls,pendingAppointments,companyName,connected,onNavigate,onCreate}:{calls:RecordItem[];requests:RecordItem[];appointments:RecordItem[];activeRequests:number;todayCalls:number;pendingAppointments:number;companyName:string;connected:boolean;onNavigate:(p:Page)=>void;onCreate:()=>void}) {
+  const recent = [...calls].sort((a,b)=>new Date(getDate(b) || 0).getTime()-new Date(getDate(a)||0).getTime()).slice(0,4);
+  const max = Math.max(1,...[4,7,5,9,6,11,8].map(x=>x));
+  return <>
+    <div className="welcome-strip"><div><div className="eyebrow">VISIÓN GENERAL <span className="live-tag"><i/> {connected?'DATOS EN DIRECTO':'ENTORNO DE PRUEBA'}</span></div><h1>{'Hola, ' + companyName + '.'}</h1><p>Esto es lo que está ocurriendo en tu operación hoy.</p></div><div className="welcome-date"><CalendarDays size={15}/>{new Intl.DateTimeFormat('es-ES',{weekday:'long',day:'numeric',month:'long'}).format(new Date())}</div></div>
+    <div className="metric-grid">
+      <Metric label="Llamadas hoy" value={connected?todayCalls:28} delta="+12,8%" icon={Phone}/>
+      <Metric label="Solicitudes abiertas" value={connected?activeRequests:3} delta="2 requieren atención" icon={MessageSquareText} kind="violet"/>
+      <Metric label="Citas próximas" value={connected?pendingAppointments:2} delta="Agenda actualizada" icon={CalendarCheck} kind="teal"/>
+      <Metric label="Atención automatizada" value="94,2%" delta="+3,4%" icon={Zap} kind="amber"/>
+    </div>
+    <div className="overview-grid">
+      <section className="panel performance-panel">
+        <div className="panel-heading"><div><div className="panel-kicker">ACTIVIDAD</div><h3>Ritmo de llamadas</h3><p>Volumen de conversaciones durante la semana</p></div><button className="select-chip">Esta semana <ChevronDown size={14}/></button></div>
+        <div className="chart-summary"><b>186</b><span><ArrowUpRight size={14}/> 18,6%</span><small>llamadas recibidas</small></div>
+        <div className="chart-area"><div className="chart-y"><span>40</span><span>30</span><span>20</span><span>10</span><span>0</span></div><div className="chart-main"><div className="chart-gridlines"><i/><i/><i/><i/><i/></div><svg viewBox="0 0 700 190" preserveAspectRatio="none" role="img" aria-label="Gráfico ilustrativo de llamadas por día"><defs><linearGradient id="chartFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#5D9EFF" stopOpacity=".25"/><stop offset="100%" stopColor="#5D9EFF" stopOpacity="0"/></linearGradient></defs><path d="M0 142 C45 130 55 95 105 112 S165 135 205 92 S270 110 310 76 S370 96 410 62 S470 90 510 53 S570 74 610 34 S665 49 700 18 L700 190 L0 190 Z" fill="url(#chartFill)"/><path d="M0 142 C45 130 55 95 105 112 S165 135 205 92 S270 110 310 76 S370 96 410 62 S470 90 510 53 S570 74 610 34 S665 49 700 18" fill="none" stroke="#78AFFF" strokeWidth="3" vectorEffect="non-scaling-stroke" strokeLinecap="round"/></svg><div className="chart-x"><span>LUN</span><span>MAR</span><span>MIÉ</span><span>JUE</span><span>VIE</span><span>SÁB</span><span>DOM</span></div></div></div>
+      </section>
+      <section className="panel assistant-panel">
+        <div className="panel-heading"><div><div className="panel-kicker">RECEPCIÓN INTELIGENTE</div><h3>Tu recepcionista</h3></div><button className="more-button"><MoreHorizontal size={18}/></button></div>
+        <div className="assistant-visual"><div className="assistant-orbit orbit-one"/><div className="assistant-orbit orbit-two"/><div className="assistant-core"><AudioLines size={29}/></div><span className="orbit-dot dot-one"/><span className="orbit-dot dot-two"/><span className="orbit-dot dot-three"/></div>
+        <div className="assistant-name"><b>Alex</b><span className="agent-online"><i/> {connected?'Conectado a tu espacio':'Vista previa'}</span></div>
+        <p className="assistant-copy">Atiende conversaciones, identifica necesidades y transforma llamadas en solicitudes y citas.</p>
+        <button className="secondary-button full" onClick={()=>onNavigate('assistant')}>Configurar recepcionista <ArrowUpRight size={15}/></button>
+      </section>
+    </div>
+    <div className="lower-grid">
+      <section className="panel table-panel"><div className="panel-heading"><div><div className="panel-kicker">ÚLTIMA ACTIVIDAD</div><h3>Conversaciones recientes</h3></div><button className="text-link" onClick={()=>onNavigate('calls')}>Ver todas <ArrowUpRight size={14}/></button></div>
+        {recent.length ? <div className="activity-list">{recent.map((call,i)=><div className="activity-row" key={getId(call)}><div className="activity-avatar">{getName(call).split(' ').map((s:string)=>s[0]).slice(0,2).join('')}</div><div className="activity-info"><b>{getName(call)}</b><small>{call.summary || call.phone || 'Conversación recibida'}</small></div><div className="activity-meta"><Status value={getStatus(call)}/><small>{formatDate(getDate(call))}</small></div></div>)}</div> : <Empty icon={Phone} title="Aún no hay llamadas" description="Cuando el agente reciba conversaciones, aparecerán aquí."/>}
+      </section>
+      <section className="panel attention-panel"><div className="panel-heading"><div><div className="panel-kicker">PRIORIZACIÓN</div><h3>Requiere atención</h3></div><span className="count-badge">{requests.filter(x=>['high','emergency'].includes(x.urgency) && !['resolved','cancelled'].includes(getStatus(x))).length || 1}</span></div>
+        {requests.filter(x=>!['resolved','cancelled'].includes(getStatus(x))).slice(0,3).map((r,i)=><div className="attention-item" key={getId(r)}><div className="attention-icon"><AlertCircle size={16}/></div><div><b>{r.category || 'Solicitud pendiente'}</b><p>{r.description || 'Necesita seguimiento del equipo.'}</p><small>{getName(r)} · {formatDate(getDate(r))}</small></div></div>)}
+        <button className="text-link attention-link" onClick={()=>onNavigate('requests')}>Revisar solicitudes <ArrowUpRight size={14}/></button>
+      </section>
+    </div>
+    <div className="quick-actions"><div><b>Accesos rápidos</b><span>Continúa con las tareas habituales</span></div><button onClick={onCreate}><Plus size={16}/> Nueva solicitud</button><button onClick={()=>onNavigate('calendar')}><CalendarDays size={16}/> Abrir agenda</button><button onClick={()=>onNavigate('contacts')}><Users size={16}/> Ver contactos</button></div>
+  </>;
+}
+
+function Calls({calls,query,setQuery,connected}:{calls:RecordItem[];query:string;setQuery:(v:string)=>void;connected:boolean}) {
+  const filtered=calls.filter(x=>[getName(x),x.phone,x.summary,x.id].join(' ').toLowerCase().includes(query.toLowerCase()));
+  return <><PageHeading eyebrow="OPERACIONES / COMUNICACIONES" title="Llamadas" description="Cada conversación, organizada y lista para convertirse en una acción."/><div className="toolbar"><SearchBox value={query} onChange={setQuery} placeholder="Buscar por nombre, teléfono o referencia…"/><button className="secondary-button"><SlidersHorizontal size={15}/> Filtrar</button></div><div className="panel table-panel"><div className="table-topline"><span>{filtered.length} conversaciones</span><span>{connected?'Sincronizado con API':'Datos de ejemplo'}</span></div><div className="data-table-wrap"><table><thead><tr><th>CONTACTO</th><th>RESUMEN</th><th>FECHA</th><th>DURACIÓN</th><th>RESULTADO</th><th/></tr></thead><tbody>{filtered.map(x=><tr key={getId(x)}><td><div className="table-person"><div className="mini-avatar">{getName(x).split(' ').map((s:string)=>s[0]).slice(0,2).join('')}</div><span><b>{getName(x)}</b><small>{x.phone || x.id}</small></span></div></td><td className="summary-cell">{x.summary || 'Sin resumen disponible'}</td><td>{formatDate(getDate(x))}</td><td>{x.duration_seconds ? Math.floor(x.duration_seconds/60)+' min '+x.duration_seconds%60+' s':'—'}</td><td><Status value={getStatus(x)}/></td><td><button className="tiny-icon" title="Detalle no disponible todavía"><MoreHorizontal size={17}/></button></td></tr>)}</tbody></table></div>{!filtered.length&&<Empty icon={Phone} title="No hay resultados" description="Prueba con otro término de búsqueda."/>}</div></>;
+}
+
+function Requests({items,filter,setFilter,query,setQuery,onCreate,onUpdate,connected}:{items:RecordItem[];filter:string;setFilter:(v:string)=>void;query:string;setQuery:(v:string)=>void;onCreate:()=>void;onUpdate:(x:RecordItem,s:string)=>void;connected:boolean}) {
+  return <><PageHeading eyebrow="OPERACIONES / TRABAJO" title="Solicitudes" description="El trabajo que nace de cada llamada, con su prioridad y estado bajo control." action={<Button onClick={onCreate}><Plus size={16}/> Nueva solicitud</Button>}/><div className="toolbar"><SearchBox value={query} onChange={setQuery}/><div className="filter-tabs">{[['all','Todas'],['in_progress','En curso'],['waiting','Pendientes'],['resolved','Resueltas']].map(([v,l])=><button key={v} className={filter===v?'selected':''} onClick={()=>setFilter(v)}>{l}</button>)}</div></div><div className="request-grid">{items.map(x=><div className="request-card" key={getId(x)}><div className="request-card-top"><span className="request-id">{getId(x)}</span><Status value={x.urgency || 'normal'}/></div><h3>{x.category || 'Solicitud de servicio'}</h3><p>{x.description}</p><div className="request-card-bottom"><div className="request-owner"><div className="mini-avatar">{getName(x).split(' ').map((s:string)=>s[0]).slice(0,2).join('')}</div><span>{getName(x)}</span></div><div className="request-state"><Status value={getStatus(x)}/>{connected&&<select aria-label="Cambiar estado" value={getStatus(x)} onChange={e=>onUpdate(x,e.target.value)}><option value="in_progress">En curso</option><option value="waiting">Pendiente</option><option value="resolved">Resuelta</option><option value="cancelled">Cancelar</option></select>}</div></div><div className="request-date"><Clock3 size={13}/>{formatDate(getDate(x))}</div></div>)}</div>{!items.length&&<Empty icon={MessageSquareText} title="Todo despejado" description="No hay solicitudes que coincidan con este filtro."/>}</>;
+}
+
+function Calendar({appointments,onCreate,connected}:{appointments:RecordItem[];onCreate:()=>void;connected:boolean}) {
+  const [offset,setOffset]=useState(0);
+  const days=Array.from({length:7},(_,i)=>{const d=new Date();d.setDate(d.getDate()-((d.getDay()+6)%7)+i+offset*7);return d;});
+  const sorted=[...appointments].sort((a,b)=>new Date(a.starts_at||0).getTime()-new Date(b.starts_at||0).getTime());
+  return <><PageHeading eyebrow="OPERACIONES / PLANIFICACIÓN" title="Agenda" description="Coordina citas y capacidad del equipo desde un único lugar." action={<Button onClick={onCreate}><Plus size={16}/> Nueva cita</Button>}/><div className="calendar-toolbar"><div><button className="icon-button" onClick={()=>setOffset(offset-1)}><ChevronLeft size={17}/></button><button className="icon-button" onClick={()=>setOffset(offset+1)}><ChevronRight size={17}/></button><b>{new Intl.DateTimeFormat('es-ES',{month:'long',year:'numeric'}).format(days[3])}</b></div><span className="calendar-legend"><i/> Cita programada</span></div><div className="calendar-week">{days.map((d,i)=><div className={'calendar-day '+(d.toDateString()===new Date().toDateString()?'today':'')} key={i}><small>{new Intl.DateTimeFormat('es-ES',{weekday:'short'}).format(d).toUpperCase()}</small><b>{d.getDate()}</b></div>)}</div><div className="panel agenda-panel"><div className="panel-heading"><div><div className="panel-kicker">PRÓXIMAS VISITAS</div><h3>Agenda de trabajo</h3></div><span className="soft-chip">{appointments.length} citas</span></div>{sorted.map(x=><div className="appointment-row" key={getId(x)}><div className="appointment-time"><b>{new Date(x.starts_at).toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'})}</b><small>{new Date(x.starts_at).toLocaleDateString('es-ES',{day:'2-digit',month:'short'})}</small></div><div className="appointment-line"/><div className="appointment-info"><b>{x.service_name || x.service?.name || 'Servicio'}</b><small>{getName(x)} · {formatDate(x.starts_at)}</small></div><Status value={getStatus(x)}/></div>)}{!sorted.length&&<Empty icon={CalendarDays} title="Agenda libre" description="Las citas confirmadas aparecerán aquí."/>}</div><div className="inline-note calendar-note"><ShieldCheck size={16}/> {connected?'Las reservas se consultan desde el backend. La disponibilidad se valida al crear cada cita.':'Vista ilustrativa. La agenda se conectará a la disponibilidad real al vincular la API.'}</div></>;
+}
+
+function Contacts({items,query,setQuery,onCreate,connected}:{items:RecordItem[];query:string;setQuery:(v:string)=>void;onCreate:()=>void;connected:boolean}) {
+  return <><PageHeading eyebrow="RELACIONES / CLIENTES" title="Contactos" description="Una ficha clara de cada persona que se pone en contacto con tu empresa." action={<Button onClick={onCreate}><Plus size={16}/> Añadir contacto</Button>}/><div className="toolbar"><SearchBox value={query} onChange={setQuery} placeholder="Buscar nombre, teléfono o email…"/><span className="results-count">{items.length} contactos</span></div><div className="contacts-grid">{items.map(x=><div className="contact-card" key={getId(x)}><div className="contact-card-head"><div className="contact-avatar">{getName(x).split(' ').map((s:string)=>s[0]).slice(0,2).join('')}</div><button className="tiny-icon"><MoreHorizontal size={17}/></button></div><b>{getName(x)}</b><small className="contact-reference">{getId(x)}</small><div className="contact-details"><span><Phone size={14}/>{x.phone || 'Sin teléfono'}</span><span><Send size={14}/>{x.email || 'Sin correo'}</span></div><div className="contact-card-foot"><span>Cliente</span><span className="contact-open">Ficha <ArrowUpRight size={13}/></span></div></div>)}</div>{!items.length&&<Empty icon={Users} title="Todavía no hay contactos" description="Añade un contacto o deja que la recepción inteligente registre el primero."/>}<div className="inline-note"><ShieldCheck size={15}/> {connected?'Los contactos pertenecen exclusivamente a tu organización.':'Datos ilustrativos; conecta la API para gestionar información real.'}</div></>;
+}
+
+function Assistant({profile,connected,onConnect,onSave}:{profile:RecordItem;connected:boolean;onConnect:()=>void;onSave:(v:RecordItem)=>Promise<void>}) {
+  const [tone,setTone]=useState(profile.tone || 'Profesional, cercano y resolutivo');
+  const [language,setLanguage]=useState(profile.language || 'es-ES');
+  const [phone,setPhone]=useState(profile.public_phone || '');
+  const [sector,setSector]=useState(profile.sector || 'Servicios técnicos');
+  useEffect(()=>{setTone(profile.tone || 'Profesional, cercano y resolutivo');setLanguage(profile.language || 'es-ES');setPhone(profile.public_phone || '');setSector(profile.sector || 'Servicios técnicos');},[profile]);
+  return <><PageHeading eyebrow="INTELIGENCIA / VOZ" title="Recepcionista IA" description="La primera impresión de tu empresa. Configura cómo recibe, entiende y deriva cada conversación."/><div className="assistant-layout"><div className="panel agent-profile-panel"><div className="agent-profile-top"><div className="agent-avatar-large"><AudioLines size={34}/><span/></div><div><div className="agent-status"><i/> AGENTE CONFIGURABLE</div><h2>Alex</h2><p>Recepcionista virtual de {profile.company_name || 'tu empresa'}</p></div></div><div className="agent-capabilities"><div><CheckCircle2 size={16}/> Atención conversacional</div><div><CheckCircle2 size={16}/> Captura de solicitudes</div><div><CheckCircle2 size={16}/> Consulta de disponibilidad</div><div><CheckCircle2 size={16}/> Gestión de citas con backend</div></div><div className="agent-preview-box"><div className="preview-wave"><span/><span/><span/><span/><span/><span/><span/><span/><span/><span/><span/><span/><span/><span/><span/><span/><span/><span/><span/><span/><span/><span/><span/><span/><span/><span/><span/><span/><span/><span/><span/></div><b>La voz se configura en LiveKit</b><small>Este panel administra el perfil de empresa; no modifica directamente el agente desplegado.</small></div><button className="secondary-button full" onClick={onConnect}><Radio size={16}/> Estado de conexión</button></div><div className="panel settings-panel"><div className="panel-heading"><div><div className="panel-kicker">PERSONALIZACIÓN</div><h3>Identidad de recepción</h3><p>El agente adapta su contexto a las reglas de tu empresa.</p></div><Sparkles size={19} className="subtle-icon"/></div><div className="form-stack"><Field label="Sector de actividad"><input value={sector} onChange={e=>setSector(e.target.value)} placeholder="Ej. Climatización"/></Field><Field label="Estilo de comunicación"><select value={tone} onChange={e=>setTone(e.target.value)}><option>Profesional, cercano y resolutivo</option><option>Formal y corporativo</option><option>Cercano y conversacional</option><option>Directo y conciso</option></select></Field><Field label="Idioma principal"><select value={language} onChange={e=>setLanguage(e.target.value)}><option value="es-ES">Español (España)</option><option value="en-US">English (US)</option><option value="ca-ES">Català</option><option value="eu-ES">Euskara</option><option value="gl-ES">Galego</option></select></Field><Field label="Teléfono público"><input value={phone} onChange={e=>setPhone(e.target.value)} placeholder="+34…"/></Field><div className="inline-note"><ShieldCheck size={15}/> Las acciones sensibles se validan en el servidor. El agente no debe confirmar operaciones que el backend no haya aceptado.</div><Button onClick={()=>void onSave({sector,tone,language,public_phone:phone||null})}>Guardar configuración <Check size={15}/></Button>{!connected&&<small className="muted-copy">Conecta una sesión válida para guardar cambios.</small>}</div></div></div></>;
+}
+
+function Services({items,onCreate,connected}:{items:RecordItem[];onCreate:()=>void;connected:boolean}) {
+  return <><PageHeading eyebrow="CONFIGURACIÓN / CATÁLOGO" title="Servicios" description="Define qué ofrece tu empresa y cuánto tiempo necesita cada trabajo." action={<Button onClick={onCreate}><Plus size={16}/> Nuevo servicio</Button>}/><div className="service-grid">{items.map(x=><div className="service-card" key={getId(x)}><div className="service-icon"><Wrench size={19}/></div><div className="service-card-top"><span className="service-code">{getId(x)}</span><Status value={x.active===false?'cancelled':'completed'}/></div><h3>{x.name}</h3><p>{x.description || 'Sin descripción adicional.'}</p><div className="service-stats"><div><Clock3 size={14}/><b>{x.duration_minutes} min</b><small>Duración</small></div><div><ArrowDownRight size={14}/><b>{x.buffer_before_minutes || 0} min</b><small>Preparación</small></div><div><ArrowUpRight size={14}/><b>{x.buffer_after_minutes || 0} min</b><small>Cierre</small></div></div></div>)}</div>{!items.length&&<Empty icon={Wrench} title="Tu catálogo está vacío" description="Crea servicios para que el agente pueda informar y consultar disponibilidad." action={<Button onClick={onCreate}><Plus size={15}/> Crear primer servicio</Button>}/>}<div className="inline-note"><ShieldCheck size={15}/> La duración y los márgenes se aplican en el cálculo de disponibilidad del backend. {connected?'Catálogo sincronizado.':'Conecta la API para gestionar servicios reales.'}</div></>;
+}
+
+function Team({connected}:{connected:boolean}) {
+  return <><PageHeading eyebrow="EMPRESA / CAPACIDAD" title="Equipo y recursos" description="Prepara la capacidad operativa que hay detrás de cada cita."/><div className="feature-banner"><div className="feature-banner-icon"><Users size={22}/></div><div><span className="eyebrow">GESTIÓN DE RECURSOS</span><h2>Un equipo coordinado, no solo un calendario.</h2><p>El motor de reservas ya contempla asignación de recursos elegibles y evita solapamientos. Esta pantalla de administración individual todavía está pendiente de conectar.</p></div></div><div className="feature-grid"><div className="feature-card"><div className="feature-card-icon"><CalendarDays size={19}/></div><b>Disponibilidad por técnico</b><p>Horarios individuales, ausencias, vacaciones y excepciones.</p><span className="roadmap-label">SIGUIENTE FASE</span></div><div className="feature-card"><div className="feature-card-icon"><ShieldCheck size={19}/></div><b>Habilidades y permisos</b><p>Asignación por especialidad y tipo de servicio.</p><span className="roadmap-label">PLANIFICADO</span></div><div className="feature-card"><div className="feature-card-icon"><BriefcaseBusiness size={19}/></div><b>Recursos compartidos</b><p>Vehículos, salas y equipos con reglas de capacidad.</p><span className="roadmap-label">PLANIFICADO</span></div></div><div className="inline-note"><AlertCircle size={15}/> {connected?'La API dispone de asignación automática al reservar; todavía no hay una API de administración de recursos conectada a esta pantalla.':'Los elementos mostrados son capacidades previstas, no registros operativos.'}</div></>;
+}
+function Automations({connected}:{connected:boolean}) {
+  const items=[['Solicitud creada','service_request.created','Envía la nueva solicitud al sistema de operaciones.'],['Cita confirmada','appointment.created','Notifica al equipo cuando se reserva una visita.'],['Cita modificada','appointment.rescheduled','Mantiene sincronizada la planificación.'],['Llamada finalizada','call.completed','Distribuye el resultado de la conversación.']];
+  return <><PageHeading eyebrow="INTELIGENCIA / FLUJOS" title="Automatizaciones" description="Conecta los eventos de recepción con las herramientas que utiliza tu empresa."/><div className="automation-summary"><div><Workflow size={19}/><span><b>Motor de eventos</b><small>Outbox transaccional con reintentos y protección frente a duplicados.</small></span></div><Status value={connected?'completed':'waiting'}/></div><div className="automation-list">{items.map((x,i)=><div className="automation-row" key={x[1]}><div className="automation-number">0{i+1}</div><div className="automation-content"><b>{x[0]}</b><code>{x[1]}</code><p>{x[2]}</p></div><span className="automation-type">EVENTO</span></div>)}</div><div className="feature-banner compact"><div className="feature-banner-icon"><Zap size={20}/></div><div><b>Conectores externos</b><p>El backend ya dispone de una outbox y un worker webhook firmado. Aún no se ha conectado una instancia real de n8n ni otros destinos.</p></div></div><div className="inline-note"><ShieldCheck size={15}/> {connected?'La entrega de eventos depende de la configuración del worker y su webhook.':'Vista informativa; no se están enviando eventos desde este modo.'}</div></>;
+}
+function Settings({profile,connected,config,onConnect,onDisconnect,onSave}:{profile:RecordItem;connected:boolean;config:Config;onConnect:()=>void;onDisconnect:()=>void;onSave:(v:RecordItem)=>Promise<void>}) {
+  const [name,setName]=useState(profile.company_name || profile.name || '');
+  const [sector,setSector]=useState(profile.sector || '');
+  const [timezone,setTimezone]=useState(profile.timezone || 'Europe/Madrid');
+  const [phone,setPhone]=useState(profile.public_phone || '');
+  useEffect(()=>{setName(profile.company_name || profile.name || '');setSector(profile.sector || '');setTimezone(profile.timezone || 'Europe/Madrid');setPhone(profile.public_phone || '');},[profile]);
+  return <><PageHeading eyebrow="EMPRESA / PREFERENCIAS" title="Configuración" description="Administra la identidad, los datos de operación y la conexión de tu espacio."/><div className="settings-layout"><div className="settings-nav"><div className="settings-nav-item selected"><Building2 size={17}/> Empresa</div><div className="settings-nav-item"><ShieldCheck size={17}/> Seguridad y acceso</div><div className="settings-nav-item"><Workflow size={17}/> Integraciones</div></div><div className="settings-main"><section className="panel settings-panel"><div className="panel-heading"><div><h3>Perfil de empresa</h3><p>Información que utiliza tu recepcionista para atender correctamente.</p></div></div><div className="form-stack"><Field label="Nombre comercial"><input value={name} onChange={e=>setName(e.target.value)} placeholder="Nombre de tu empresa"/></Field><Field label="Sector"><input value={sector} onChange={e=>setSector(e.target.value)} placeholder="Actividad de la empresa"/></Field><Field label="Teléfono público"><input value={phone} onChange={e=>setPhone(e.target.value)} placeholder="+34…"/></Field><Field label="Zona horaria"><select value={timezone} onChange={e=>setTimezone(e.target.value)}><option value="Europe/Madrid">Europe/Madrid</option><option value="Atlantic/Canary">Atlantic/Canary</option><option value="Europe/London">Europe/London</option></select></Field><Button onClick={()=>void onSave({company_name:name,sector,timezone,public_phone:phone||null})}>Guardar perfil <Check size={15}/></Button></div></section><section className="panel settings-panel"><div className="panel-heading"><div><h3>Conexión con Client One API</h3><p>Estado del backend y espacio activo.</p></div><Status value={connected?'completed':'waiting'}/></div><div className="connection-detail"><span>URL de API</span><b>{config.baseUrl}</b></div><div className="connection-detail"><span>Organización</span><b>{config.tenantId || 'No seleccionada'}</b></div><div className="connection-detail"><span>Autenticación</span><b>{connected?'Sesión válida':'Sin conectar'}</b></div><div className="settings-actions"><Button variant="secondary" onClick={onConnect}>Configurar conexión</Button>{connected&&<button className="danger-button" onClick={onDisconnect}><LogOut size={15}/> Cerrar sesión</button>}</div></section></div></div></>;
+}
+
+function Field({label,children}:{label:string;children:any}) { return <label className="field"><span>{label}</span>{children}</label>; }
+function Modal({title,children,onClose}:{title:string;children:any;onClose:()=>void}) {
+  return <div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)onClose()}}><div className="modal-card"><div className="modal-heading"><div><div className="eyebrow">CLIENT ONE / WORKSPACE</div><h2>{title}</h2></div><button className="icon-button" onClick={onClose}><X size={18}/></button></div>{children}</div></div>;
+}

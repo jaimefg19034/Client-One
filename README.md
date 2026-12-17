@@ -2,70 +2,70 @@
 
 **Recepción inteligente y operaciones para empresas de servicios.**
 
-Client One será un SaaS multisectorial: un núcleo común de recepción conversacional, gestión de solicitudes y automatizaciones, especializado mediante la configuración de cada empresa y módulos sectoriales.
+Client One es un SaaS multisectorial: un núcleo común de recepción conversacional, gestión de solicitudes, agenda y automatizaciones, especializado mediante la configuración de cada empresa.
+
+## Aplicación web
+
+El frontend vive en \`src/\` y utiliza React 18, TypeScript y Vite. La interfaz incluye:
+- Centro de mando con actividad, indicadores, llamadas y solicitudes.
+- Llamadas, solicitudes, agenda, contactos y catálogo de servicios.
+- Configuración del perfil de empresa y del contexto de recepción.
+- Vistas informativas para equipo, recursos y automatizaciones.
+- Conexión autenticada con la API mediante token de sesión y tenant.
+- Modo demostración claramente identificado; no escribe datos ficticios en el backend.
+- Diseño responsive para escritorio, tablet y móvil.
+
+### Desarrollo local
+
+Requiere Node.js 20 o superior y Python 3.11+ para el backend.
+
+\`\`\`bash
+npm install
+npm run dev
+\`\`\`
+
+Frontend: http://localhost:5173
+
+Opcionalmente define \`VITE_API_URL\` en un archivo \`.env.local\` para indicar la URL del backend. Por defecto apunta a \`http://127.0.0.1:8000\`. La API debe permitir CORS desde el origen del frontend.
+
+Compilación de producción:
+
+\`\`\`bash
+npm run build
+npm run preview
+\`\`\`
+
+### Conectar con el backend
+
+En el menú de espacio de trabajo selecciona **Conectar espacio de trabajo** e introduce:
+- URL de la API.
+- ID de organización (tenant).
+- Token de sesión válido.
+
+El token se mantiene en \`sessionStorage\`, no en el almacenamiento persistente. El backend todavía no expone registro/login público, por lo que la interfaz no inventa un sistema de autenticación ni genera credenciales. Para producción habrá que implementar signup/login seguro, cookies HttpOnly, CSRF, recuperación y verificación de correo.
+
+## Backend
+
+El backend FastAPI mantiene los datos multiempresa, permisos por rol, catálogo de servicios, solicitudes, contactos, llamadas, agenda y herramientas seguras para LiveKit. Consulta:
+- \`docs/architecture.md\`
+- \`docs/api.md\`
+- \`docs/livekit-integration.md\`
+- \`docs/agent-tools.md\`
+- \`docs/automation.md\`
+- \`docs/scheduling.md\`
+
+## Límites actuales de la interfaz
+
+- Las métricas gráficas y algunos indicadores del centro de mando son ilustrativos hasta disponer de endpoints agregados y métricas fiables.
+- La agenda muestra las citas devueltas por API; la cuadrícula semanal es una navegación visual inicial, no una vista de calendario por horas.
+- La vista de llamadas no reproduce audio ni muestra transcripciones; la API expone metadatos y resúmenes.
+- Administración de miembros, horarios individuales, ausencias, roles detallados, canales telefónicos y edición avanzada de agentes aún requieren endpoints y pantallas adicionales.
+- La pantalla de recepcionista edita el perfil de empresa; no modifica directamente el agente de LiveKit Cloud.
+- El modo demostración usa datos ficticios y no representa información real.
 
 ## Principios de producto
 - El producto es genérico; la experiencia de cada empresa es especializada.
 - La IA interpreta la conversación. El backend valida permisos, conserva el estado y ejecuta acciones.
 - Nunca se confirma una cita, aviso o registro si el sistema no ha confirmado la operación.
 - Los datos de cada empresa deben permanecer aislados.
-- Diseñar para llamadas breves, interrupciones, baja latencia y recuperación ante fallos.
 - No integrar servicios de pago ni desplegar recursos facturables sin aprobación.
-
-## Estado
-Fase inicial: backend multiempresa con sesiones, permisos por rol y rutas privadas para perfiles, contactos, solicitudes e historial de llamadas. El receptor de webhooks de LiveKit verifica firmas y procesa eventos de sala de forma idempotente; el cierre de llamada genera un evento `call.completed` en la outbox dentro de la misma transacción. El endpoint privado de sesiones crea la vinculación empresa/sala, despacha explícitamente el agente configurado y emite un token de participante limitado a esa sala durante diez minutos. Existe una capa `AgentOperations` y dos vías de integración: un puente HMAC para workers propios y endpoints compatibles con las HTTP tools del LiveKit Agent Builder. El despacho añade el nombre aleatorio de sala a metadata de servidor; el Builder puede inyectarlo en un header no controlado por el modelo. El endpoint de solicitudes genera la idempotencia en el backend. Todavía falta configurar el secreto y las HTTP tools en LiveKit Agent Builder y probar una llamada extremo a extremo. El agente de voz de prueba vive en LiveKit Cloud, separado de esta API. Las sesiones solo aceptan `wss://` fuera de localhost; `ws://` queda limitado al desarrollo local.
-
-## Catálogo de servicios
-
-El backend ya permite definir servicios por empresa con duración y márgenes de preparación posteriores/anteriores. El catálogo está aislado por tenant; solo owner/admin puede modificarlo y los servicios se desactivan sin borrar su historial. Alex recibe los servicios activos en el contexto de llamada. La disponibilidad del Builder exige un servicio activo y calcula duración y márgenes desde el backend. Las reservas por servicio verifican la duración exacta, guardan una copia de la configuración y bloquean también los márgenes de preparación y cierre.
-
-## Arquitectura prevista
-
-Decisiones técnicas y límites de seguridad: [docs/architecture.md](docs/architecture.md).  
-Rutas HTTP, permisos y ejemplos de la API: [docs/api.md](docs/api.md).  
-Contrato de integración segura con LiveKit: [docs/livekit-integration.md](docs/livekit-integration.md).  
-Automatizaciones y worker de outbox: [docs/automation.md](docs/automation.md).  
-Contrato de agenda, disponibilidad, zonas horarias y concurrencia: [docs/scheduling.md](docs/scheduling.md).  
-Herramientas de negocio seguras para Alex: [docs/agent-tools.md](docs/agent-tools.md).
-- `app/`: API y lógica de negocio.
-- Persistencia inicial local para desarrollo; migración a PostgreSQL antes de producción.
-- LiveKit: transporte de voz y ejecución del agente.
-- Panel web: configuración de empresas, solicitudes, llamadas y automatizaciones.
-- Integraciones: calendario, correo, CRM y telefonía, siempre detrás de servicios del backend.
-
-## Desarrollo local
-Requiere Python 3.11 o superior.
-
-```bash
-python -m venv .venv
-# Windows: .venv\\Scripts\\activate
-# macOS/Linux: source .venv/bin/activate
-pip install -r requirements.txt
-uvicorn app.main:app --reload
-```
-
-API: http://127.0.0.1:8000  
-Documentación interactiva: http://127.0.0.1:8000/docs  
-Liveness: http://127.0.0.1:8000/health  
-Readiness + SQLite: http://127.0.0.1:8000/health/ready
-
-La base local se crea en `data/client_one.sqlite3`. Puedes cambiar la ruta mediante la variable de entorno `DATABASE_PATH`.
-
-Pruebas:
-
-```bash
-pytest -q
-```
-
-Worker opcional de automatizaciones (requiere `AUTOMATION_WEBHOOK_URL` y `AUTOMATION_WEBHOOK_SECRET`):
-
-```bash
-python -m app.automation_worker
-```
-
-En desarrollo local, ejecuta API y worker en terminales separadas con el mismo `DATABASE_PATH`.
-
-La capa de autenticación tiene servicios internos de registro, inicio de sesión y revocación. Las primeras rutas privadas ya están disponibles para consultar la identidad y leer/editar el perfil de una empresa tras comprobar la membresía y el rol. Todavía no hay rutas públicas de registro/inicio de sesión: antes hacen falta verificación de correo, limitación de intentos, recuperación de cuenta y una estrategia segura de sesión para navegador.
-
-## Antes de producción
-No exponer el servicio tal cual a Internet. Faltan rutas públicas seguras de registro/inicio de sesión, verificación de correo, recuperación, rate limiting, cookies seguras/CSRF, migraciones PostgreSQL, gestión de secretos, auditoría, políticas RGPD/LOPDGDD y pruebas de seguridad independientes. Las rutas privadas actuales son una primera capa, no una certificación de seguridad.
