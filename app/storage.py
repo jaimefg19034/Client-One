@@ -1138,7 +1138,7 @@ class ClientOneStore:
         with self._connect() as db:
             row = db.execute(
                 """SELECT calls.*, contacts.display_name AS contact_name,
-                          contacts.phone AS contact_phone, contacts.email AS contact_email
+                          contacts.phone AS contact_phone
                    FROM calls
                    LEFT JOIN contacts
                      ON contacts.id=calls.contact_id AND contacts.tenant_id=calls.tenant_id
