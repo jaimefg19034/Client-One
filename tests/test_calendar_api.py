@@ -260,9 +260,7 @@ def test_livekit_builder_availability_rejects_finished_calls(api, monkeypatch):
     service = client.app.state.services.create(
         tenant_id, name="Revisión", description=None, duration_minutes=60,
         buffer_before_minutes=0, buffer_after_minutes=0,
-        actor_user_id=client.app.state.store.get_membership(
-            api[4]["user"]["id"], tenant_id
-        )["user_id"],
+        actor_user_id=api[4]["user"]["id"],
     )
     store.create_livekit_call(tenant_id, room_name=room_name)
     call = store.get_livekit_call_context(room_name)
