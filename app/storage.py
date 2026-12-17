@@ -147,6 +147,10 @@ class ClientOneStore:
                     language TEXT NOT NULL DEFAULT 'es-ES',
                     timezone TEXT NOT NULL DEFAULT 'Europe/Madrid',
                     tone TEXT NOT NULL DEFAULT 'profesional y cercano',
+                    assistant_name TEXT NOT NULL DEFAULT 'Alex',
+                    greeting TEXT NOT NULL DEFAULT '',
+                    special_instructions TEXT NOT NULL DEFAULT '',
+                    after_hours_message TEXT NOT NULL DEFAULT '',
                     public_phone TEXT,
                     opening_hours_json TEXT NOT NULL DEFAULT '{}',
                     services_json TEXT NOT NULL DEFAULT '[]',
@@ -296,6 +300,16 @@ class ClientOneStore:
                     ON automation_events(status, created_at);
                 """
             )
+            profile_columns = {row["name"] for row in db.execute("PRAGMA table_info(business_profiles)").fetchall()}
+            profile_migrations = {
+                "assistant_name": "TEXT NOT NULL DEFAULT 'Alex'",
+                "greeting": "TEXT NOT NULL DEFAULT ''",
+                "special_instructions": "TEXT NOT NULL DEFAULT ''",
+                "after_hours_message": "TEXT NOT NULL DEFAULT ''",
+            }
+            for column, definition in profile_migrations.items():
+                if column not in profile_columns:
+                    db.execute(f"ALTER TABLE business_profiles ADD COLUMN {column} {definition}")
             appointment_columns = {row["name"] for row in db.execute("PRAGMA table_info(appointments)").fetchall()}
             if "resource_id" not in appointment_columns:
                 db.execute("ALTER TABLE appointments ADD COLUMN resource_id TEXT")
@@ -511,8 +525,9 @@ class ClientOneStore:
         return dict(row)
 
     def update_profile(self, tenant_id: str, **fields: Any) -> dict[str, Any]:
-        allowed = {"sector", "language", "timezone", "tone", "public_phone",
-                   "opening_hours", "services"}
+        allowed = {"sector", "language", "timezone", "tone", "assistant_name",
+                   "greeting", "special_instructions", "after_hours_message",
+                   "public_phone", "opening_hours", "services"}
         unknown = set(fields) - allowed
         if unknown:
             raise ValueError(f"unsupported profile fields: {', '.join(sorted(unknown))}")
@@ -520,6 +535,15 @@ class ClientOneStore:
             return self.get_profile(tenant_id)
         values: dict[str, Any] = {}
         for key, value in fields.items():
+            if key in {"assistant_name", "greeting", "special_instructions", "after_hours_message"}:
+                if not isinstance(value, str):
+                    raise ValueError(f"{key} must be text")
+                value = value.strip()
+                limits = {"assistant_name": 40, "greeting": 240, "special_instructions": 1500, "after_hours_message": 300}
+                if key == "assistant_name" and not value:
+                    raise ValueError("assistant_name cannot be empty")
+                if len(value) > limits[key]:
+                    raise ValueError(f"{key} exceeds {limits[key]} characters")
             if key == "timezone":
                 if not isinstance(value, str) or not value.strip():
                     raise ValueError("timezone must be a valid IANA timezone")
@@ -724,6 +748,7 @@ class ClientOneStore:
                 """SELECT b.tenant_id,b.call_id,c.outcome,c.started_at,
                           o.name AS organization_name,
                           p.sector,p.language,p.timezone,p.tone,p.public_phone,
+                          p.assistant_name,p.greeting,p.special_instructions,p.after_hours_message,
                           p.opening_hours_json,p.services_json
                    FROM livekit_room_bindings b
                    JOIN calls c ON c.id=b.call_id AND c.tenant_id=b.tenant_id
