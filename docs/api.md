@@ -102,6 +102,22 @@ Status changes use the existing state machine; illegal transitions return 409 an
 
 List filters support the request statuses `new`, `in_progress`, `waiting`, `resolved`, and `cancelled`; page size is limited to 100.
 
+## Resources and service eligibility
+
+The resource catalogue supports tenant-scoped technicians, rooms, vehicles, equipment and generic capacity units. All members can list resources; only owners/admins can create, edit, deactivate or change service eligibility. Deactivation is soft and preserves audit metadata.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/api/v1/organizations/{tenant_id}/resources` | List resources; optional `kind` and `active_only` filters |
+| POST | `/api/v1/organizations/{tenant_id}/resources` | Create a schedulable resource |
+| PATCH | `/api/v1/organizations/{tenant_id}/resources/{resource_id}` | Edit or deactivate a resource |
+| GET | `/api/v1/organizations/{tenant_id}/services/{service_id}/resources` | List resources eligible for a service |
+| PUT | `/api/v1/organizations/{tenant_id}/services/{service_id}/resources` | Replace the service's eligible resource IDs |
+
+Resource kinds are `technician`, `room`, `vehicle`, `equipment` and `capacity`. Resource IDs are checked against the route tenant and must be active when assigned. Foreign-tenant and missing resources both return 404. An empty eligibility set means the service is unrestricted and all active tenant resources are eligible.
+
+This catalogue does not yet allocate resources to appointments. Booking and availability remain tenant-wide; no parallel booking by separate technicians is supported until resource calendars and atomic appointment assignment are implemented.
+
 ## Appointments
 
 Appointment creation requires an ISO-8601 start and end datetime with an explicit UTC offset or timezone. The API normalizes instants to UTC, limits a booking to at most 12 hours, and rejects invalid intervals. An optional `Idempotency-Key` makes retries safe; reusing it with different booking data returns 409.
@@ -121,6 +137,7 @@ This is the first booking primitive, not a complete calendar integration: busine
 - Audio/transcript retention controls and contact deletion/anonymization policy.
 - PostgreSQL, versioned migrations, audit log and production deployment.
 - Configuration of the two HTTP tools and `room_name` metadata field in LiveKit Agent Builder; end-to-end voice test.
-- Telephony, calendar/CRM integrations and a web dashboard.
+- Resource-specific calendars, atomic appointment-to-resource assignment and concurrent booking across distinct resources.
+- Telephony, external calendar/CRM integrations and a web dashboard.
 
 Do not expose this API to the public Internet until the production gates in [architecture.md](architecture.md) are completed and independently reviewed.
