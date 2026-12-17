@@ -58,6 +58,8 @@ def test_builder_context_uses_only_server_injected_room_header(monkeypatch, tmp_
         assert response.json()["greeting"] == "Hola, soy Lucía de ClimaNova."
         assert response.json()["special_instructions"] == "No damos servicio fuera de Madrid."
         assert response.json()["after_hours_message"] == "Estamos cerrados; puedo tomar nota."
+        assert response.json()["business_status"]["schedule_configured"] is False
+        assert response.json()["business_status"]["is_open"] is None
         assert "tenant_id" not in response.json()
 
         # An unknown room cannot be used to select another tenant.
