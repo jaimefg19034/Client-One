@@ -49,7 +49,7 @@ The availability API contract is:
 3. Convert each local opening interval into candidate instants using the tenant's IANA timezone.
 4. Exclude closed dates, persisted exceptions, holidays and dates outside the service's booking horizon.
 5. Exclude intervals occupied by active appointments for the same schedulable resource.
-6. Apply service-specific duration, pre/post buffers, and resource eligibility before returning slots.
+6. Apply service-specific duration, pre/post buffers, and resource eligibility before returning slots. The preparation buffer must fit inside opening hours and begin after the current-time cutoff; the cleanup buffer must also fit before closing.
 7. Return timezone-aware ISO-8601 timestamps plus the timezone name and duration. Display labels are informational; the instant is authoritative.
 8. Return no more than a bounded number of slots and never expose other tenants' appointments or customer details.
 
@@ -63,7 +63,7 @@ The calculation engine detects wall-time validity using round-trip conversion fo
 
 ## Booking and race safety
 
-Availability is advisory because another caller may book a slot after it is displayed. The booking transaction repeats overlap and configured opening-hours/date-exception checks while holding SQLite's `BEGIN IMMEDIATE` serialization lock. A slot is confirmed only after the database commit succeeds. Legacy organizations without configured weekly hours are not constrained by an opening-hours policy until they configure it.
+Availability is advisory because another caller may book a slot after it is displayed. The booking transaction repeats overlap and configured opening-hours/date-exception checks while holding SQLite's `BEGIN IMMEDIATE` serialization lock. For service bookings, the preparation window must still be in the future, and both buffers must fit inside the applicable business-hours interval. A slot is confirmed only after the database commit succeeds. Legacy organizations without configured weekly hours are not constrained by an opening-hours policy until they configure it.
 
 The current overlap scope is tenant-wide. The target model is resource-specific:
 - A booking consumes one eligible resource (technician, room, vehicle or generic capacity unit).
