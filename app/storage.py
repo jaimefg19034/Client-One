@@ -913,7 +913,7 @@ class ClientOneStore:
             # Only link a contact when the caller supplied a phone number and it
             # matches exactly one existing contact or can create a new tenant contact.
             # Ambiguous/malformed identity data never blocks saving the call report.
-            contact_id = None
+            contact_id = existing["contact_id"]
             caller = results.get("caller") if isinstance(results, dict) else None
             if isinstance(caller, dict):
                 raw_phone = caller.get("phone")
