@@ -9,7 +9,7 @@ import json
 import re
 import sqlite3
 from contextlib import contextmanager
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Iterator
 
@@ -175,14 +175,20 @@ class CalendarExceptionStore:
             if db.execute("SELECT 1 FROM organizations WHERE id=?", (tenant_id,)).fetchone() is None:
                 raise LookupError("organization not found")
             rows = db.execute(
-                """SELECT starts_at,ends_at FROM appointments
+                """SELECT starts_at,ends_at,buffer_before_minutes,buffer_after_minutes
+                   FROM appointments
                    WHERE tenant_id=? AND status='scheduled'
                      AND starts_at < ? AND ends_at > ?
                    ORDER BY starts_at""",
                 (tenant_id, end, start),
             ).fetchall()
         return [
-            (datetime.fromisoformat(row["starts_at"]), datetime.fromisoformat(row["ends_at"]))
+            (
+                datetime.fromisoformat(row["starts_at"])
+                - timedelta(minutes=row["buffer_before_minutes"]),
+                datetime.fromisoformat(row["ends_at"])
+                + __import__("datetime").timedelta(minutes=row["buffer_after_minutes"]),
+            )
             for row in rows
         ]
 
