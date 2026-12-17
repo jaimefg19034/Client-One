@@ -786,7 +786,7 @@ class ClientOneStore:
             summary = summary.strip()
             if len(summary) > 2000:
                 raise ValueError("call summary exceeds 2000 characters")
-            if any(ord(char) < 32 and char not in "\\n\\t" for char in summary) or "\\x7f" in summary:
+            if any(ord(char) < 32 and char not in "\n\t" for char in summary) or "\x7f" in summary:
                 raise ValueError("call summary contains unsupported control characters")
             summary = summary or None
         if results is not None and not isinstance(results, dict):
@@ -1676,7 +1676,7 @@ class ClientOneStore:
             summary = summary.strip()
             if len(summary) > 2000:
                 raise ValueError("call summary exceeds 2000 characters")
-            if any(ord(char) < 32 and char not in "\\n\\t" for char in summary) or "\\x7f" in summary:
+            if any(ord(char) < 32 and char not in "\n\t" for char in summary) or "\x7f" in summary:
                 raise ValueError("call summary contains unsupported control characters")
             summary = summary or None
         with self._connect() as db:
