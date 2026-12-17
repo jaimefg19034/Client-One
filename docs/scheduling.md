@@ -106,7 +106,7 @@ Implemented in `app/resource_catalog.py`:
 - Audit metadata records creator/updater and timestamps. Resources are deactivated, not hard-deleted, so later booking history can retain stable references.
 - Services can have an explicit eligible-resource set through `PUT /api/v1/organizations/{tenant_id}/services/{service_id}/resources`; read it through the matching GET endpoint.
 - Eligibility replacement is transactional. A resource must be active and belong to the same tenant; a service or resource from another tenant is indistinguishable from a missing record.
-- An empty eligibility mapping means unrestricted service eligibility (all active resources in that tenant), preserving compatibility while a company is still configuring its staff and assets.
+- Without an explicit mapping, only active technicians are eligible by default. Rooms, vehicles and equipment must be explicitly assigned to a service.
 
 Important boundary: this is the resource catalogue and service-eligibility layer only. Service-based appointments now persist an automatically selected eligible resource and can be booked concurrently across distinct resources. Resource-specific working hours and absence calendars are not yet implemented; all resources currently inherit company opening hours and dated company exceptions. The caller/LLM cannot choose a resource.
 
@@ -114,7 +114,7 @@ Important boundary: this is the resource catalogue and service-eligibility layer
 ## Resource-aware booking and availability
 
 The resource catalogue is now connected to service appointment creation:
-- When a tenant has active schedulable resources and a service booking is created, the store selects the first eligible resource whose calendar is free for the full interval including preparation and cleanup buffers.
+- When a tenant has active schedulable resources and a service booking is created, the store selects the least-loaded eligible resource whose calendar is free (with a stable name/ID tie-break) for the full interval including preparation and cleanup buffers.
 - Explicit service-resource mappings restrict candidates. Without an explicit mapping, active technicians in that tenant are eligible by default; rooms, vehicles and equipment must be explicitly assigned to a service.
 - Allocation, overlap checks and appointment insert run inside the same `BEGIN IMMEDIATE` transaction. Two simultaneous callers cannot claim the same resource interval; separate eligible resources can serve the same time.
 - Existing legacy/unassigned appointments block every resource. New service appointments receive a `resource_id` snapshot; the LLM and public booking payload cannot choose or override it.
@@ -122,7 +122,7 @@ The resource catalogue is now connected to service appointment creation:
 - The availability preview fans out over eligible resource calendars, merges duplicate customer-facing times, and returns `available_resource_count` without exposing internal resource IDs. Booking always rechecks and allocates transactionally; preview does not reserve a slot.
 - Tenants with no active resources retain the legacy tenant-wide calendar while configuring their resource pool. If active resources exist but none are eligible/free, a service booking is rejected rather than silently falling back to an arbitrary resource.
 
-The current allocation strategy is deterministic (resource kind/name/ID order), not workload-balanced. Resource-specific weekly shifts, personal holidays/absences, travel time, geographic routing, skills/certifications and a fairness/least-loaded allocator remain future enhancements. Generic duration-only previews and legacy `service_name` bookings remain tenant-wide.
+The allocator prefers the eligible resource with the fewest currently scheduled appointments, using a stable name/ID tie-break. It is a simple load-balancing heuristic, not an optimization across travel distance, skill level or shift preference. Resource-specific weekly shifts, personal holidays/absences, travel time, geographic routing, skills/certifications and a fairness/least-loaded allocator remain future enhancements. Generic duration-only previews and legacy `service_name` bookings remain tenant-wide.
 
 
 Resource assignment is currently one schedulable unit per appointment. A service that simultaneously requires a technician plus a vehicle or room cannot yet reserve that combination as a multi-resource bundle. To model a room or vehicle today, explicitly include it as an eligible alternative for that service; do not treat that as a guarantee that a technician is also reserved. Multi-resource requirements and atomic bundle allocation remain a separate future feature.
