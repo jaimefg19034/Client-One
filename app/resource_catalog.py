@@ -257,12 +257,24 @@ class ResourceCatalogStore:
             ).fetchone()
             if service is None:
                 raise LookupError("service not found")
-            sql = """SELECT r.* FROM schedulable_resources r
-                     JOIN service_resource_eligibility e
-                       ON e.resource_id=r.id AND e.tenant_id=r.tenant_id
-                     WHERE e.tenant_id=? AND e.service_id=?"""
+            assigned = db.execute(
+                """SELECT COUNT(*) AS total FROM service_resource_eligibility
+                   WHERE tenant_id=? AND service_id=?""",
+                (tenant_id, service_id),
+            ).fetchone()["total"]
+            # No explicit mapping means the service is not resource-restricted yet:
+            # every active tenant resource remains eligible for backwards compatibility.
+            if assigned:
+                sql = """SELECT r.* FROM schedulable_resources r
+                         JOIN service_resource_eligibility e
+                           ON e.resource_id=r.id AND e.tenant_id=r.tenant_id
+                         WHERE e.tenant_id=? AND e.service_id=?"""
+                params: tuple[Any, ...] = (tenant_id, service_id)
+            else:
+                sql = "SELECT r.* FROM schedulable_resources r WHERE r.tenant_id=?"
+                params = (tenant_id,)
             if active_only:
                 sql += " AND r.active=1"
             sql += " ORDER BY r.kind,r.name COLLATE NOCASE,r.id"
-            rows = db.execute(sql, (tenant_id, service_id)).fetchall()
+            rows = db.execute(sql, params).fetchall()
         return [self._serialize(row) for row in rows]
