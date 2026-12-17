@@ -180,14 +180,14 @@ class CalendarExceptionStore:
                    WHERE tenant_id=? AND status='scheduled'
                      AND starts_at < ? AND ends_at > ?
                    ORDER BY starts_at""",
-                (tenant_id, end, start),
+                (tenant_id, (range_end.astimezone(timezone.utc) + timedelta(minutes=240)).isoformat(), (range_start.astimezone(timezone.utc) - timedelta(minutes=240)).isoformat()),
             ).fetchall()
         return [
             (
                 datetime.fromisoformat(row["starts_at"])
                 - timedelta(minutes=row["buffer_before_minutes"]),
                 datetime.fromisoformat(row["ends_at"])
-                + __import__("datetime").timedelta(minutes=row["buffer_after_minutes"]),
+                + timedelta(minutes=row["buffer_after_minutes"]),
             )
             for row in rows
         ]
