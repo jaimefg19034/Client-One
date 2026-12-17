@@ -783,6 +783,33 @@ async def patch_contact(
     return {"organization": membership, "item": item}
 
 
+@app.delete(
+    "/api/v1/organizations/{tenant_id}/contacts/{contact_id}",
+    tags=["contacts"],
+)
+async def anonymize_contact(
+    tenant_id: str,
+    contact_id: str,
+    request: Request,
+    identity: dict[str, Any] = Depends(current_identity),
+) -> dict[str, Any]:
+    """Anonymize direct identifiers while retaining linked operational history."""
+    try:
+        membership = request.app.state.store.get_membership(
+            identity["user"]["id"], tenant_id
+        )
+        if membership["role"] not in {"owner", "admin"}:
+            raise HTTPException(status_code=403, detail="insufficient permissions")
+        item = request.app.state.store.anonymize_contact(tenant_id, contact_id)
+    except NotFoundError as exc:
+        raise HTTPException(status_code=404, detail="contact not found") from exc
+    return {
+        "organization": membership,
+        "anonymized": True,
+        "contact": item,
+    }
+
+
 @app.get(
     "/api/v1/organizations/{tenant_id}/calls/{call_id}",
     tags=["calls"],
