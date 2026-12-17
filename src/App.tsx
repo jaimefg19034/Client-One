@@ -215,7 +215,7 @@ function App() {
       <div className="content-wrap">
         {error && <div className="alert-banner"><AlertCircle size={17}/><span>{error}</span><button onClick={() => setModal('connect')}>Revisar conexión</button></div>}
         {loading && <div className="sync-line"><LoaderCircle size={14}/> Sincronizando datos con Client One API…</div>}
-        {page === 'overview' && <Overview calls={calls} requests={requests} appointments={appointments} activeRequests={activeRequests} todayCalls={todayCalls} pendingAppointments={pendingAppointments} companyName={companyName} connected={connected} onNavigate={changePage} onCreate={() => setModal('request')}/>}
+        {page === 'overview' && <Overview calls={calls} requests={requests} activeRequests={activeRequests} todayCalls={todayCalls} pendingAppointments={pendingAppointments} companyName={companyName} connected={connected} onNavigate={changePage} onCreate={() => setModal('request')}/>}
         {page === 'calls' && <Calls calls={calls} query={query} setQuery={setQuery} connected={connected}/>}
         {page === 'requests' && <Requests items={filteredRequests} filter={requestFilter} setFilter={setRequestFilter} query={query} setQuery={setQuery} onCreate={() => {setDraft({urgency:'normal'});setModal('request')}} onUpdate={updateRequest} connected={connected}/>}
         {page === 'calendar' && <Calendar appointments={appointments} onCreate={() => {setDraft({duration_minutes:60});setModal('appointment')}} connected={connected}/>}
@@ -282,7 +282,7 @@ function SearchBox({value,onChange,placeholder='Buscar…'}:{value:string;onChan
 function Empty({icon:Icon,title,description,action}:{icon:any;title:string;description:string;action?:any}) {
   return <div className="empty-state"><div className="empty-icon"><Icon size={22}/></div><b>{title}</b><p>{description}</p>{action}</div>;
 }
-function Overview({calls,requests,appointments,activeRequests,todayCalls,pendingAppointments,companyName,connected,onNavigate,onCreate}:{calls:RecordItem[];requests:RecordItem[];appointments:RecordItem[];activeRequests:number;todayCalls:number;pendingAppointments:number;companyName:string;connected:boolean;onNavigate:(p:Page)=>void;onCreate:()=>void}) {
+function Overview({calls,requests,activeRequests,todayCalls,pendingAppointments,companyName,connected,onNavigate,onCreate}:{calls:RecordItem[];requests:RecordItem[];activeRequests:number;todayCalls:number;pendingAppointments:number;companyName:string;connected:boolean;onNavigate:(p:Page)=>void;onCreate:()=>void}) {
   const recent = [...calls].sort((a,b)=>new Date(getDate(b) || 0).getTime()-new Date(getDate(a)||0).getTime()).slice(0,4);
   return <>
     <div className="welcome-strip"><div><div className="eyebrow">VISIÓN GENERAL <span className="live-tag"><i/> {connected?'DATOS EN DIRECTO':'ENTORNO DE PRUEBA'}</span></div><h1>{'Hola, ' + companyName + '.'}</h1><p>Esto es lo que está ocurriendo en tu operación hoy.</p></div><div className="welcome-date"><CalendarDays size={15}/>{new Intl.DateTimeFormat('es-ES',{weekday:'long',day:'numeric',month:'long'}).format(new Date())}</div></div>
@@ -311,7 +311,7 @@ function Overview({calls,requests,appointments,activeRequests,todayCalls,pending
         {recent.length ? <div className="activity-list">{recent.map(call=><div className="activity-row" key={getId(call)}><div className="activity-avatar">{getName(call).split(' ').map((s:string)=>s[0]).slice(0,2).join('')}</div><div className="activity-info"><b>{getName(call)}</b><small>{call.summary || call.phone || 'Conversación recibida'}</small></div><div className="activity-meta"><Status value={getStatus(call)}/><small>{formatDate(getDate(call))}</small></div></div>)}</div> : <Empty icon={Phone} title="Aún no hay llamadas" description="Cuando el agente reciba conversaciones, aparecerán aquí."/>}
       </section>
       <section className="panel attention-panel"><div className="panel-heading"><div><div className="panel-kicker">PRIORIZACIÓN</div><h3>Requiere atención</h3></div><span className="count-badge">{requests.filter(x=>['high','emergency'].includes(x.urgency) && !['resolved','cancelled'].includes(getStatus(x))).length || 1}</span></div>
-        {requests.filter(x=>!['resolved','cancelled'].includes(getStatus(x))).slice(0,3).map((r,i)=><div className="attention-item" key={getId(r)}><div className="attention-icon"><AlertCircle size={16}/></div><div><b>{r.category || 'Solicitud pendiente'}</b><p>{r.description || 'Necesita seguimiento del equipo.'}</p><small>{getName(r)} · {formatDate(getDate(r))}</small></div></div>)}
+        {requests.filter(x=>!['resolved','cancelled'].includes(getStatus(x))).slice(0,3).map(r=><div className="attention-item" key={getId(r)}><div className="attention-icon"><AlertCircle size={16}/></div><div><b>{r.category || 'Solicitud pendiente'}</b><p>{r.description || 'Necesita seguimiento del equipo.'}</p><small>{getName(r)} · {formatDate(getDate(r))}</small></div></div>)}
         <button className="text-link attention-link" onClick={()=>onNavigate('requests')}>Revisar solicitudes <ArrowUpRight size={14}/></button>
       </section>
     </div>
@@ -371,3 +371,5 @@ function Field({label,children}:{label:string;children:any}) { return <label cla
 function Modal({title,children,onClose}:{title:string;children:any;onClose:()=>void}) {
   return <div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)onClose()}}><div className="modal-card"><div className="modal-heading"><div><div className="eyebrow">CLIENT ONE / WORKSPACE</div><h2>{title}</h2></div><button className="icon-button" onClick={onClose}><X size={18}/></button></div>{children}</div></div>;
 }
+
+export default App;
