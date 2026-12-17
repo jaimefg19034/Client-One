@@ -21,6 +21,10 @@ def setup_room(store):
     store.update_profile(
         tenant_id,
         sector="climatizacion",
+        assistant_name="Lucía",
+        greeting="Hola, soy Lucía de ClimaNova.",
+        special_instructions="No damos servicio fuera de Madrid.",
+        after_hours_message="Estamos cerrados; puedo tomar nota.",
         services=["mantenimiento", "reparación"],
     )
     call = store.create_livekit_call(tenant_id, room_name="builder-room-123")
@@ -50,6 +54,10 @@ def test_builder_context_uses_only_server_injected_room_header(monkeypatch, tmp_
         response = client.get(path, headers=builder_headers())
         assert response.status_code == 200
         assert response.json()["business_name"] == "ClimaNova"
+        assert response.json()["assistant_name"] == "Lucía"
+        assert response.json()["greeting"] == "Hola, soy Lucía de ClimaNova."
+        assert response.json()["special_instructions"] == "No damos servicio fuera de Madrid."
+        assert response.json()["after_hours_message"] == "Estamos cerrados; puedo tomar nota."
         assert "tenant_id" not in response.json()
 
         # An unknown room cannot be used to select another tenant.
