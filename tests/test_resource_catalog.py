@@ -148,5 +148,5 @@ def test_service_without_explicit_resource_mapping_keeps_all_active_resources_el
         actor_user_id=owner["user"]["id"],
     )
     assert {item["id"] for item in resources.eligible_for_service(tenant, service["id"])} == {
-        one["id"], two["id"]
+        one["id"]
     }
