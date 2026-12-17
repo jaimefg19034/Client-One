@@ -969,8 +969,6 @@ class ClientOneStore:
         duration = (end_dt - start_dt).total_seconds()
         if duration <= 0 or duration > 12 * 60 * 60:
             raise ValueError("appointment duration must be greater than zero and at most 12 hours")
-        if start_dt <= datetime.now(timezone.utc):
-            raise ValueError("starts_at must be in the future")
         now, appointment_id = _now(), _id()
 
         with self._connect() as db:
@@ -997,6 +995,8 @@ class ClientOneStore:
                         raise ConflictError("idempotency key already used with a different appointment")
                     return dict(existing)
 
+            if start_dt <= datetime.now(timezone.utc):
+                raise ValueError("starts_at must be in the future")
             if call_id is not None:
                 active_call = db.execute(
                     "SELECT 1 FROM calls WHERE id=? AND tenant_id=? AND outcome='in_progress'",
