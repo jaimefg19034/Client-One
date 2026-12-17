@@ -2,7 +2,7 @@ import base64
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import sqlite3
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from fastapi.testclient import TestClient
@@ -418,3 +418,51 @@ def test_webhook_rejects_reused_event_id_with_different_room(api):
     assert conflicting.status_code == 409
     assert store.get_call(tenant_id, first_call["id"])["outcome"] == "completed"
     assert store.get_call(tenant_id, second_call["id"])["outcome"] == "in_progress"
+
+
+def test_integration_retention_cleanup_prunes_old_events_and_expired_nonces(api):
+    client, store = api
+    stale = (datetime.now(timezone.utc) - timedelta(days=100)).isoformat()
+    expired = (datetime.now(timezone.utc) - timedelta(minutes=1)).isoformat()
+    with store._connect() as db:
+        db.execute(
+            """INSERT INTO livekit_webhook_events(
+                event_id,event_type,room_name,processing_status,received_at
+            ) VALUES(?,?,?,?,?)""",
+            ("evt-old-retention", "room_finished", "old-room", "unknown_room", stale),
+        )
+        db.execute(
+            "INSERT INTO agent_api_nonces(nonce,expires_at,created_at) VALUES(?,?,?)",
+            ("expired-nonce-for-retention-test", expired, stale),
+        )
+
+    removed = store.cleanup_expired_integration_records()
+
+    assert removed == {"webhook_events": 1, "agent_nonces": 1}
+    with store._connect() as db:
+        assert db.execute(
+            "SELECT 1 FROM livekit_webhook_events WHERE event_id='evt-old-retention'"
+        ).fetchone() is None
+        assert db.execute(
+            "SELECT 1 FROM agent_api_nonces WHERE nonce='expired-nonce-for-retention-test'"
+        ).fetchone() is None
+
+
+def test_integration_retention_cleanup_keeps_recent_webhook_deduplication(api):
+    client, store = api
+    recent = datetime.now(timezone.utc).isoformat()
+    with store._connect() as db:
+        db.execute(
+            """INSERT INTO livekit_webhook_events(
+                event_id,event_type,room_name,processing_status,received_at
+            ) VALUES(?,?,?,?,?)""",
+            ("evt-recent-retention", "participant_joined", "recent-room", "processed", recent),
+        )
+
+    removed = store.cleanup_expired_integration_records()
+
+    assert removed["webhook_events"] == 0
+    with store._connect() as db:
+        assert db.execute(
+            "SELECT 1 FROM livekit_webhook_events WHERE event_id='evt-recent-retention'"
+        ).fetchone() is not None
