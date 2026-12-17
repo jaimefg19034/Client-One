@@ -1099,8 +1099,6 @@ async def get_livekit_integration_status(
         membership = request.app.state.store.get_membership(
             identity["user"]["id"], tenant_id
         )
-        if membership["role"] not in {"owner", "admin"}:
-            raise HTTPException(status_code=403, detail="insufficient permissions")
     except NotFoundError as exc:
         raise HTTPException(status_code=404, detail="organization not found") from exc
 
