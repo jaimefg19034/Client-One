@@ -428,3 +428,34 @@ def test_reschedule_preserves_service_duration_and_buffer_snapshot(api):
         "ends_at": (end + timedelta(days=1)).isoformat(),
     })
     assert valid.status_code == 200
+
+
+def test_service_booking_idempotent_retry_survives_catalogue_change(api):
+    client, store = api
+    owner = create_owner(store)
+    tenant = owner["organization"]["id"]
+    headers = {
+        "Authorization": f"Bearer {owner['access_token']}",
+        "Idempotency-Key": "service-booking-stable-retry",
+    }
+    service = client.app.state.services.create(
+        tenant, name="Puesta en marcha", description=None, duration_minutes=60,
+        buffer_before_minutes=10, buffer_after_minutes=20,
+        actor_user_id=owner["user"]["id"],
+    )
+    start, end = interval()
+    url = f"/api/v1/organizations/{tenant}/appointments"
+    body = {
+        "service_id": service["id"],
+        "starts_at": start.isoformat(),
+        "ends_at": end.isoformat(),
+    }
+    first = client.post(url, headers=headers, json=body)
+    assert first.status_code == 201
+    client.app.state.services.update(
+        tenant, service["id"], actor_user_id=owner["user"]["id"],
+        active=False, duration_minutes=90,
+    )
+    retry = client.post(url, headers=headers, json=body)
+    assert retry.status_code == 201
+    assert retry.json()["item"]["id"] == first.json()["item"]["id"]
