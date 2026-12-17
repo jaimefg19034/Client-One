@@ -916,6 +916,20 @@ class ClientOneStore:
                                        VALUES(?,?,?,?,?,?, 'voice_call')""",
                                     (contact_id, binding["tenant_id"], clean_name, clean_phone, clean_email, created_at),
                                 )
+            if contact_id is not None:
+                # The caller may have booked or created a request before the
+                # end-of-call report supplied their contact details. Link all
+                # records from this same call in the same transaction.
+                db.execute(
+                    """UPDATE service_requests SET contact_id=?
+                       WHERE tenant_id=? AND call_id=? AND contact_id IS NULL""",
+                    (contact_id, binding["tenant_id"], binding["call_id"]),
+                )
+                db.execute(
+                    """UPDATE appointments SET contact_id=?
+                       WHERE tenant_id=? AND call_id=? AND contact_id IS NULL""",
+                    (contact_id, binding["tenant_id"], binding["call_id"]),
+                )
             db.execute(
                 """UPDATE calls SET agent_job_id=?,summary=COALESCE(?,summary),
                    agent_results_json=?,contact_id=?,
