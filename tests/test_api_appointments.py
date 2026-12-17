@@ -295,3 +295,136 @@ def test_reschedule_cannot_overlap_another_booking_or_change_cancelled_booking(a
               "ends_at": (second_start + timedelta(days=1, hours=1)).isoformat()},
     )
     assert moved.status_code == 409
+
+
+
+def test_catalogue_service_booking_uses_server_duration_and_snapshots_buffers(api):
+    client, store = api
+    owner = create_owner(store)
+    tenant = owner["organization"]["id"]
+    headers = {"Authorization": f"Bearer {owner['access_token']}"}
+    service = client.app.state.services.create(
+        tenant, name="Instalación", description=None, duration_minutes=60,
+        buffer_before_minutes=15, buffer_after_minutes=30,
+        actor_user_id=owner["user"]["id"],
+    )
+    start, end = interval()
+    url = f"/api/v1/organizations/{tenant}/appointments"
+    wrong_duration = client.post(url, headers=headers, json={
+        "service_id": service["id"],
+        "starts_at": start.isoformat(),
+        "ends_at": (start + timedelta(minutes=45)).isoformat(),
+    })
+    assert wrong_duration.status_code == 409
+    created = client.post(url, headers=headers, json={
+        "service_id": service["id"],
+        "starts_at": start.isoformat(),
+        "ends_at": end.isoformat(),
+    })
+    assert created.status_code == 201
+    item = created.json()["item"]
+    assert item["service_id"] == service["id"]
+    assert item["service_name"] == "Instalación"
+    assert item["duration_minutes"] == 60
+    assert item["buffer_before_minutes"] == 15
+    assert item["buffer_after_minutes"] == 30
+
+    # Later catalogue edits do not mutate a confirmed appointment snapshot.
+    changed = client.app.state.services.update(
+        tenant, service["id"], actor_user_id=owner["user"]["id"],
+        duration_minutes=90, buffer_after_minutes=45,
+    )
+    assert changed["duration_minutes"] == 90
+    saved = store.list_appointments(tenant)[0]
+    assert saved["duration_minutes"] == 60
+    assert saved["buffer_after_minutes"] == 30
+
+
+def test_catalogue_service_buffer_prevents_adjacent_booking_conflict(api):
+    client, store = api
+    owner = create_owner(store)
+    tenant = owner["organization"]["id"]
+    headers = {"Authorization": f"Bearer {owner['access_token']}"}
+    service = client.app.state.services.create(
+        tenant, name="Revisión", description=None, duration_minutes=60,
+        buffer_before_minutes=0, buffer_after_minutes=30,
+        actor_user_id=owner["user"]["id"],
+    )
+    start, end = interval()
+    url = f"/api/v1/organizations/{tenant}/appointments"
+    created = client.post(url, headers=headers, json={
+        "service_id": service["id"],
+        "starts_at": start.isoformat(),
+        "ends_at": end.isoformat(),
+    })
+    assert created.status_code == 201
+
+    overlaps_buffer = client.post(url, headers=headers, json=payload(
+        end + timedelta(minutes=15), end + timedelta(minutes=75)
+    ))
+    after_buffer = client.post(url, headers=headers, json=payload(
+        end + timedelta(minutes=30), end + timedelta(minutes=90)
+    ))
+    assert overlaps_buffer.status_code == 409
+    assert after_buffer.status_code == 201
+
+
+def test_catalogue_service_booking_rejects_inactive_or_foreign_service(api):
+    client, store = api
+    owner = create_owner(store)
+    tenant = owner["organization"]["id"]
+    headers = {"Authorization": f"Bearer {owner['access_token']}"}
+    service = client.app.state.services.create(
+        tenant, name="Diagnóstico", description=None, duration_minutes=60,
+        actor_user_id=owner["user"]["id"],
+    )
+    client.app.state.services.update(
+        tenant, service["id"], actor_user_id=owner["user"]["id"], active=False,
+    )
+    start, end = interval()
+    response = client.post(
+        f"/api/v1/organizations/{tenant}/appointments",
+        headers=headers,
+        json={"service_id": service["id"], "starts_at": start.isoformat(), "ends_at": end.isoformat()},
+    )
+    assert response.status_code == 404
+
+    other = create_owner(store, "foreign-service@example.com")
+    foreign = client.app.state.services.create(
+        other["organization"]["id"], name="Servicio ajeno", description=None,
+        duration_minutes=60, actor_user_id=other["user"]["id"],
+    )
+    foreign_response = client.post(
+        f"/api/v1/organizations/{tenant}/appointments",
+        headers=headers,
+        json={"service_id": foreign["id"], "starts_at": start.isoformat(), "ends_at": end.isoformat()},
+    )
+    assert foreign_response.status_code == 404
+
+
+def test_reschedule_preserves_service_duration_and_buffer_snapshot(api):
+    client, store = api
+    owner = create_owner(store)
+    tenant = owner["organization"]["id"]
+    headers = {"Authorization": f"Bearer {owner['access_token']}"}
+    service = client.app.state.services.create(
+        tenant, name="Mantenimiento", description=None, duration_minutes=60,
+        buffer_before_minutes=15, buffer_after_minutes=15,
+        actor_user_id=owner["user"]["id"],
+    )
+    start, end = interval()
+    url = f"/api/v1/organizations/{tenant}/appointments"
+    created = client.post(url, headers=headers, json={
+        "service_id": service["id"], "starts_at": start.isoformat(), "ends_at": end.isoformat(),
+    })
+    assert created.status_code == 201
+    wrong = client.patch(f"{url}/{created.json()['item']['id']}", headers=headers, json={
+        "starts_at": (start + timedelta(days=1)).isoformat(),
+        "ends_at": (end + timedelta(days=1, minutes=15)).isoformat(),
+    })
+    assert wrong.status_code == 409
+    valid = client.patch(f"{url}/{created.json()['item']['id']}", headers=headers, json={
+        "starts_at": (start + timedelta(days=1)).isoformat(),
+        "ends_at": (end + timedelta(days=1)).isoformat(),
+    })
+    assert valid.status_code == 200
