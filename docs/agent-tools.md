@@ -60,3 +60,9 @@ The suite verifies that business context is resolved from the room, requests att
 - Obtain the stable tool-call ID from the runtime and bind the room from `ctx.room.name`.
 - Add explicit conversational rules: identify the service from the catalogue, ask for missing details, read back the requested date/time once and obtain caller confirmation before invoking appointment creation. Never say “booked” until the booking endpoint returns success; never say “sent” unless a separate notification integration confirms it.
 - Test end-to-end in a local or staging agent before connecting any production phone number.
+
+### Resource-aware service scheduling
+
+The availability tool now calculates capacity across the service's eligible active resources. It returns unique appointment times and an `available_resource_count`; it intentionally does not expose internal resource IDs or ask the model to choose a technician. The appointment tool accepts the same service and start time as before. On commit, the backend automatically selects an eligible free resource in a serialized transaction and returns the confirmed booking. If no eligible resource is free, the tool returns a conflict and Alex must offer another time rather than claim success. Existing legacy bookings without a resource assignment block all resources.
+
+Do not add `resource_id`, technician names, tenant IDs or call IDs as model-controlled tool parameters. The backend remains the sole authority for resource eligibility and assignment.
