@@ -1137,7 +1137,12 @@ class ClientOneStore:
     def get_call(self, tenant_id: str, call_id: str) -> dict[str, Any]:
         with self._connect() as db:
             row = db.execute(
-                "SELECT * FROM calls WHERE id=? AND tenant_id=?",
+                """SELECT calls.*, contacts.display_name AS contact_name,
+                          contacts.phone AS contact_phone, contacts.email AS contact_email
+                   FROM calls
+                   LEFT JOIN contacts
+                     ON contacts.id=calls.contact_id AND contacts.tenant_id=calls.tenant_id
+                   WHERE calls.id=? AND calls.tenant_id=?""",
                 (call_id, tenant_id),
             ).fetchone()
         if row is None:
@@ -1151,16 +1156,22 @@ class ClientOneStore:
             raise ValueError("limit must be between 1 and 100")
         with self._connect() as db:
             self._require_tenant(db, tenant_id)
+            base_query = """
+                SELECT calls.*, contacts.display_name AS contact_name,
+                       contacts.phone AS contact_phone, contacts.email AS contact_email
+                FROM calls
+                LEFT JOIN contacts
+                  ON contacts.id=calls.contact_id AND contacts.tenant_id=calls.tenant_id
+                WHERE calls.tenant_id=?
+            """
             if outcome is not None:
                 rows = db.execute(
-                    """SELECT * FROM calls WHERE tenant_id=? AND outcome=?
-                       ORDER BY started_at DESC LIMIT ?""",
+                    base_query + " AND calls.outcome=? ORDER BY calls.started_at DESC LIMIT ?",
                     (tenant_id, outcome, limit),
                 ).fetchall()
             else:
                 rows = db.execute(
-                    """SELECT * FROM calls WHERE tenant_id=?
-                       ORDER BY started_at DESC LIMIT ?""",
+                    base_query + " ORDER BY calls.started_at DESC LIMIT ?",
                     (tenant_id, limit),
                 ).fetchall()
         return [self._decode_call_row(row) for row in rows]
