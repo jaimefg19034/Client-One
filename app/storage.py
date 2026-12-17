@@ -1138,16 +1138,30 @@ class ClientOneStore:
                 raise NotFoundError("appointment not found")
             if current["status"] != "scheduled":
                 raise ConflictError("only scheduled appointments can be rescheduled")
-            self._validate_appointment_business_hours(db, tenant_id, start, end)
-            overlap = db.execute(
-                """SELECT id FROM appointments
-                   WHERE tenant_id=? AND status='scheduled' AND id<>?
-                     AND starts_at < ? AND ends_at > ?
-                   LIMIT 1""",
-                (tenant_id, appointment_id, end, start),
-            ).fetchone()
-            if overlap is not None:
-                raise ConflictError("appointment time overlaps an existing booking")
+            expected_duration = current["duration_minutes"]
+            if expected_duration is not None and duration != expected_duration * 60:
+                raise ConflictError("rescheduled duration must match the original service")
+            buffer_before = current["buffer_before_minutes"] or 0
+            buffer_after = current["buffer_after_minutes"] or 0
+            occupied_start = (start_dt - timedelta(minutes=buffer_before)).isoformat()
+            occupied_end = (end_dt + timedelta(minutes=buffer_after)).isoformat()
+            self._validate_appointment_business_hours(
+                db, tenant_id, occupied_start, occupied_end
+            )
+            existing_rows = db.execute(
+                """SELECT id,starts_at,ends_at,buffer_before_minutes,buffer_after_minutes
+                   FROM appointments WHERE tenant_id=? AND status='scheduled' AND id<>?""",
+                (tenant_id, appointment_id),
+            ).fetchall()
+            for existing in existing_rows:
+                existing_start = datetime.fromisoformat(existing["starts_at"]) - timedelta(
+                    minutes=existing["buffer_before_minutes"]
+                )
+                existing_end = datetime.fromisoformat(existing["ends_at"]) + timedelta(
+                    minutes=existing["buffer_after_minutes"]
+                )
+                if datetime.fromisoformat(occupied_start) < existing_end and datetime.fromisoformat(occupied_end) > existing_start:
+                    raise ConflictError("appointment time overlaps an existing booking or service buffer")
             db.execute(
                 """UPDATE appointments SET starts_at=?,ends_at=?,updated_at=?
                    WHERE id=? AND tenant_id=? AND status='scheduled'""",
