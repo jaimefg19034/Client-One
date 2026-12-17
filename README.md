@@ -17,7 +17,7 @@ Fase inicial: backend multiempresa con sesiones, permisos por rol y rutas privad
 
 ## Catálogo de servicios
 
-El backend ya permite definir servicios por empresa con duración y márgenes de preparación posteriores/anteriores. El catálogo está aislado por tenant; solo owner/admin puede modificarlo y los servicios se desactivan sin borrar su historial. Alex recibe los servicios activos en el contexto de llamada. La duración aún no está conectada al cálculo de disponibilidad ni a la confirmación de reservas.
+El backend ya permite definir servicios por empresa con duración y márgenes de preparación posteriores/anteriores. El catálogo está aislado por tenant; solo owner/admin puede modificarlo y los servicios se desactivan sin borrar su historial. Alex recibe los servicios activos en el contexto de llamada. La disponibilidad del Builder exige un servicio activo y calcula duración y márgenes desde el backend. Las reservas por servicio verifican la duración exacta, guardan una copia de la configuración y bloquean también los márgenes de preparación y cierre.
 
 ## Arquitectura prevista
 
