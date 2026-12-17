@@ -19,7 +19,7 @@ The receptionist fields are configured per tenant through the company profile. T
 
 ### `lookup_contact(phone)`
 
-The Builder can call `POST /internal/v1/livekit/builder/contacts/lookup` after the caller supplies a callback number. It performs an exact digit-normalized match only inside the tenant resolved from the trusted room, returning a minimal contact card or an explicit not-found/ambiguous result. Do not send the full contact directory to the model, and do not infer a caller's identity from an unverified phone number.
+The Builder can call `POST /internal/v1/livekit/builder/contacts/lookup` after the caller supplies a callback number. It performs an exact digit-normalized match only inside the tenant resolved from the trusted room, returning a minimal contact card or an explicit not-found/ambiguous result. A match is not linked to the call yet. After the caller verbally confirms that the returned name is theirs, call `POST /internal/v1/livekit/builder/contacts/confirm` with the returned `contact_id`. The server verifies tenant ownership, links the call, and backfills any requests or appointments already created during that call. Do not send the full contact directory to the model, and do not infer a caller's identity from an unverified phone number.
 
 ### `create_service_request(...)`
 
