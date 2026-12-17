@@ -193,6 +193,15 @@ def test_builder_request_creates_only_in_room_mapped_tenant(monkeypatch, tmp_pat
 
     with TestClient(app) as client:
         tenant_id, call = setup_room(app.state.store)
+        contact = app.state.store.create_contact(
+            tenant_id, display_name="Cliente de prueba", phone="+34600123456"
+        )
+        # Simulate the voice report having linked the caller to this call.
+        with app.state.store._connect() as db:
+            db.execute(
+                "UPDATE calls SET contact_id=? WHERE id=? AND tenant_id=?",
+                (contact["id"], call["id"], tenant_id),
+            )
         path = "/internal/v1/livekit/builder/requests"
         response = client.post(path, headers=builder_headers(), json=body)
         assert response.status_code == 201
@@ -208,6 +217,9 @@ def test_builder_request_creates_only_in_room_mapped_tenant(monkeypatch, tmp_pat
         assert len(saved) == 1
         assert saved[0]["call_id"] == call["id"]
         assert saved[0]["tenant_id"] == tenant_id
+        assert saved[0]["contact_id"] == contact["id"]
+        assert saved[0]["contact_name"] == "Cliente de prueba"
+        assert saved[0]["contact_phone"] == "+34600123456"
 
 
 def test_builder_endpoints_reject_bad_room_header_and_missing_secret(monkeypatch, tmp_path):
@@ -252,6 +264,14 @@ def test_builder_books_service_with_server_duration_and_idempotent_retry(monkeyp
 
     with TestClient(app) as client:
         tenant_id, call = setup_room(app.state.store)
+        contact = app.state.store.create_contact(
+            tenant_id, display_name="Cliente de agenda", phone="+34600999888"
+        )
+        with app.state.store._connect() as db:
+            db.execute(
+                "UPDATE calls SET contact_id=? WHERE id=? AND tenant_id=?",
+                (contact["id"], call["id"], tenant_id),
+            )
         # The service actor is audit metadata only; resolve the owner from this tenant.
         with app.state.store._connect() as db:
             actor_id = db.execute(
@@ -281,6 +301,8 @@ def test_builder_books_service_with_server_duration_and_idempotent_retry(monkeyp
         saved = app.state.store.list_appointments(tenant_id)
         assert len(saved) == 1
         assert saved[0]["call_id"] == call["id"]
+        assert saved[0]["contact_id"] == contact["id"]
+        assert saved[0]["contact_name"] == "Cliente de agenda"
         assert saved[0]["buffer_before_minutes"] == 15
         assert saved[0]["buffer_after_minutes"] == 30
 
