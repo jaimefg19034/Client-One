@@ -12,7 +12,7 @@ El frontend vive en \`src/\` y utiliza React 18, TypeScript y Vite. La interfaz 
 - Configuración del perfil de empresa y del contexto de recepción.
 - Vistas informativas para equipo, recursos y automatizaciones.
 - Conexión autenticada con la API mediante token de sesión y tenant.
-- Modo demostración claramente identificado; no escribe datos ficticios en el backend.
+- Modo demostración claramente identificado; permite probar altas y cambios en memoria, sin escribir datos ficticios en el backend. Los cambios de la demo desaparecen al recargar.
 - Diseño responsive para escritorio, tablet y móvil.
 
 ### Desarrollo local
@@ -43,6 +43,10 @@ En el menú de espacio de trabajo selecciona **Conectar espacio de trabajo** e i
 - Token de sesión válido.
 
 El token se mantiene en \`sessionStorage\`, no en el almacenamiento persistente. El backend todavía no expone registro/login público, por lo que la interfaz no inventa un sistema de autenticación ni genera credenciales. Para producción habrá que implementar signup/login seguro, cookies HttpOnly, CSRF, recuperación y verificación de correo.
+
+## Vista previa temporal
+
+La demo web puede publicarse temporalmente en GitHub Pages en `https://jaimefg19034.github.io/Client-One/`. Es una vista del frontend, no un entorno de producción: utiliza datos de ejemplo y no incluye un backend público. Las altas y cambios de demostración viven únicamente en memoria del navegador y se pierden al recargar. El despliegue se ejecuta automáticamente al actualizar `main` mediante `.github/workflows/deploy-pages.yml`.
 
 ## Backend
 
