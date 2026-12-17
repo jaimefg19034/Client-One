@@ -702,6 +702,22 @@ class ClientOneStore:
                 ).fetchall()
         return [dict(row) for row in rows]
 
+    def find_contacts_by_phone(self, tenant_id: str, phone: str) -> list[dict[str, Any]]:
+        """Find exact phone matches after digit normalization, scoped to one tenant."""
+        digits = "".join(char for char in phone if char.isdigit())
+        if len(digits) < 7:
+            raise ValueError("phone must contain at least 7 digits")
+        with self._connect() as db:
+            self._require_tenant(db, tenant_id)
+            rows = db.execute(
+                "SELECT * FROM contacts WHERE tenant_id=? AND phone IS NOT NULL",
+                (tenant_id,),
+            ).fetchall()
+        return [
+            dict(row) for row in rows
+            if "".join(char for char in str(row["phone"]) if char.isdigit()) == digits
+        ]
+
     def update_contact(
         self, tenant_id: str, contact_id: str, *,
         display_name: str | None = None, phone: str | None = None,
