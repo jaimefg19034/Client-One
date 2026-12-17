@@ -189,9 +189,9 @@ export default function VoiceTest({ config, tenantId, connected, sessionReady, o
         <div className="voice-test-wave" aria-hidden="true">{Array.from({length:28},(_,index)=><i key={index}/>)}</div>
         <small>{micEnabled ? 'Micrófono activado' : 'Micrófono silenciado'}{callId ? ' · Sesión '+callId.slice(0,8) : ''}</small>
       </div>}
-      {transcript.length > 0 && <div className="voice-test-transcript" aria-live="polite">
+      {(active || transcript.length > 0) && <div className="voice-test-transcript" aria-live="polite">
         <div className="voice-test-transcript-heading"><b>{active ? 'Conversación en directo' : 'Transcripción de la prueba'}</b><span>{transcript.length} fragmentos</span></div>
-        {transcript.map((entry)=><div className={'voice-test-message '+(entry.speaker==='Tú'?'from-caller':'from-agent')} key={entry.id}><span>{entry.speaker}</span><p>{entry.text}</p></div>)}
+        {transcript.length ? transcript.map((entry)=><div className={'voice-test-message '+(entry.speaker==='Tú'?'from-caller':'from-agent')} key={entry.id}><span>{entry.speaker}</span><p>{entry.text}</p></div>) : <p className="voice-test-empty-transcript">La transcripción aparecerá aquí cuando empiece la conversación.</p>}
       </div>}
       {status === 'error' && <div className="voice-test-error"><AlertCircle size={15}/><span>{error}</span></div>}
       {!connected && <small className="voice-test-hint">Conecta primero la API de Client One para iniciar una sesión.</small>}
