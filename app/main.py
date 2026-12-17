@@ -164,7 +164,8 @@ class AppointmentCreate(BaseModel):
     """A concrete booking interval; datetimes must include an explicit timezone."""
     model_config = ConfigDict(extra="forbid")
 
-    service_name: str = Field(min_length=1, max_length=160)
+    service_name: str | None = Field(default=None, min_length=1, max_length=160)
+    service_id: str | None = Field(default=None, min_length=1, max_length=64)
     starts_at: datetime
     ends_at: datetime
     contact_id: str | None = Field(default=None, max_length=64)
@@ -173,7 +174,9 @@ class AppointmentCreate(BaseModel):
 
     @field_validator("service_name")
     @classmethod
-    def validate_service_name(cls, value: str) -> str:
+    def validate_service_name(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
         value = value.strip()
         if not value:
             raise ValueError("service_name cannot be blank")
@@ -1155,7 +1158,8 @@ async def get_calendar_availability(
     request: Request,
     date_from: date = Query(...),
     date_to: date = Query(...),
-    duration_minutes: int = Query(..., ge=1, le=720),
+    duration_minutes: int | None = Query(default=None, ge=1, le=720),
+    service_id: str | None = Query(default=None, min_length=1, max_length=64),
     slot_step_minutes: int = Query(default=15, ge=1, le=240),
     max_slots: int = Query(default=100, ge=1, le=500),
     identity: dict[str, Any] = Depends(current_identity),
@@ -1170,6 +1174,12 @@ async def get_calendar_availability(
                 status_code=422,
                 detail="date range must be between 1 and 31 calendar days",
             )
+        if (service_id is None) == (duration_minutes is None):
+            raise HTTPException(status_code=422, detail="provide exactly one of service_id or duration_minutes")
+        service = request.app.state.services.get(tenant_id, service_id, active_only=True) if service_id else None
+        effective_duration = service["duration_minutes"] if service else duration_minutes
+        buffer_before = service["buffer_before_minutes"] if service else 0
+        buffer_after = service["buffer_after_minutes"] if service else 0
         profile = request.app.state.store.get_profile(tenant_id)
         if not profile["opening_hours"] or set(profile["opening_hours"]) != set(
             ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
@@ -1196,12 +1206,14 @@ async def get_calendar_availability(
             timezone_name=profile["timezone"],
             date_from=date_from,
             date_to=date_to,
-            duration_minutes=duration_minutes,
+            duration_minutes=effective_duration,
             occupied_intervals=occupied,
             exceptions=exceptions,
             slot_step_minutes=slot_step_minutes,
             max_slots=max_slots,
             not_before=datetime.now(timezone.utc),
+            buffer_before_minutes=buffer_before,
+            buffer_after_minutes=buffer_after,
         )
     except NotFoundError as exc:
         raise HTTPException(status_code=404, detail="organization not found") from exc
@@ -1212,7 +1224,10 @@ async def get_calendar_availability(
     return {
         "organization": membership,
         "timezone": profile["timezone"],
-        "duration_minutes": duration_minutes,
+        "duration_minutes": effective_duration,
+        "service": ({"id": service["id"], "name": service["name"]} if service else None),
+        "buffer_before_minutes": buffer_before,
+        "buffer_after_minutes": buffer_after,
         "resource_scope": "tenant",
         "mode": "duration_preview",
         "slots": slots,
@@ -1226,7 +1241,7 @@ async def get_builder_availability(
     request: Request,
     date_from: date = Query(...),
     date_to: date = Query(...),
-    duration_minutes: int = Query(..., ge=1, le=720),
+    service_id: str = Query(..., min_length=1, max_length=64),
     slot_step_minutes: int = Query(default=15, ge=1, le=240),
     max_slots: int = Query(default=8, ge=1, le=20),
 ) -> dict[str, Any]:
@@ -1245,6 +1260,10 @@ async def get_builder_availability(
                 status_code=422,
                 detail="date range must be between 1 and 31 calendar days",
             )
+        service = request.app.state.services.get(tenant_id, service_id, active_only=True)
+        duration_minutes = service["duration_minutes"]
+        buffer_before = service["buffer_before_minutes"]
+        buffer_after = service["buffer_after_minutes"]
         if not agent_context["opening_hours"] or set(agent_context["opening_hours"]) != set(
             ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
         ):
@@ -1276,6 +1295,8 @@ async def get_builder_availability(
             slot_step_minutes=slot_step_minutes,
             max_slots=max_slots,
             not_before=datetime.now(timezone.utc),
+            buffer_before_minutes=buffer_before,
+            buffer_after_minutes=buffer_after,
         )
     except NotFoundError as exc:
         raise HTTPException(status_code=404, detail="room not found") from exc
@@ -1289,6 +1310,9 @@ async def get_builder_availability(
         "available_slots": slots,
         "timezone": agent_context["timezone"],
         "duration_minutes": duration_minutes,
+        "service": {"id": service["id"], "name": service["name"]},
+        "buffer_before_minutes": buffer_before,
+        "buffer_after_minutes": buffer_after,
         "count": len(slots),
         "confirmation_required": True,
     }
