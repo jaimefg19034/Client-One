@@ -469,6 +469,8 @@ async def receive_livekit_webhook(request: Request) -> dict[str, Any]:
             event_type=event_type,
             room_name=room_name,
         )
+    except ConflictError as exc:
+        raise HTTPException(status_code=409, detail="conflicting LiveKit event identity") from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail="invalid LiveKit event") from exc
 
