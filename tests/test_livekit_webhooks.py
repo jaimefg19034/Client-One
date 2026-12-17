@@ -466,3 +466,40 @@ def test_integration_retention_cleanup_keeps_recent_webhook_deduplication(api):
         assert db.execute(
             "SELECT 1 FROM livekit_webhook_events WHERE event_id='evt-recent-retention'"
         ).fetchone() is not None
+
+
+@pytest.mark.parametrize(
+    "summary",
+    ["x" * 2001, "resumen\\x00inyectado", "resumen\\x7finyectado"],
+)
+def test_call_finalization_rejects_oversized_or_control_character_summary(api, summary):
+    client, store = api
+    organization = store.register_owner(
+        company_name="Empresa",
+        slug="empresa-summary-validation-" + str(len(summary)),
+        email="summary-validation-" + str(len(summary)) + "@example.com",
+        password="a-long-test-password-123",
+    )
+    tenant_id = organization["organization"]["id"]
+    call = store.create_livekit_call(
+        tenant_id, room_name="summary-validation-" + str(len(summary))
+    )
+
+    with pytest.raises(ValueError):
+        store.finish_call(tenant_id, call["id"], outcome="completed", summary=summary)
+
+    assert store.get_call(tenant_id, call["id"])["outcome"] == "in_progress"
+
+
+def test_call_finalization_normalizes_empty_summary(api):
+    client, store = api
+    organization = store.register_owner(
+        company_name="Empresa", slug="empresa-empty-summary",
+        email="empty-summary@example.com", password="a-long-test-password-123",
+    )
+    tenant_id = organization["organization"]["id"]
+    call = store.create_livekit_call(tenant_id, room_name="empty-summary-room")
+
+    saved = store.finish_call(tenant_id, call["id"], outcome="completed", summary="   ")
+
+    assert saved["summary"] is None
