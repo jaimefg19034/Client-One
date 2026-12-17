@@ -146,7 +146,7 @@ def test_availability_preview_excludes_existing_bookings(api):
     )
     assert response.status_code == 200
     data = response.json()
-    assert data["mode" == "duration_preview"
+    assert data["mode"] == "duration_preview"
     assert data["resource_scope"] == "tenant"
     assert [slot["starts_at"] for slot in data["slots"]] == [
         "2027-01-04T09:00:00+00:00",
