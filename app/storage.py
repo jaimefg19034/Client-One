@@ -1488,10 +1488,19 @@ class ClientOneStore:
             # both pass the duplicate check before either commits.
             db.execute("BEGIN IMMEDIATE")
             existing = db.execute(
-                "SELECT processing_status FROM livekit_webhook_events WHERE event_id=?",
+                """SELECT event_type,room_name,processing_status
+                   FROM livekit_webhook_events WHERE event_id=?""",
                 (clean_event_id,),
             ).fetchone()
             if existing is not None:
+                # A genuine provider retry has the same immutable event identity
+                # and routing data. Reusing an ID for different content is not a
+                # retry and must not be silently acknowledged as one.
+                if (
+                    existing["event_type"] != clean_type
+                    or existing["room_name"] != clean_room
+                ):
+                    raise ConflictError("LiveKit event id was reused with different event data")
                 return {
                     "duplicate": True,
                     "status": existing["processing_status"],
