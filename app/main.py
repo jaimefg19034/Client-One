@@ -149,6 +149,10 @@ class ProfileUpdate(BaseModel):
     language: str | None = Field(default=None, min_length=2, max_length=16)
     timezone: str | None = Field(default=None, min_length=1, max_length=80)
     tone: str | None = Field(default=None, min_length=1, max_length=120)
+    assistant_name: str | None = Field(default=None, min_length=1, max_length=40)
+    greeting: str | None = Field(default=None, max_length=240)
+    special_instructions: str | None = Field(default=None, max_length=1500)
+    after_hours_message: str | None = Field(default=None, max_length=300)
     public_phone: str | None = Field(default=None, max_length=40)
     opening_hours: dict[str, Any] | None = None
     services: list[str] | None = Field(default=None, max_length=100)
@@ -165,6 +169,16 @@ class ProfileUpdate(BaseModel):
             ZoneInfo(value)
         except (ZoneInfoNotFoundError, ValueError) as exc:
             raise ValueError("timezone must be a valid IANA timezone") from exc
+        return value
+
+    @field_validator("assistant_name", "greeting", "special_instructions", "after_hours_message")
+    @classmethod
+    def normalize_receptionist_text(cls, value: str | None, info: Any) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        if info.field_name == "assistant_name" and not value:
+            raise ValueError("assistant_name cannot be empty")
         return value
 
     @field_validator("opening_hours")
