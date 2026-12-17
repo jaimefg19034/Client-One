@@ -389,3 +389,64 @@ def test_booking_rejects_ambiguous_daylight_saving_wall_time(api):
     )
     assert response.status_code == 409
     assert "ambiguous daylight-saving" in response.json()["detail"]
+
+
+
+def test_service_availability_derives_duration_and_respects_buffers(api):
+    client, store, tenant_id, headers, owner = api
+    store.update_profile(
+        tenant_id,
+        opening_hours={
+            "monday": [{"start": "09:00", "end": "12:00"}],
+            "tuesday": [], "wednesday": [], "thursday": [],
+            "friday": [], "saturday": [], "sunday": [],
+        },
+    )
+    service = client.app.state.services.create(
+        tenant_id, name="Instalación", description=None, duration_minutes=60,
+        buffer_before_minutes=15, buffer_after_minutes=30,
+        actor_user_id=owner["user"]["id"],
+    )
+    response = client.get(
+        f"/api/v1/organizations/{tenant_id}/calendar/availability",
+        headers=headers,
+        params={
+            "date_from": "2027-01-04", "date_to": "2027-01-04",
+            "service_id": service["id"], "slot_step_minutes": 60,
+        },
+    )
+    assert response.status_code == 200
+    data = response.json()
+    assert data["duration_minutes"] == 60
+    assert data["buffer_before_minutes"] == 15
+    assert data["buffer_after_minutes"] == 30
+    assert data["service"]["id"] == service["id"]
+    assert [slot["starts_at"] for slot in data["slots"]] == [
+        "2027-01-04T09:00:00+00:00",
+    ]
+
+
+def test_service_availability_rejects_missing_or_inactive_service(api):
+    client, _, tenant_id, headers, owner = api
+    service = client.app.state.services.create(
+        tenant_id, name="Diagnóstico", description=None, duration_minutes=45,
+        actor_user_id=owner["user"]["id"],
+    )
+    base = f"/api/v1/organizations/{tenant_id}/calendar/availability"
+    missing = client.get(base, headers=headers, params={
+        "date_from": "2027-01-04", "date_to": "2027-01-04",
+    })
+    both = client.get(base, headers=headers, params={
+        "date_from": "2027-01-04", "date_to": "2027-01-04",
+        "service_id": service["id"], "duration_minutes": 60,
+    })
+    assert missing.status_code == 422
+    assert both.status_code == 422
+    client.app.state.services.update(
+        tenant_id, service["id"], actor_user_id=owner["user"]["id"], active=False,
+    )
+    inactive = client.get(base, headers=headers, params={
+        "date_from": "2027-01-04", "date_to": "2027-01-04",
+        "service_id": service["id"],
+    })
+    assert inactive.status_code == 404
