@@ -837,9 +837,10 @@ class ClientOneStore:
             db.execute(
                 """UPDATE calls SET agent_job_id=?,summary=COALESCE(?,summary),
                    agent_results_json=?,
-                   started_at=COALESCE(NULLIF(started_at,''),?)
+                   started_at=COALESCE(NULLIF(started_at,''),?),
+                   ended_at=COALESCE(ended_at,?)
                    WHERE id=? AND tenant_id=?""",
-                (clean_job, summary, results_json, started_at, binding["call_id"], binding["tenant_id"]),
+                (clean_job, summary, results_json, started_at, ended_at, binding["call_id"], binding["tenant_id"]),
             )
             row = db.execute(
                 "SELECT * FROM calls WHERE id=? AND tenant_id=?",
