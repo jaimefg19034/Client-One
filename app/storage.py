@@ -310,6 +310,9 @@ class ClientOneStore:
             for column, definition in profile_migrations.items():
                 if column not in profile_columns:
                     db.execute(f"ALTER TABLE business_profiles ADD COLUMN {column} {definition}")
+            contact_columns = {row["name"] for row in db.execute("PRAGMA table_info(contacts)").fetchall()}
+            if "source" not in contact_columns:
+                db.execute("ALTER TABLE contacts ADD COLUMN source TEXT NOT NULL DEFAULT 'manual'")
             call_columns = {row["name"] for row in db.execute("PRAGMA table_info(calls)").fetchall()}
             call_migrations = {
                 "agent_job_id": "TEXT",
@@ -885,8 +888,8 @@ class ClientOneStore:
                             elif not matches:
                                 contact_id, created_at = _id(), _now()
                                 db.execute(
-                                    """INSERT INTO contacts(id,tenant_id,display_name,phone,email,created_at)
-                                       VALUES(?,?,?,?,?,?)""",
+                                    """INSERT INTO contacts(id,tenant_id,display_name,phone,email,created_at,source)
+                                       VALUES(?,?,?,?,?,?, 'voice_call')""",
                                     (contact_id, binding["tenant_id"], clean_name, clean_phone, clean_email, created_at),
                                 )
             db.execute(
