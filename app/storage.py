@@ -1061,7 +1061,8 @@ class ClientOneStore:
                     else:
                         candidates = db.execute(
                             """SELECT id FROM schedulable_resources WHERE tenant_id=? AND active=1
-                               ORDER BY kind,name COLLATE NOCASE,id""", (tenant_id,)
+                                 AND kind='technician'
+                               ORDER BY name COLLATE NOCASE,id""", (tenant_id,)
                         ).fetchall()
                     if candidates:
                         for candidate in candidates:
@@ -1089,7 +1090,7 @@ class ClientOneStore:
                             raise ConflictError("no eligible resource is available for this service interval")
                     else:
                         active_count = db.execute(
-                            "SELECT COUNT(*) AS total FROM schedulable_resources WHERE tenant_id=? AND active=1",
+                            "SELECT COUNT(*) AS total FROM schedulable_resources WHERE tenant_id=? AND active=1 AND kind='technician'",
                             (tenant_id,),
                         ).fetchone()["total"]
                         if active_count:
