@@ -1493,8 +1493,19 @@ class ClientOneStore:
         with self._connect() as db:
             self._require_tenant(db, tenant_id)
             rows = db.execute(
-                f"SELECT * FROM appointments WHERE {' AND '.join(clauses)} "
-                "ORDER BY starts_at ASC LIMIT ?",
+                f"""SELECT appointments.*,
+                           contacts.display_name AS contact_name,
+                           contacts.phone AS contact_phone,
+                           calls.summary AS call_summary
+                    FROM appointments
+                    LEFT JOIN contacts
+                      ON contacts.id=appointments.contact_id
+                     AND contacts.tenant_id=appointments.tenant_id
+                    LEFT JOIN calls
+                      ON calls.id=appointments.call_id
+                     AND calls.tenant_id=appointments.tenant_id
+                    WHERE {' AND '.join(clauses)}
+                    ORDER BY appointments.starts_at ASC LIMIT ?""",
                 params,
             ).fetchall()
         return [dict(row) for row in rows]
