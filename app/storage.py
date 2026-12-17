@@ -997,6 +997,14 @@ class ClientOneStore:
                         raise ConflictError("idempotency key already used with a different appointment")
                     return dict(existing)
 
+            if call_id is not None:
+                active_call = db.execute(
+                    "SELECT 1 FROM calls WHERE id=? AND tenant_id=? AND outcome='in_progress'",
+                    (call_id, tenant_id),
+                ).fetchone()
+                if active_call is None:
+                    raise ConflictError("call is no longer active")
+
             service = None
             if service_id is not None:
                 service = db.execute(
