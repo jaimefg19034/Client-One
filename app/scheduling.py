@@ -120,7 +120,7 @@ def generate_available_slots(
                         aware_reserved_start.utcoffset(), aware_reserved_end.utcoffset(),
                     }
                     if (end_utc - start_utc == duration and len(offsets) == 1
-                        and (cutoff is None or start_utc >= cutoff)
+                        and (cutoff is None or reserved_start >= cutoff)
                         and not any(reserved_start < busy_end and reserved_end > busy_start for busy_start, busy_end in occupied)):
                         results.append({"starts_at": start_utc.isoformat(), "ends_at": end_utc.isoformat(), "timezone": timezone_name})
                 candidate_minute += slot_step_minutes
