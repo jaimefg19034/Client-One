@@ -98,6 +98,54 @@ def test_builder_can_lookup_only_exact_contact_in_its_tenant(monkeypatch, tmp_pa
         assert invalid.status_code == 422
 
 
+
+def test_builder_creates_and_links_caller_contact_idempotently(monkeypatch, tmp_path):
+    monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "builder-contact-create.sqlite3"))
+    monkeypatch.setenv("CLIENT_ONE_AGENT_BUILDER_SECRET", SECRET)
+
+    with TestClient(app) as client:
+        tenant_id, call = setup_room(app.state.store)
+        path = "/internal/v1/livekit/builder/contacts"
+        payload = {
+            "display_name": "Carlos Ruiz",
+            "phone": "+34 600 222 333",
+            "email": "carlos@example.com",
+        }
+        created = client.post(path, headers=builder_headers(), json=payload)
+        assert created.status_code == 200
+        assert created.json()["created"] is True
+        assert created.json()["linked"] is True
+        saved_call = app.state.store.get_call(tenant_id, call["id"])
+        assert saved_call["contact_id"] == created.json()["id"]
+
+        retry = client.post(path, headers=builder_headers(), json=payload)
+        assert retry.status_code == 200
+        assert retry.json()["created"] is False
+        assert retry.json()["id"] == created.json()["id"]
+        assert len(app.state.store.list_contacts(tenant_id)) == 1
+
+
+def test_builder_contact_create_requires_confirmation_for_existing_match(monkeypatch, tmp_path):
+    monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "builder-contact-existing.sqlite3"))
+    monkeypatch.setenv("CLIENT_ONE_AGENT_BUILDER_SECRET", SECRET)
+
+    with TestClient(app) as client:
+        tenant_id, call = setup_room(app.state.store)
+        existing = app.state.store.create_contact(
+            tenant_id, display_name="Ana García", phone="+34 600 111 222"
+        )
+        response = client.post(
+            "/internal/v1/livekit/builder/contacts",
+            headers=builder_headers(),
+            json={"display_name": "Ana", "phone": "34600111222"},
+        )
+        assert response.status_code == 200
+        assert response.json()["requires_confirmation"] is True
+        assert response.json()["contact_id"] if "contact_id" in response.json() else response.json()["id"] == existing["id"]
+        assert app.state.store.get_call(tenant_id, call["id"])["contact_id"] is None
+        assert len(app.state.store.list_contacts(tenant_id)) == 1
+
+
 def test_builder_call_report_is_room_bound_and_idempotent(monkeypatch, tmp_path):
     monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "builder-report.sqlite3"))
     monkeypatch.setenv("CLIENT_ONE_AGENT_BUILDER_SECRET", SECRET)
