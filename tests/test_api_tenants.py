@@ -228,3 +228,24 @@ def test_profile_receptionist_configuration_is_trimmed_and_tenant_scoped(api):
     assert response.json()["profile"]["special_instructions"] == "Solo atendemos con cita."
     assert store.get_profile(second["organization"]["id"])["assistant_name"] == "Alex"
     assert store.get_profile(second["organization"]["id"])["special_instructions"] == ""
+
+
+
+def test_cors_allows_calendar_mutations_and_idempotency_header(api):
+    client, _store = api
+    origin = "http://localhost:5173"
+    for method in ("PUT", "DELETE"):
+        response = client.options(
+            "/api/v1/organizations/example/calendar/exceptions/2026-12-24",
+            headers={
+                "Origin": origin,
+                "Access-Control-Request-Method": method,
+                "Access-Control-Request-Headers": "authorization,content-type,idempotency-key",
+            },
+        )
+        assert response.status_code == 200
+        assert response.headers["access-control-allow-origin"] == origin
+        allowed_methods = response.headers["access-control-allow-methods"]
+        assert method in allowed_methods
+        allowed_headers = response.headers["access-control-allow-headers"].lower()
+        assert "idempotency-key" in allowed_headers
