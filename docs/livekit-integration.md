@@ -86,6 +86,6 @@ The dashboard reads `GET /api/v1/organizations/{tenant_id}/integrations/livekit`
 - The authenticated Calls API now returns each call's Builder summary and structured `agent_results`.
 - The dashboard refreshes its operational datasets every 10 seconds while the browser tab is visible, so requests, appointments, contacts and call reports created by the agent appear without a manual reload.
 - The Calls view exposes the generated summary and an expandable structured-results panel. This is an end-of-call report, not a live transcript or audio recording.
-- Agent business context includes the company public phone, sector, locale, opening hours, live open/closed calculation, receptionist configuration and active service catalogue. Caller identity is looked up only on demand by exact phone match within the room-bound tenant; the full contact directory is never sent to the model.
+- Agent business context includes the company public phone, sector, locale, opening hours, live open/closed calculation, receptionist configuration and active service catalogue. Caller identity is looked up only on demand by exact phone match within the room-bound tenant, then linked only after the caller confirms; the full contact directory is never sent to the model.
 - Actual realtime transcript streaming, call audio, and live agent status are separate capabilities and are intentionally not enabled by this integration.
 
