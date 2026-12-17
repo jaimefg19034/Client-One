@@ -1,6 +1,8 @@
 import pytest
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
-from app.agent_tools import AgentOperations
+from app.agent_tools import AgentOperations, calculate_business_status
 from app.storage import ClientOneStore, ConflictError, NotFoundError
 
 
@@ -45,7 +47,7 @@ def test_agent_operations_resolve_business_context_from_trusted_room(call_contex
 
     context = operations.get_business_context()
 
-    assert context == {
+    assert {key: value for key, value in context.items() if key != "business_status"} == {
         "business_name": "ClimaNova",
         "sector": "climatizacion",
         "language": "es-ES",
@@ -67,6 +69,9 @@ def test_agent_operations_resolve_business_context_from_trusted_room(call_contex
         },
         "services": ["reparación", "mantenimiento"],
     }
+    assert context["business_status"]["schedule_configured"] is True
+    assert isinstance(context["business_status"]["is_open"], bool)
+    assert context["business_status"]["timezone"] == "Europe/Madrid"
     assert "tenant_id" not in context
     assert "public_phone" not in context
 
@@ -193,3 +198,33 @@ def test_agent_tool_has_a_per_call_request_limit(call_context):
             description="Solicitud adicional",
         )
     assert len(store.list_requests(tenant_id)) == 10
+
+
+def test_business_status_uses_company_timezone_and_exclusive_closing_time():
+    hours = {
+        "monday": [{"start": "09:00", "end": "14:00"}],
+        "tuesday": [], "wednesday": [], "thursday": [],
+        "friday": [], "saturday": [], "sunday": [],
+    }
+    open_status = calculate_business_status(
+        hours,
+        "Europe/Madrid",
+        now=datetime(2026, 12, 14, 13, 59, tzinfo=ZoneInfo("Europe/Madrid")),
+    )
+    closed_status = calculate_business_status(
+        hours,
+        "Europe/Madrid",
+        now=datetime(2026, 12, 14, 14, 0, tzinfo=ZoneInfo("Europe/Madrid")),
+    )
+    assert open_status["schedule_configured"] is True
+    assert open_status["is_open"] is True
+    assert closed_status["is_open"] is False
+
+
+def test_business_status_does_not_assume_open_when_schedule_is_unconfigured():
+    status = calculate_business_status(
+        {}, "Europe/Madrid",
+        now=datetime(2026, 12, 14, 10, 0, tzinfo=ZoneInfo("Europe/Madrid")),
+    )
+    assert status["schedule_configured"] is False
+    assert status["is_open"] is None
