@@ -31,6 +31,7 @@ The token is resolved against a server-side SHA-256 hash. Expired and revoked se
 | GET | `/api/v1/organizations/{tenant_id}/contacts` | Tenant members |
 | POST | `/api/v1/organizations/{tenant_id}/contacts` | Owner/admin/operator |
 | PATCH | `/api/v1/organizations/{tenant_id}/contacts/{contact_id}` | Owner/admin/operator |
+| DELETE | `/api/v1/organizations/{tenant_id}/contacts/{contact_id}` | Owner/admin; anonymizes direct identifiers while preserving linked operational history |
 | GET | `/api/v1/organizations/{tenant_id}/calls` | Tenant members |
 | GET | `/api/v1/organizations/{tenant_id}/calls/{call_id}` | Tenant members |
 | POST | `/api/v1/organizations/{tenant_id}/livekit/session` | Owner/admin/operator; requires LiveKit configuration |
@@ -148,3 +149,8 @@ Do not expose this API to the public Internet until the production gates in [arc
 Service-based appointment creation now automatically assigns an eligible active resource when the tenant has an active resource pool. The selected `resource_id` is returned in the authenticated dashboard/API response, but it is never accepted from the public booking payload or LiveKit model arguments. Allocation and conflict checks are serialized in the same database transaction. Explicit service-resource eligibility rules are enforced; absent an explicit rule, all active tenant resources are eligible. Existing appointments with no resource assignment block all resources for compatibility. Rescheduling retains the assigned resource.
 
 Service availability previews merge the calendars of eligible resources and return `available_resource_count` for each unique time. They never expose resource IDs and do not reserve capacity. Appointment creation must still be treated as the final availability check. All resources currently inherit company opening hours and company-wide date exceptions; individual shifts, absences and travel buffers are not yet modelled. Tenants without active resources retain the legacy tenant-wide calendar.
+
+
+### Contact privacy
+
+The contact DELETE route is an anonymization operation, not a physical row deletion. It replaces the display name with a neutral marker and clears phone and email so appointments and service-request history can retain referential integrity. It is tenant-scoped and restricted to owners/admins. Repeating the operation is safe. This endpoint alone is not a complete GDPR erasure workflow: retention schedules, backups, logs, external processors and any separately stored copies must be handled by the eventual production data-governance process.
