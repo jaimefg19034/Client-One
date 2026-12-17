@@ -80,6 +80,7 @@ def test_builder_call_report_is_room_bound_and_idempotent(monkeypatch, tmp_path)
     monkeypatch.setenv("CLIENT_ONE_AGENT_BUILDER_SECRET", SECRET)
     payload = {
         "job_id": "job-report-001",
+        "room_id": "livekit-room-id-001",
         "room": "builder-room-123",
         "started_at": "2026-12-17T10:00:00Z",
         "ended_at": "2026-12-17T10:04:00Z",
@@ -107,6 +108,9 @@ def test_builder_call_report_is_room_bound_and_idempotent(monkeypatch, tmp_path)
         assert saved["summary"] == payload["summary"]
         assert saved["agent_job_id"] == payload["job_id"]
         assert saved["agent_results"] == payload["results"]
+        assert saved["ended_at"] == payload["ended_at"]
+        listed = app.state.store.list_calls(tenant_id)
+        assert listed[0]["agent_results"] == payload["results"]
 
         retry = client.post(path, headers=builder_headers(), json=payload)
         assert retry.status_code == 200
