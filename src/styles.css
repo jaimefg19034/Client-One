@@ -35,3 +35,13 @@
 .call-results{margin-top:8px;color:var(--muted);font-size:11px}.call-results summary{cursor:pointer;color:var(--accent);font-weight:600}.call-results pre{max-width:360px;max-height:220px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;padding:10px;margin:8px 0 0;background:rgba(7,12,22,.72);border:1px solid var(--border);border-radius:8px;color:var(--text);font:11px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace}
 
 .call-contact-linked{color:#75b9a2!important;font-size:9px!important}.contact-card-foot>span:first-child{color:#83a0bd}
+
+.livekit-readiness{display:grid;gap:10px;padding:13px 14px;margin:14px 0;border:1px solid #29394e;border-radius:10px;background:rgba(12,20,32,.72)}
+.livekit-readiness-title{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:1px}
+.livekit-readiness-title b{font-size:11px;color:#dce7f5}
+.livekit-readiness-title span{font-size:8px;letter-spacing:.8px;color:#8296b1}
+.livekit-readiness>div:not(.livekit-readiness-title){display:grid;grid-template-columns:8px minmax(0,1fr) auto;align-items:center;gap:8px;font-size:10px;color:#aabbd0}
+.livekit-readiness>div>i{width:7px;height:7px;border-radius:50%;background:#c58d5b;box-shadow:0 0 0 3px rgba(197,141,91,.12)}
+.livekit-readiness>div>i.ready{background:#56b995;box-shadow:0 0 0 3px rgba(86,185,149,.12)}
+.livekit-readiness strong{font-size:9px;font-weight:600;color:#d6e0ed}
+.livekit-readiness>small{font-size:9px;line-height:1.55;color:#788ba4;border-top:1px solid #223044;padding-top:9px}
