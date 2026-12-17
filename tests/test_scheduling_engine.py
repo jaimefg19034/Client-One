@@ -168,3 +168,59 @@ def test_not_before_must_be_timezone_aware():
             duration_minutes=30,
             not_before=datetime(2026, 12, 21, 8, 0),
         )
+
+
+def test_service_buffers_fit_inside_opening_hours_and_shift_slot_grid():
+    slots = generate_available_slots(
+        opening_hours=weekly(monday=[{"start": "09:00", "end": "12:00"}]),
+        timezone_name="Europe/Madrid",
+        date_from=date(2026, 12, 21),
+        date_to=date(2026, 12, 21),
+        duration_minutes=60,
+        slot_step_minutes=30,
+        buffer_before_minutes=15,
+        buffer_after_minutes=30,
+    )
+    assert [slot["starts_at"] for slot in slots] == [
+        "2026-12-21T08:15:00+00:00",
+        "2026-12-21T08:45:00+00:00",
+        "2026-12-21T09:15:00+00:00",
+    ]
+
+
+def test_service_buffers_are_checked_against_existing_occupied_intervals():
+    slots = generate_available_slots(
+        opening_hours=weekly(monday=[{"start": "09:00", "end": "12:00"}]),
+        timezone_name="Europe/Madrid",
+        date_from=date(2026, 12, 21),
+        date_to=date(2026, 12, 21),
+        duration_minutes=60,
+        slot_step_minutes=30,
+        buffer_before_minutes=15,
+        buffer_after_minutes=15,
+        occupied_intervals=[(
+            datetime(2026, 12, 21, 8, 0, tzinfo=timezone.utc),
+            datetime(2026, 12, 21, 8, 30, tzinfo=timezone.utc),
+        )],
+    )
+    assert [slot["starts_at"] for slot in slots] == [
+        "2026-12-21T08:45:00+00:00",
+        "2026-12-21T09:15:00+00:00",
+    ]
+
+
+@pytest.mark.parametrize("kwargs", [
+    {"buffer_before_minutes": -1},
+    {"buffer_after_minutes": 241},
+    {"buffer_before_minutes": True},
+])
+def test_service_buffer_bounds_are_validated(kwargs):
+    with pytest.raises(ValueError):
+        generate_available_slots(
+            opening_hours=weekly(monday=[{"start": "09:00", "end": "12:00"}]),
+            timezone_name="Europe/Madrid",
+            date_from=date(2026, 12, 21),
+            date_to=date(2026, 12, 21),
+            duration_minutes=30,
+            **kwargs,
+        )
