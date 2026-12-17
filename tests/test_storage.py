@@ -315,3 +315,19 @@ def test_existing_database_migrates_receptionist_profile_columns(tmp_path):
     assert profile["greeting"] == ""
     assert profile["special_instructions"] == ""
     assert profile["after_hours_message"] == ""
+
+
+def test_list_appointments_rejects_reversed_or_empty_time_range(store):
+    org = store.create_organization("Empresa", "appointments-range")
+    with pytest.raises(ValueError, match="starts_before must be later"):
+        store.list_appointments(
+            org["id"],
+            starts_after="2027-01-02T10:00:00+00:00",
+            starts_before="2027-01-02T10:00:00+00:00",
+        )
+    with pytest.raises(ValueError, match="starts_before must be later"):
+        store.list_appointments(
+            org["id"],
+            starts_after="2027-01-03T10:00:00+00:00",
+            starts_before="2027-01-02T10:00:00+00:00",
+        )
