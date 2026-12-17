@@ -1,4 +1,5 @@
 import json
+import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
@@ -282,3 +283,35 @@ def test_concurrent_request_status_changes_are_serialized(store):
         ).fetchone()[0]
     assert event_count == 1
 
+
+
+def test_existing_database_migrates_receptionist_profile_columns(tmp_path):
+    database = tmp_path / "legacy-client-one.sqlite3"
+    with sqlite3.connect(database) as db:
+        db.execute(
+            """CREATE TABLE business_profiles (
+                tenant_id TEXT PRIMARY KEY,
+                sector TEXT NOT NULL DEFAULT 'general',
+                language TEXT NOT NULL DEFAULT 'es-ES',
+                timezone TEXT NOT NULL DEFAULT 'Europe/Madrid',
+                tone TEXT NOT NULL DEFAULT 'profesional y cercano',
+                public_phone TEXT,
+                opening_hours_json TEXT NOT NULL DEFAULT '{}',
+                services_json TEXT NOT NULL DEFAULT '[]',
+                updated_at TEXT NOT NULL
+            )"""
+        )
+
+    store = ClientOneStore(database)
+    owner = store.register_owner(
+        company_name="Empresa migrada",
+        slug="empresa-migrada",
+        email="migracion@example.com",
+        password="a-long-test-password-123",
+    )
+    profile = store.get_profile(owner["organization"]["id"])
+
+    assert profile["assistant_name"] == "Alex"
+    assert profile["greeting"] == ""
+    assert profile["special_instructions"] == ""
+    assert profile["after_hours_message"] == ""
