@@ -114,6 +114,7 @@ def test_builder_call_report_is_room_bound_and_idempotent(monkeypatch, tmp_path)
         assert len(contacts) == 1
         assert contacts[0]["display_name"] == "Ana"
         assert contacts[0]["phone"] == "+34600000000"
+        assert contacts[0]["source"] == "voice_call"
         listed = app.state.store.list_calls(tenant_id)
         assert listed[0]["agent_results"] == payload["results"]
 
@@ -150,6 +151,34 @@ def test_builder_report_does_not_link_ambiguous_or_invalid_caller_phone(monkeypa
         saved = app.state.store.get_call(tenant_id, call["id"])
         assert saved["contact_id"] is None
         assert len(app.state.store.list_contacts(tenant_id)) == 2
+
+
+
+def test_call_contact_link_cannot_cross_tenant(monkeypatch, tmp_path):
+    monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "call-contact-tenant.sqlite3"))
+
+    with TestClient(app):
+        tenant_a, call_a = setup_room(app.state.store)
+        owner_b = app.state.store.register_owner(
+            company_name="Otra empresa",
+            slug="otra-empresa-call-contact",
+            email="otra-call-contact@example.com",
+            password="another-long-test-password-123",
+        )
+        tenant_b = owner_b["organization"]["id"]
+        foreign_contact = app.state.store.create_contact(
+            tenant_b, display_name="No pertenece", phone="+34600111222"
+        )
+        with app.state.store._connect() as db:
+            try:
+                db.execute(
+                    "UPDATE calls SET contact_id=? WHERE id=? AND tenant_id=?",
+                    (foreign_contact["id"], call_a["id"], tenant_a),
+                )
+            except Exception as exc:
+                assert "same tenant" in str(exc)
+            else:
+                raise AssertionError("cross-tenant call contact link was accepted")
 
 
 def test_builder_context_uses_only_server_injected_room_header(monkeypatch, tmp_path):
