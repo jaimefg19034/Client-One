@@ -117,6 +117,10 @@ def test_builder_creates_and_links_caller_contact_idempotently(monkeypatch, tmp_
         assert created.json()["linked"] is True
         saved_call = app.state.store.get_call(tenant_id, call["id"])
         assert saved_call["contact_id"] == created.json()["id"]
+        assert saved_call["contact_name"] == "Carlos Ruiz"
+        assert saved_call["contact_phone"] == "+34 600 222 333"
+        listed_call = app.state.store.list_calls(tenant_id)[0]
+        assert listed_call["contact_name"] == "Carlos Ruiz"
 
         retry = client.post(path, headers=builder_headers(), json=payload)
         assert retry.status_code == 200
