@@ -450,3 +450,82 @@ def test_service_availability_rejects_missing_or_inactive_service(api):
         "service_id": service["id"],
     })
     assert inactive.status_code == 404
+
+
+
+def test_service_availability_uses_capacity_across_resources(api):
+    client, store, tenant_id, headers, owner = api
+    store.update_profile(
+        tenant_id,
+        opening_hours={
+            "monday": [{"start": "09:00", "end": "11:00"}],
+            "tuesday": [], "wednesday": [], "thursday": [],
+            "friday": [], "saturday": [], "sunday": [],
+        },
+    )
+    service = client.app.state.services.create(
+        tenant_id, name="Instalación", description=None, duration_minutes=60,
+        actor_user_id=owner["user"]["id"],
+    )
+    resources = client.app.state.resources
+    first = resources.create(
+        tenant_id, name="Técnico A", kind="technician",
+        actor_user_id=owner["user"]["id"],
+    )
+    resources.create(
+        tenant_id, name="Técnico B", kind="technician",
+        actor_user_id=owner["user"]["id"],
+    )
+    store.create_appointment(
+        tenant_id, service_id=service["id"],
+        starts_at="2027-01-04T08:00:00+00:00",
+        ends_at="2027-01-04T09:00:00+00:00",
+    )
+    response = client.get(
+        f"/api/v1/organizations/{tenant_id}/calendar/availability",
+        headers=headers,
+        params={
+            "date_from": "2027-01-04", "date_to": "2027-01-04",
+            "service_id": service["id"], "slot_step_minutes": 60,
+        },
+    )
+    assert response.status_code == 200
+    data = response.json()
+    assert data["resource_scope"] == "eligible_resources"
+    assert [slot["available_resource_count"] for slot in data["slots"]] == [1, 2]
+    assert all("resource_id" not in slot for slot in data["slots"])
+
+
+def test_service_availability_returns_no_slots_when_all_eligible_resources_are_busy(api):
+    client, store, tenant_id, headers, owner = api
+    store.update_profile(
+        tenant_id,
+        opening_hours={
+            "monday": [{"start": "09:00", "end": "10:00"}],
+            "tuesday": [], "wednesday": [], "thursday": [],
+            "friday": [], "saturday": [], "sunday": [],
+        },
+    )
+    service = client.app.state.services.create(
+        tenant_id, name="Revisión", description=None, duration_minutes=60,
+        actor_user_id=owner["user"]["id"],
+    )
+    client.app.state.resources.create(
+        tenant_id, name="Técnico único", kind="technician",
+        actor_user_id=owner["user"]["id"],
+    )
+    store.create_appointment(
+        tenant_id, service_id=service["id"],
+        starts_at="2027-01-04T08:00:00+00:00",
+        ends_at="2027-01-04T09:00:00+00:00",
+    )
+    response = client.get(
+        f"/api/v1/organizations/{tenant_id}/calendar/availability",
+        headers=headers,
+        params={
+            "date_from": "2027-01-04", "date_to": "2027-01-04",
+            "service_id": service["id"], "slot_step_minutes": 60,
+        },
+    )
+    assert response.status_code == 200
+    assert response.json()["slots"] == []
