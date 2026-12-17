@@ -109,6 +109,11 @@ def test_builder_call_report_is_room_bound_and_idempotent(monkeypatch, tmp_path)
         assert saved["agent_job_id"] == payload["job_id"]
         assert saved["agent_results"] == payload["results"]
         assert saved["ended_at"] == payload["ended_at"]
+        assert saved["contact_id"]
+        contacts = app.state.store.list_contacts(tenant_id)
+        assert len(contacts) == 1
+        assert contacts[0]["display_name"] == "Ana"
+        assert contacts[0]["phone"] == "+34600000000"
         listed = app.state.store.list_calls(tenant_id)
         assert listed[0]["agent_results"] == payload["results"]
 
@@ -119,6 +124,32 @@ def test_builder_call_report_is_room_bound_and_idempotent(monkeypatch, tmp_path)
         changed = {**payload, "summary": "Different report"}
         conflict = client.post(path, headers=builder_headers(), json=changed)
         assert conflict.status_code == 409
+
+
+
+def test_builder_report_does_not_link_ambiguous_or_invalid_caller_phone(monkeypatch, tmp_path):
+    monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "builder-report-ambiguous.sqlite3"))
+    monkeypatch.setenv("CLIENT_ONE_AGENT_BUILDER_SECRET", SECRET)
+
+    with TestClient(app) as client:
+        tenant_id, call = setup_room(app.state.store)
+        app.state.store.create_contact(tenant_id, display_name="Ana", phone="+34 600 111 222")
+        app.state.store.create_contact(tenant_id, display_name="Ana duplicada", phone="34600111222")
+        payload = {
+            "job_id": "job-ambiguous-001",
+            "room": "builder-room-123",
+            "summary": "Consulta general.",
+            "results": {"caller": {"name": "Ana", "phone": "+34600111222"}},
+        }
+        response = client.post(
+            "/internal/v1/livekit/builder/report",
+            headers=builder_headers(),
+            json=payload,
+        )
+        assert response.status_code == 200
+        saved = app.state.store.get_call(tenant_id, call["id"])
+        assert saved["contact_id"] is None
+        assert len(app.state.store.list_contacts(tenant_id)) == 2
 
 
 def test_builder_context_uses_only_server_injected_room_header(monkeypatch, tmp_path):
