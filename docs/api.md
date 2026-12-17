@@ -13,6 +13,7 @@ The API is an early development surface, not a production-ready public service. 
 | POST | `/internal/v1/livekit/builder/report` | Authenticated Agent Builder end-of-call summary and structured results; room bound by trusted metadata header |
 | POST | `/internal/v1/livekit/builder/contacts/lookup` | Authenticated exact caller-phone lookup within the room-bound tenant |
 | POST | `/internal/v1/livekit/builder/contacts/confirm` | Link a lookup result after caller confirmation; tenant and call are room-bound |
+| POST | `/internal/v1/livekit/builder/contacts` | Create or resolve a caller contact for the active room-bound call |
 
 ## Private routes
 
