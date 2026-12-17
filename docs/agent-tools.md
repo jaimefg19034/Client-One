@@ -21,6 +21,10 @@ The receptionist fields are configured per tenant through the company profile. T
 
 The Builder can call `POST /internal/v1/livekit/builder/contacts/lookup` after the caller supplies a callback number. It performs an exact digit-normalized match only inside the tenant resolved from the trusted room, returning a minimal contact card or an explicit not-found/ambiguous result. A match is not linked to the call yet. After the caller verbally confirms that the returned name is theirs, call `POST /internal/v1/livekit/builder/contacts/confirm` with the returned `contact_id`. The server verifies tenant ownership, links the call, and backfills any requests or appointments already created during that call. Do not send the full contact directory to the model, and do not infer a caller's identity from an unverified phone number.
 
+### `create_contact(display_name, phone, email?)`
+
+The Builder can call `POST /internal/v1/livekit/builder/contacts` after the caller explicitly agrees to leave details for follow-up. A new phone number creates and links a `voice_call` contact to the active call, and any earlier requests/bookings from that call are linked in the same transaction. The operation is retry-safe: repeating the same phone on the same call returns the already linked contact. If the phone matches an existing tenant contact, the endpoint does not link or overwrite it; it returns `requires_confirmation` and the existing contact card. The agent must ask the caller to confirm that name, then call `confirm_contact(contact_id)`. Ambiguous matches are never linked automatically.
+
 ### `create_service_request(...)`
 
 Accepts:
