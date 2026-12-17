@@ -45,3 +45,24 @@
 .livekit-readiness>div>i.ready{background:#56b995;box-shadow:0 0 0 3px rgba(86,185,149,.12)}
 .livekit-readiness strong{font-size:9px;font-weight:600;color:#d6e0ed}
 .livekit-readiness>small{font-size:9px;line-height:1.55;color:#788ba4;border-top:1px solid #223044;padding-top:9px}
+
+.voice-test-panel{display:grid;gap:12px;padding:14px;margin:14px 0;border:1px solid #30445e;border-radius:11px;background:linear-gradient(145deg,rgba(22,39,61,.9),rgba(12,20,32,.92))}
+.voice-test-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.voice-test-heading h3{margin:4px 0 4px;font-size:15px;color:#e3edf9}
+.voice-test-heading p{margin:0;color:#8497b1;font-size:9px;line-height:1.55;max-width:290px}
+.voice-test-state{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;font-size:8px;letter-spacing:.7px;color:#9aa9bd}
+.voice-test-state i{width:6px;height:6px;border-radius:50%;background:#73839a}
+.voice-test-state.is-active i{background:#56c49a;box-shadow:0 0 0 4px #56c49a20}
+.voice-test-state.is-pending i{background:#d4a15f;box-shadow:0 0 0 4px #d4a15f20}
+.voice-test-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.voice-test-controls button:disabled{opacity:.5;cursor:not-allowed;transform:none}
+.voice-test-live{display:grid;gap:8px;padding:10px;border:1px solid #2b4058;border-radius:8px;background:#0a1320}
+.voice-test-indicator{display:flex;align-items:center;gap:7px;color:#9db4d0;font-size:9px}
+.voice-test-wave{height:28px;display:flex;align-items:center;justify-content:center;gap:3px;overflow:hidden}
+.voice-test-wave i{display:block;width:3px;height:var(--h,9px);border-radius:4px;background:#5a9ae8;opacity:.85;animation:voice-wave 900ms ease-in-out infinite alternate}
+.voice-test-wave i:nth-child(3n){--h:20px;animation-delay:-.4s}.voice-test-wave i:nth-child(3n + 1){--h:13px;animation-delay:-.7s}.voice-test-wave i:nth-child(4n){--h:25px;animation-delay:-.2s}
+@keyframes voice-wave{from{transform:scaleY(.35);opacity:.45}to{transform:scaleY(1);opacity:1}}
+.voice-test-live>small,.voice-test-hint{font-size:8px;line-height:1.5;color:#788ba4}
+.voice-test-error{display:flex;align-items:flex-start;gap:7px;padding:9px;border:1px solid #654047;border-radius:7px;background:#291a21;color:#e6a2a2;font-size:9px;line-height:1.5}
+.voice-test-audio{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.spin{animation:voice-spin 1s linear infinite}@keyframes voice-spin{to{transform:rotate(360deg)}}
