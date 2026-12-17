@@ -27,6 +27,7 @@ type Props = {
 
 export default function VoiceTest({ config, tenantId, connected, sessionReady, onFinished }: Props) {
   const roomRef = useRef<Room | null>(null);
+  const disposedRef = useRef(false);
   const audioContainerRef = useRef<HTMLDivElement | null>(null);
   const [status, setStatus] = useState<'idle' | 'starting' | 'waiting' | 'active' | 'ending' | 'error'>('idle');
   const [agentConnected, setAgentConnected] = useState(false);
@@ -36,7 +37,9 @@ export default function VoiceTest({ config, tenantId, connected, sessionReady, o
   const [error, setError] = useState('');
 
   useEffect(() => {
+    disposedRef.current = false;
     return () => {
+      disposedRef.current = true;
       const room = roomRef.current;
       roomRef.current = null;
       if (room) void room.disconnect();
@@ -56,24 +59,29 @@ export default function VoiceTest({ config, tenantId, connected, sessionReady, o
         orgPath(tenantId, '/livekit/session'),
         { method: 'POST' },
       );
+      if (disposedRef.current) return;
       setCallId(session.call_id);
       const room = new Room({ adaptiveStream: true, dynacast: true });
       roomRef.current = room;
 
       room.on(RoomEvent.ParticipantConnected, () => {
+        if (disposedRef.current) return;
         setAgentConnected(true);
         setStatus('active');
       });
       room.on(RoomEvent.ParticipantDisconnected, () => {
+        if (disposedRef.current) return;
         setAgentConnected(room.remoteParticipants.size > 0);
         if (room.remoteParticipants.size === 0) setStatus('waiting');
       });
       room.registerTextStreamHandler('lk.transcription', async (reader, participantInfo) => {
+        if (disposedRef.current) return;
         const streamId = reader.info.id;
         const speaker: TranscriptEntry['speaker'] =
           participantInfo.identity === room.localParticipant.identity ? 'Tú' : 'Recepcionista';
         try {
           for await (const chunk of reader) {
+            if (disposedRef.current) return;
             setTranscript((current) => {
               const existing = current.findIndex((entry) => entry.id === streamId);
               if (existing < 0) return [...current, { id: streamId, speaker, text: chunk }].slice(-40);
@@ -87,7 +95,7 @@ export default function VoiceTest({ config, tenantId, connected, sessionReady, o
         }
       });
       room.on(RoomEvent.TrackSubscribed, (track) => {
-        if (track.kind !== Track.Kind.Audio) return;
+        if (disposedRef.current || track.kind !== Track.Kind.Audio) return;
         const element = track.attach();
         element.autoplay = true;
         element.setAttribute('playsinline', 'true');
@@ -95,10 +103,12 @@ export default function VoiceTest({ config, tenantId, connected, sessionReady, o
         void element.play().catch(() => undefined);
       });
       room.on(RoomEvent.TrackUnsubscribed, (track) => {
+        if (disposedRef.current) return;
         track.detach().forEach((element) => element.remove());
       });
       room.on(RoomEvent.Disconnected, () => {
         roomRef.current = null;
+        if (disposedRef.current) return;
         audioContainerRef.current?.replaceChildren();
         setAgentConnected(false);
         setMicEnabled(false);
@@ -108,11 +118,13 @@ export default function VoiceTest({ config, tenantId, connected, sessionReady, o
 
       await room.connect(session.server_url, session.participant_token);
       await room.localParticipant.setMicrophoneEnabled(true);
+      if (disposedRef.current) return;
       setMicEnabled(true);
       const hasAgent = room.remoteParticipants.size > 0;
       setAgentConnected(hasAgent);
       setStatus(hasAgent ? 'active' : 'waiting');
     } catch (cause) {
+      if (disposedRef.current) return;
       const room = roomRef.current;
       roomRef.current = null;
       if (room) await room.disconnect().catch(() => undefined);
