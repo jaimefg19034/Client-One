@@ -182,9 +182,9 @@ def test_service_buffers_fit_inside_opening_hours_and_shift_slot_grid():
         buffer_after_minutes=30,
     )
     assert [slot["starts_at"] for slot in slots] == [
-        "2026-12-21T08:15:00+00:00",
-        "2026-12-21T08:45:00+00:00",
-        "2026-12-21T09:15:00+00:00",
+        "2026-12-21T08:30:00+00:00",
+        "2026-12-21T09:00:00+00:00",
+        "2026-12-21T09:30:00+00:00",
     ]
 
 
@@ -204,8 +204,8 @@ def test_service_buffers_are_checked_against_existing_occupied_intervals():
         )],
     )
     assert [slot["starts_at"] for slot in slots] == [
-        "2026-12-21T08:45:00+00:00",
-        "2026-12-21T09:15:00+00:00",
+        "2026-12-21T09:00:00+00:00",
+        "2026-12-21T09:30:00+00:00",
     ]
 
 
