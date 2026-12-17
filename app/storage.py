@@ -1069,9 +1069,13 @@ class ClientOneStore:
                     json.dumps(
                         {
                             "appointment_id": appointment_id,
+                            "service_id": service_id,
+                            "service_name": clean_service,
+                            "duration_minutes": duration_snapshot,
+                            "buffer_before_minutes": buffer_before,
+                            "buffer_after_minutes": buffer_after,
                             "starts_at": start,
                             "ends_at": end,
-                            "service_name": clean_service,
                         },
                         ensure_ascii=False,
                     ),
@@ -1196,6 +1200,10 @@ class ClientOneStore:
                     json.dumps(
                         {
                             "appointment_id": appointment_id,
+                            "service_id": current["service_id"],
+                            "duration_minutes": current["duration_minutes"],
+                            "buffer_before_minutes": buffer_before,
+                            "buffer_after_minutes": buffer_after,
                             "previous_starts_at": current["starts_at"],
                             "previous_ends_at": current["ends_at"],
                             "starts_at": start,
