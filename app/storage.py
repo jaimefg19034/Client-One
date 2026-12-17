@@ -807,6 +807,54 @@ class ClientOneStore:
         item["agent_results"] = json.loads(raw_results) if raw_results else None
         return item
 
+    def link_livekit_call_contact(
+        self, room_name: str, contact_id: str
+    ) -> dict[str, Any]:
+        """Link a caller-confirmed tenant contact to the active room's call."""
+        clean_room = room_name.strip()
+        clean_contact = contact_id.strip()
+        if not clean_room or len(clean_room) > 128:
+            raise ValueError("invalid room name")
+        if not clean_contact or len(clean_contact) > 128:
+            raise ValueError("invalid contact id")
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            binding = db.execute(
+                """SELECT b.tenant_id,b.call_id,c.outcome,c.contact_id
+                   FROM livekit_room_bindings b
+                   JOIN calls c ON c.id=b.call_id AND c.tenant_id=b.tenant_id
+                   WHERE b.room_name=?""",
+                (clean_room,),
+            ).fetchone()
+            if binding is None:
+                raise NotFoundError("LiveKit room is not mapped")
+            if binding["outcome"] != "in_progress":
+                raise ConflictError("call is no longer active")
+            contact = db.execute(
+                """SELECT id,display_name,phone,email FROM contacts
+                   WHERE id=? AND tenant_id=?""",
+                (clean_contact, binding["tenant_id"]),
+            ).fetchone()
+            if contact is None:
+                raise NotFoundError("contact not found")
+            if binding["contact_id"] not in (None, clean_contact):
+                raise ConflictError("call is already linked to another contact")
+            db.execute(
+                "UPDATE calls SET contact_id=? WHERE id=? AND tenant_id=?",
+                (clean_contact, binding["call_id"], binding["tenant_id"]),
+            )
+            db.execute(
+                """UPDATE service_requests SET contact_id=?
+                   WHERE tenant_id=? AND call_id=? AND contact_id IS NULL""",
+                (clean_contact, binding["tenant_id"], binding["call_id"]),
+            )
+            db.execute(
+                """UPDATE appointments SET contact_id=?
+                   WHERE tenant_id=? AND call_id=? AND contact_id IS NULL""",
+                (clean_contact, binding["tenant_id"], binding["call_id"]),
+            )
+        return dict(contact)
+
     def record_livekit_call_report(
         self,
         room_name: str,
