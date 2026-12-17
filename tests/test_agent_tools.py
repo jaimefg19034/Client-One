@@ -228,3 +228,10 @@ def test_business_status_does_not_assume_open_when_schedule_is_unconfigured():
     )
     assert status["schedule_configured"] is False
     assert status["is_open"] is None
+
+
+def test_business_status_rejects_naive_datetime():
+    with pytest.raises(ValueError, match="timezone-aware"):
+        calculate_business_status(
+            {}, "Europe/Madrid", now=datetime(2026, 12, 14, 10, 0)
+        )
