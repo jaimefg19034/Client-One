@@ -15,10 +15,11 @@ type Props = {
   config: Config;
   tenantId: string;
   connected: boolean;
+  sessionReady: boolean;
   onFinished: () => void;
 };
 
-export default function VoiceTest({ config, tenantId, connected, onFinished }: Props) {
+export default function VoiceTest({ config, tenantId, connected, sessionReady, onFinished }: Props) {
   const roomRef = useRef<Room | null>(null);
   const audioContainerRef = useRef<HTMLDivElement | null>(null);
   const [status, setStatus] = useState<'idle' | 'starting' | 'waiting' | 'active' | 'ending' | 'error'>('idle');
@@ -36,7 +37,7 @@ export default function VoiceTest({ config, tenantId, connected, onFinished }: P
   }, []);
 
   const start = async () => {
-    if (!connected || !tenantId || status === 'starting' || roomRef.current) return;
+    if (!connected || !sessionReady || !tenantId || status === 'starting' || roomRef.current) return;
     setStatus('starting');
     setError('');
     setAgentConnected(false);
@@ -139,7 +140,7 @@ export default function VoiceTest({ config, tenantId, connected, onFinished }: P
       </div>
       <div className="voice-test-controls">
         {!active && status !== 'starting' ? (
-          <button className="primary-button" onClick={start} disabled={!connected}>
+          <button className="primary-button" onClick={start} disabled={!connected || !sessionReady}>
             <PhoneCall size={15}/> Iniciar llamada de prueba
           </button>
         ) : status === 'starting' ? (
@@ -162,6 +163,7 @@ export default function VoiceTest({ config, tenantId, connected, onFinished }: P
       </div>}
       {status === 'error' && <div className="voice-test-error"><AlertCircle size={15}/><span>{error}</span></div>}
       {!connected && <small className="voice-test-hint">Conecta primero la API de Client One para iniciar una sesión.</small>}
+      {connected && !sessionReady && <small className="voice-test-hint">Falta configurar LIVEKIT_URL, LIVEKIT_API_KEY, LIVEKIT_API_SECRET o LIVEKIT_AGENT_NAME en el backend.</small>}
       <small className="voice-test-hint">La prueba crea una sesión LiveKit real y puede consumir créditos de inferencia. No realiza una llamada telefónica.</small>
       <div ref={audioContainerRef} className="voice-test-audio" aria-hidden="true"/>
     </section>
