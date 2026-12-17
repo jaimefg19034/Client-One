@@ -37,6 +37,15 @@ All tools use the two shared headers.
 - JSON body: `phone` (string, required)
 - Use only when the caller explicitly supplies a callback number and an existing record would help. Exact match within the current tenant only. A match is not proof of identity; confirm naturally. The response includes `contact_id`, which is only for the next confirmation tool and must never be read aloud.
 
+### create_contact
+- Method: POST
+- URL: `https://YOUR_PUBLIC_API/internal/v1/livekit/builder/contacts`
+- JSON body:
+  - `display_name` string, required, max 160
+  - `phone` string, required, max 40
+  - `email` string, optional, max 254
+- Call only after the caller explicitly agrees to leave their details for follow-up. A new phone is created and linked to this call. If the phone matches an existing contact, the response asks for confirmation instead of linking it automatically.
+
 ### confirm_contact
 - Method: POST
 - URL: `https://YOUR_PUBLIC_API/internal/v1/livekit/builder/contacts/confirm`
@@ -82,7 +91,7 @@ Add the same shared headers. The documented LiveKit Builder payload includes `jo
 
 > Write a concise, factual operational summary in Spanish. Include the reason for calling, relevant facts, requested action, whether a service request or appointment was actually created, and unresolved points. Never state that an action succeeded unless a tool result confirms it. Avoid unnecessary sensitive personal data.
 
-If using Structured data collection, define an optional single-answer object field `caller` with `name` (string), `phone` (string), and `email` (string). Collect only what is needed for follow-up; email should not be required. The report creates a new contact only when the phone has no existing tenant-local match. Existing contacts are never linked or modified merely because the phone matches: the agent must first use lookup_contact and receive the caller's explicit confirmation through confirm_contact. Ambiguous matches remain unlinked. Voice-created requests and appointments inherit the linked contact.
+Keep the agent in Free-form conversation mode for natural reception; do not turn contact capture into a required form. The `create_contact` tool handles consent-based contact capture during the call. Structured data collection is optional and should not make personal fields mandatory. Existing contacts are never linked or modified merely because a phone matches; the caller must explicitly confirm the matched name. Voice-created requests and appointments inherit the linked contact.
 
 ## Instructions to add to the agent
 
@@ -95,7 +104,7 @@ If business_status.is_open is false, follow after_hours_message and do not imply
 
 Speak naturally and briefly. Ask one question at a time. Do not repeat information the caller already gave. Never invent prices, opening hours, service durations, availability, policies or business capabilities. If a fact is not in the business context, say you cannot confirm it.
 
-When a caller gives a callback number, use lookup_contact if an existing record would help. A match is a possible customer record, not proof of identity. Read the matched name naturally and ask the caller to confirm. Only after explicit confirmation call confirm_contact with the returned contact_id. If the caller does not confirm, do not link the record or rely on its personal details. Never read the contact ID aloud.
+When a caller asks the business to contact them later, ask for their name and callback number and obtain permission to record those details. Then call create_contact. If it returns a new linked contact, continue. If it returns requires_confirmation, read the matched name naturally and ask whether that is the caller; only after explicit confirmation call confirm_contact with the returned contact_id. If the result is ambiguous or the caller does not confirm, do not link an existing record. Never read contact IDs aloud.
 
 Create a service request only after the caller clearly asks the business to take action and you have enough information. Read back the essential details first. If the tool fails, say you could not register it. Success means only that the request was recorded.
 
