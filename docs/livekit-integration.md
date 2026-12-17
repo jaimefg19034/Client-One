@@ -75,6 +75,10 @@ Call summaries are trimmed, limited to 2,000 characters, and reject control char
 
 No LiveKit credentials, webhook URLs, or external services are configured by this document.
 
+## Realtime transcript in browser test
+
+The browser voice test registers a handler for LiveKit's `lk.transcription` text stream topic and renders caller and receptionist speech as it arrives. This uses the current text-stream API rather than the deprecated `TranscriptionReceived` event. The transcript exists only in the browser test session and is not persisted; LiveKit text streams are realtime transport, not long-term storage. Production phone calls are not joined by the dashboard browser, so their durable interface record remains the authenticated end-of-call summary and structured results until a separate server-side transcript pipeline is designed and privacy-reviewed.
+
 ## Browser voice test
 
 The authenticated dashboard can request a short-lived participant token from `POST /api/v1/organizations/{tenant_id}/livekit/session` and connect from the browser using the LiveKit JavaScript SDK. The browser never receives the LiveKit API key or API secret. Starting a test is an explicit user action, requires microphone permission, and may consume LiveKit inference credits. It is a browser voice session, not a telephone call.
