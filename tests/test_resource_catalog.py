@@ -133,3 +133,20 @@ def test_duplicate_ids_and_unknown_service_are_rejected(tmp_path):
         )
     with pytest.raises(LookupError):
         resources.get(tenant, "missing-resource")
+
+
+
+def test_service_without_explicit_resource_mapping_keeps_all_active_resources_eligible(tmp_path):
+    _, _, resources, owner, service = setup_catalog(tmp_path)
+    tenant = owner["organization"]["id"]
+    one = resources.create(
+        tenant, name="Técnico libre", kind="technician",
+        actor_user_id=owner["user"]["id"],
+    )
+    two = resources.create(
+        tenant, name="Vehículo libre", kind="vehicle",
+        actor_user_id=owner["user"]["id"],
+    )
+    assert {item["id"] for item in resources.eligible_for_service(tenant, service["id"])} == {
+        one["id"], two["id"]
+    }
