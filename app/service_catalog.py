@@ -88,6 +88,29 @@ class ServiceCatalogStore:
                    ON service_catalog(tenant_id, active, name)"""
             )
 
+            # Additive snapshot columns keep existing databases compatible.
+            # Appointment buffers are snapshotted at booking time so later edits
+            # to a service definition cannot rewrite an existing commitment.
+            appointment_columns = {
+                row["name"] for row in db.execute("PRAGMA table_info(appointments)")
+            }
+            if appointment_columns:
+                additions = {
+                    "service_id": "TEXT",
+                    "duration_minutes": "INTEGER",
+                    "buffer_before_minutes": "INTEGER NOT NULL DEFAULT 0",
+                    "buffer_after_minutes": "INTEGER NOT NULL DEFAULT 0",
+                }
+                for column, declaration in additions.items():
+                    if column not in appointment_columns:
+                        db.execute(
+                            f"ALTER TABLE appointments ADD COLUMN {column} {declaration}"
+                        )
+                db.execute(
+                    """CREATE INDEX IF NOT EXISTS idx_appointments_tenant_service
+                       ON appointments(tenant_id, service_id, status)"""
+                )
+
     @staticmethod
     def _serialize(row: sqlite3.Row) -> dict[str, Any]:
         item = dict(row)
