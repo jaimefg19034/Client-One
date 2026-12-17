@@ -1026,6 +1026,8 @@ class ClientOneStore:
                 buffer_after = 0
             occupied_start = (start_dt - timedelta(minutes=buffer_before)).isoformat()
             occupied_end = (end_dt + timedelta(minutes=buffer_after)).isoformat()
+            if datetime.fromisoformat(occupied_start) <= datetime.now(timezone.utc):
+                raise ValueError("service preparation window must be in the future")
 
             self._validate_appointment_business_hours(
                 db, tenant_id, occupied_start, occupied_end
@@ -1168,6 +1170,8 @@ class ClientOneStore:
             buffer_after = current["buffer_after_minutes"] or 0
             occupied_start = (start_dt - timedelta(minutes=buffer_before)).isoformat()
             occupied_end = (end_dt + timedelta(minutes=buffer_after)).isoformat()
+            if datetime.fromisoformat(occupied_start) <= datetime.now(timezone.utc):
+                raise ValueError("service preparation window must be in the future")
             self._validate_appointment_business_hours(
                 db, tenant_id, occupied_start, occupied_end
             )
