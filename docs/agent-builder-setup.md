@@ -82,7 +82,7 @@ Add the same shared headers. The documented LiveKit Builder payload includes `jo
 
 > Write a concise, factual operational summary in Spanish. Include the reason for calling, relevant facts, requested action, whether a service request or appointment was actually created, and unresolved points. Never state that an action succeeded unless a tool result confirms it. Avoid unnecessary sensitive personal data.
 
-If using Structured data collection, define an optional single-answer object field `caller` with `name` (string), `phone` (string), and `email` (string). Collect only what is needed for follow-up; email should not be required. The report links or creates a contact only when a valid phone has exactly one tenant-local match or no existing match. Ambiguous matches remain unlinked. Voice-created requests and appointments inherit the linked contact.
+If using Structured data collection, define an optional single-answer object field `caller` with `name` (string), `phone` (string), and `email` (string). Collect only what is needed for follow-up; email should not be required. The report creates a new contact only when the phone has no existing tenant-local match. Existing contacts are never linked or modified merely because the phone matches: the agent must first use lookup_contact and receive the caller's explicit confirmation through confirm_contact. Ambiguous matches remain unlinked. Voice-created requests and appointments inherit the linked contact.
 
 ## Instructions to add to the agent
 
