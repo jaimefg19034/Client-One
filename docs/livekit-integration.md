@@ -75,6 +75,12 @@ Call summaries are trimmed, limited to 2,000 characters, and reject control char
 
 No LiveKit credentials, webhook URLs, or external services are configured by this document.
 
+## Browser voice test
+
+The authenticated dashboard can request a short-lived participant token from `POST /api/v1/organizations/{tenant_id}/livekit/session` and connect from the browser using the LiveKit JavaScript SDK. The browser never receives the LiveKit API key or API secret. Starting a test is an explicit user action, requires microphone permission, and may consume LiveKit inference credits. It is a browser voice session, not a telephone call.
+
+The dashboard reads `GET /api/v1/organizations/{tenant_id}/integrations/livekit` to show non-secret readiness flags. `session_dispatch_ready` means the backend has the four dispatch settings; `builder_tools_ready_on_api` means the API has the shared Builder secret. Neither flag proves the Builder agent is deployed or that its Cloud HTTP tools and end-of-call endpoint have been configured. Those remain explicitly unverified until a real end-to-end call succeeds.
+
 ## Client One interface synchronization
 
 - The authenticated Calls API now returns each call's Builder summary and structured `agent_results`.
