@@ -1051,18 +1051,26 @@ class ClientOneStore:
                     ).fetchone()["total"]
                     if assigned:
                         candidates = db.execute(
-                            """SELECT r.id FROM schedulable_resources r
+                            """SELECT r.id,
+                                      (SELECT COUNT(*) FROM appointments a
+                                       WHERE a.tenant_id=r.tenant_id
+                                         AND a.resource_id=r.id AND a.status='scheduled') AS load
+                               FROM schedulable_resources r
                                JOIN service_resource_eligibility e
                                  ON e.resource_id=r.id AND e.tenant_id=r.tenant_id
                                WHERE e.tenant_id=? AND e.service_id=? AND r.active=1
-                               ORDER BY r.kind,r.name COLLATE NOCASE,r.id""",
+                               ORDER BY load,r.kind,r.name COLLATE NOCASE,r.id""",
                             (tenant_id, service_id),
                         ).fetchall()
                     else:
                         candidates = db.execute(
-                            """SELECT id FROM schedulable_resources WHERE tenant_id=? AND active=1
-                                 AND kind='technician'
-                               ORDER BY name COLLATE NOCASE,id""", (tenant_id,)
+                            """SELECT r.id,
+                                      (SELECT COUNT(*) FROM appointments a
+                                       WHERE a.tenant_id=r.tenant_id
+                                         AND a.resource_id=r.id AND a.status='scheduled') AS load
+                               FROM schedulable_resources r
+                               WHERE r.tenant_id=? AND r.active=1 AND r.kind='technician'
+                               ORDER BY load,r.name COLLATE NOCASE,r.id""", (tenant_id,)
                         ).fetchall()
                     if candidates:
                         for candidate in candidates:
