@@ -141,3 +141,10 @@ This is the first booking primitive, not a complete calendar integration: busine
 - Telephony, external calendar/CRM integrations and a web dashboard.
 
 Do not expose this API to the public Internet until the production gates in [architecture.md](architecture.md) are completed and independently reviewed.
+
+
+## Resource-aware service bookings
+
+Service-based appointment creation now automatically assigns an eligible active resource when the tenant has an active resource pool. The selected `resource_id` is returned in the authenticated dashboard/API response, but it is never accepted from the public booking payload or LiveKit model arguments. Allocation and conflict checks are serialized in the same database transaction. Explicit service-resource eligibility rules are enforced; absent an explicit rule, all active tenant resources are eligible. Existing appointments with no resource assignment block all resources for compatibility. Rescheduling retains the assigned resource.
+
+Service availability previews merge the calendars of eligible resources and return `available_resource_count` for each unique time. They never expose resource IDs and do not reserve capacity. Appointment creation must still be treated as the final availability check. All resources currently inherit company opening hours and company-wide date exceptions; individual shifts, absences and travel buffers are not yet modelled. Tenants without active resources retain the legacy tenant-wide calendar.
