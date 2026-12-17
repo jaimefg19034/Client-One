@@ -740,6 +740,7 @@ async def create_builder_appointment(
                 starts_at=starts_at,
                 ends_at=ends_at,
                 call_id=room_context["call_id"],
+                contact_id=room_context.get("contact_id"),
                 notes=payload.notes,
                 idempotency_key=idempotency_key,
             )
