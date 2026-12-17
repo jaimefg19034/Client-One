@@ -132,7 +132,30 @@ function App() {
     if (!modal) return;
     setSaving(true);
     try {
-      if (!connected) throw new Error('Conecta una cuenta real para guardar cambios. El modo de demostración no modifica datos.');
+      if (!connected) {
+        const createdAt = new Date().toISOString();
+        const demoId = (prefix: string) => 'DEMO-' + prefix + '-' + Date.now().toString().slice(-6);
+        if (modal === 'request') {
+          if (!String(draft.category || '').trim() || !String(draft.description || '').trim()) throw new Error('Indica una categoría y describe la solicitud.');
+          setRequests(current => [{ id: demoId('SR'), category: String(draft.category).trim(), description: String(draft.description).trim(), urgency: draft.urgency || 'normal', status: 'waiting', created_at: createdAt, contact_name: 'Cliente de prueba' }, ...current]);
+        } else if (modal === 'contact') {
+          if (!String(draft.display_name || '').trim()) throw new Error('El nombre del contacto es obligatorio.');
+          setContacts(current => [{ id: demoId('CT'), display_name: String(draft.display_name).trim(), phone: draft.phone || '', email: draft.email || '' }, ...current]);
+        } else if (modal === 'service') {
+          const duration = Number(draft.duration_minutes);
+          if (!String(draft.name || '').trim() || !Number.isFinite(duration) || duration < 5) throw new Error('Indica un servicio y una duración válida de al menos 5 minutos.');
+          setServices(current => [{ id: demoId('SV'), name: String(draft.name).trim(), description: draft.description || '', duration_minutes: duration, buffer_before_minutes: Number(draft.buffer_before_minutes || 0), buffer_after_minutes: Number(draft.buffer_after_minutes || 0), active: true }, ...current]);
+        } else if (modal === 'appointment') {
+          const start = new Date(draft.starts_at);
+          const duration = Number(draft.duration_minutes || 60);
+          if (!String(draft.service_name || '').trim() || Number.isNaN(start.getTime()) || start.getTime() <= Date.now() || !Number.isFinite(duration) || duration < 5) throw new Error('Indica un servicio, una fecha futura y una duración válida.');
+          const end = new Date(start.getTime() + duration * 60000);
+          setAppointments(current => [{ id: demoId('AP'), service_name: String(draft.service_name).trim(), starts_at: start.toISOString(), ends_at: end.toISOString(), status: 'scheduled', contact_name: 'Cliente de prueba', notes: draft.notes || '' }, ...current]);
+        }
+        setModal(null); setDraft({});
+        notify('Añadido a la vista previa. Solo existe en esta sesión; no se ha enviado al servidor.');
+        return;
+      }
       if (modal === 'request') {
         await api(config, path('/requests'), { method: 'POST', body: JSON.stringify({ category: draft.category, description: draft.description, urgency: draft.urgency || 'normal' }) });
       } else if (modal === 'contact') {
@@ -149,7 +172,11 @@ function App() {
     finally { setSaving(false); }
   };
   const updateRequest = async (item: RecordItem, status: string) => {
-    if (!connected) { notify('Conecta la API para modificar solicitudes.'); return; }
+    if (!connected) {
+      setRequests(current => current.map(request => getId(request) === getId(item) ? { ...request, status } : request));
+      notify('Estado actualizado en la vista previa. No se ha enviado al servidor.');
+      return;
+    }
     try {
       await api(config, path('/requests/' + encodeURIComponent(getId(item)) + '/status'), { method: 'PATCH', body: JSON.stringify({ status }) });
       await loadData(); notify('Estado actualizado.');
@@ -250,8 +277,8 @@ function App() {
         {modal === 'contact' && <><Field label="Nombre completo"><input value={draft.display_name || ''} onChange={e=>setDraft({...draft,display_name:e.target.value})} placeholder="Nombre y apellidos"/></Field><Field label="Teléfono"><input value={draft.phone || ''} onChange={e=>setDraft({...draft,phone:e.target.value})} placeholder="+34…"/></Field><Field label="Correo electrónico"><input type="email" value={draft.email || ''} onChange={e=>setDraft({...draft,email:e.target.value})} placeholder="cliente@empresa.com"/></Field></>}
         {modal === 'service' && <><Field label="Nombre del servicio"><input value={draft.name || ''} onChange={e=>setDraft({...draft,name:e.target.value})} placeholder="Ej. Mantenimiento preventivo"/></Field><Field label="Descripción"><textarea value={draft.description || ''} onChange={e=>setDraft({...draft,description:e.target.value})} rows={3}/></Field><div className="form-grid"><Field label="Duración (min)"><input type="number" min="5" max="720" value={draft.duration_minutes} onChange={e=>setDraft({...draft,duration_minutes:e.target.value})}/></Field><Field label="Margen antes"><input type="number" min="0" max="240" value={draft.buffer_before_minutes} onChange={e=>setDraft({...draft,buffer_before_minutes:e.target.value})}/></Field><Field label="Margen después"><input type="number" min="0" max="240" value={draft.buffer_after_minutes} onChange={e=>setDraft({...draft,buffer_after_minutes:e.target.value})}/></Field></div></>}
         {modal === 'appointment' && <><Field label="Nombre del servicio"><input value={draft.service_name || ''} onChange={e=>setDraft({...draft,service_name:e.target.value})} placeholder="Servicio solicitado"/></Field><Field label="Fecha y hora"><input type="datetime-local" value={draft.starts_at || ''} onChange={e=>setDraft({...draft,starts_at:e.target.value})}/></Field><Field label="Duración (min)"><input type="number" min="5" value={draft.duration_minutes} onChange={e=>setDraft({...draft,duration_minutes:e.target.value})}/></Field><Field label="Notas"><textarea value={draft.notes || ''} onChange={e=>setDraft({...draft,notes:e.target.value})} rows={2}/></Field></>}
-        {!connected && <div className="inline-note"><AlertCircle size={15}/> Esta acción requiere una conexión real. Los datos de demostración no se modificarán.</div>}
-        <button className="primary-button full" onClick={() => void save()} disabled={saving || !connected}><Check size={16}/>{saving ? 'Guardando…' : 'Guardar'}</button>
+        {!connected && <div className="inline-note"><AlertCircle size={15}/> La acción se guardará solo en esta vista previa y desaparecerá al recargar. No se enviará ningún dato al servidor.</div>}
+        <button className="primary-button full" onClick={() => void save()} disabled={saving}><Check size={16}/>{saving ? 'Guardando…' : 'Guardar'}</button>
       </div>}
     </Modal>}
     {toast && <div className="toast"><CheckCircle2 size={17}/>{toast}</div>}
@@ -265,7 +292,7 @@ function Button({children,onClick,variant='primary'}:{children:any;onClick:()=>v
   return <button className={variant==='primary'?'primary-button':variant==='secondary'?'secondary-button':'quiet-button'} onClick={onClick}>{children}</button>;
 }
 function Metric({label,value,delta,icon:Icon,kind='blue'}:{label:string;value:string|number;delta:string;icon:any;kind?:string}) {
-  return <div className="metric-card"><div className={'metric-icon '+kind}><Icon size={18}/></div><div className="metric-label">{label}</div><div className="metric-value">{value}</div><div className="metric-foot"><span className="metric-delta"><ArrowUpRight size={13}/>{delta}</span><span>vs. periodo anterior</span></div></div>;
+  return <div className="metric-card"><div className={'metric-icon '+kind}><Icon size={18}/></div><div className="metric-label">{label}</div><div className="metric-value">{value}</div><div className="metric-foot"><span>{delta}</span></div></div>;
 }
 function Status({value}:{value:string}) {
   const map:Record<string,[string,string]> = {
@@ -287,10 +314,10 @@ function Overview({calls,requests,activeRequests,todayCalls,pendingAppointments,
   return <>
     <div className="welcome-strip"><div><div className="eyebrow">VISIÓN GENERAL <span className="live-tag"><i/> {connected?'DATOS EN DIRECTO':'ENTORNO DE PRUEBA'}</span></div><h1>{'Hola, ' + companyName + '.'}</h1><p>Esto es lo que está ocurriendo en tu operación hoy.</p></div><div className="welcome-date"><CalendarDays size={15}/>{new Intl.DateTimeFormat('es-ES',{weekday:'long',day:'numeric',month:'long'}).format(new Date())}</div></div>
     <div className="metric-grid">
-      <Metric label="Llamadas hoy" value={connected?todayCalls:28} delta="+12,8%" icon={Phone}/>
-      <Metric label="Solicitudes abiertas" value={connected?activeRequests:3} delta="2 requieren atención" icon={MessageSquareText} kind="violet"/>
-      <Metric label="Citas próximas" value={connected?pendingAppointments:2} delta="Agenda actualizada" icon={CalendarCheck} kind="teal"/>
-      <Metric label="Atención automatizada" value={connected?'—':'94,2%'} delta={connected?'Sin endpoint de métricas':'+3,4%'} icon={Zap} kind="amber"/>
+      <Metric label="Llamadas hoy" value={connected?todayCalls:calls.length} delta={connected?'Actividad registrada':'Muestra de prueba'} icon={Phone}/>
+      <Metric label="Solicitudes abiertas" value={activeRequests} delta={connected?'Pendientes de gestión':'Datos ilustrativos'} icon={MessageSquareText} kind="violet"/>
+      <Metric label="Citas próximas" value={pendingAppointments} delta={connected?'Agenda sincronizada':'Datos de prueba'} icon={CalendarCheck} kind="teal"/>
+      <Metric label="Atención automatizada" value='—' delta='Métricas no conectadas' icon={Zap} kind="amber"/>
     </div>
     <div className="overview-grid">
       <section className="panel performance-panel">
@@ -310,7 +337,7 @@ function Overview({calls,requests,activeRequests,todayCalls,pendingAppointments,
       <section className="panel table-panel"><div className="panel-heading"><div><div className="panel-kicker">ÚLTIMA ACTIVIDAD</div><h3>Conversaciones recientes</h3></div><button className="text-link" onClick={()=>onNavigate('calls')}>Ver todas <ArrowUpRight size={14}/></button></div>
         {recent.length ? <div className="activity-list">{recent.map(call=><div className="activity-row" key={getId(call)}><div className="activity-avatar">{getName(call).split(' ').map((s:string)=>s[0]).slice(0,2).join('')}</div><div className="activity-info"><b>{getName(call)}</b><small>{call.summary || call.phone || 'Conversación recibida'}</small></div><div className="activity-meta"><Status value={getStatus(call)}/><small>{formatDate(getDate(call))}</small></div></div>)}</div> : <Empty icon={Phone} title="Aún no hay llamadas" description="Cuando el agente reciba conversaciones, aparecerán aquí."/>}
       </section>
-      <section className="panel attention-panel"><div className="panel-heading"><div><div className="panel-kicker">PRIORIZACIÓN</div><h3>Requiere atención</h3></div><span className="count-badge">{requests.filter(x=>['high','emergency'].includes(x.urgency) && !['resolved','cancelled'].includes(getStatus(x))).length || 1}</span></div>
+      <section className="panel attention-panel"><div className="panel-heading"><div><div className="panel-kicker">PRIORIZACIÓN</div><h3>Requiere atención</h3></div><span className="count-badge">{requests.filter(x=>['high','emergency'].includes(x.urgency) && !['resolved','cancelled'].includes(getStatus(x))).length}</span></div>
         {requests.filter(x=>!['resolved','cancelled'].includes(getStatus(x))).slice(0,3).map(r=><div className="attention-item" key={getId(r)}><div className="attention-icon"><AlertCircle size={16}/></div><div><b>{r.category || 'Solicitud pendiente'}</b><p>{r.description || 'Necesita seguimiento del equipo.'}</p><small>{getName(r)} · {formatDate(getDate(r))}</small></div></div>)}
         <button className="text-link attention-link" onClick={()=>onNavigate('requests')}>Revisar solicitudes <ArrowUpRight size={14}/></button>
       </section>
@@ -325,7 +352,7 @@ function Calls({calls,query,setQuery,connected}:{calls:RecordItem[];query:string
 }
 
 function Requests({items,filter,setFilter,query,setQuery,onCreate,onUpdate,connected}:{items:RecordItem[];filter:string;setFilter:(v:string)=>void;query:string;setQuery:(v:string)=>void;onCreate:()=>void;onUpdate:(x:RecordItem,s:string)=>void;connected:boolean}) {
-  return <><PageHeading eyebrow="OPERACIONES / TRABAJO" title="Solicitudes" description="El trabajo que nace de cada llamada, con su prioridad y estado bajo control." action={<Button onClick={onCreate}><Plus size={16}/> Nueva solicitud</Button>}/><div className="toolbar"><SearchBox value={query} onChange={setQuery}/><div className="filter-tabs">{[['all','Todas'],['in_progress','En curso'],['waiting','Pendientes'],['resolved','Resueltas']].map(([v,l])=><button key={v} className={filter===v?'selected':''} onClick={()=>setFilter(v)}>{l}</button>)}</div></div><div className="request-grid">{items.map(x=><div className="request-card" key={getId(x)}><div className="request-card-top"><span className="request-id">{getId(x)}</span><Status value={x.urgency || 'normal'}/></div><h3>{x.category || 'Solicitud de servicio'}</h3><p>{x.description}</p><div className="request-card-bottom"><div className="request-owner"><div className="mini-avatar">{getName(x).split(' ').map((s:string)=>s[0]).slice(0,2).join('')}</div><span>{getName(x)}</span></div><div className="request-state"><Status value={getStatus(x)}/>{connected&&<select aria-label="Cambiar estado" value={getStatus(x)} onChange={e=>onUpdate(x,e.target.value)}><option value="in_progress">En curso</option><option value="waiting">Pendiente</option><option value="resolved">Resuelta</option><option value="cancelled">Cancelar</option></select>}</div></div><div className="request-date"><Clock3 size={13}/>{formatDate(getDate(x))}</div></div>)}</div>{!items.length&&<Empty icon={MessageSquareText} title="Todo despejado" description="No hay solicitudes que coincidan con este filtro."/>}</>;
+  return <><PageHeading eyebrow="OPERACIONES / TRABAJO" title="Solicitudes" description="El trabajo que nace de cada llamada, con su prioridad y estado bajo control." action={<Button onClick={onCreate}><Plus size={16}/> Nueva solicitud</Button>}/><div className="toolbar"><SearchBox value={query} onChange={setQuery}/><div className="filter-tabs">{[['all','Todas'],['in_progress','En curso'],['waiting','Pendientes'],['resolved','Resueltas']].map(([v,l])=><button key={v} className={filter===v?'selected':''} onClick={()=>setFilter(v)}>{l}</button>)}</div></div><div className="request-grid">{items.map(x=><div className="request-card" key={getId(x)}><div className="request-card-top"><span className="request-id">{getId(x)}</span><Status value={x.urgency || 'normal'}/></div><h3>{x.category || 'Solicitud de servicio'}</h3><p>{x.description}</p><div className="request-card-bottom"><div className="request-owner"><div className="mini-avatar">{getName(x).split(' ').map((s:string)=>s[0]).slice(0,2).join('')}</div><span>{getName(x)}</span></div><div className="request-state"><Status value={getStatus(x)}/>{<select aria-label="Cambiar estado" value={getStatus(x)} onChange={e=>onUpdate(x,e.target.value)}><option value="in_progress">En curso</option><option value="waiting">Pendiente</option><option value="resolved">Resuelta</option><option value="cancelled">Cancelar</option></select>}</div></div><div className="request-date"><Clock3 size={13}/>{formatDate(getDate(x))}</div></div>)}</div>{!items.length&&<Empty icon={MessageSquareText} title="Todo despejado" description="No hay solicitudes que coincidan con este filtro."/>}</>;
 }
 
 function Calendar({appointments,onCreate,connected}:{appointments:RecordItem[];onCreate:()=>void;connected:boolean}) {
