@@ -38,6 +38,49 @@ def builder_headers(room="builder-room-123", secret=SECRET):
     }
 
 
+
+def test_builder_call_report_is_room_bound_and_idempotent(monkeypatch, tmp_path):
+    monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "builder-report.sqlite3"))
+    monkeypatch.setenv("CLIENT_ONE_AGENT_BUILDER_SECRET", SECRET)
+    payload = {
+        "job_id": "job-report-001",
+        "room": "builder-room-123",
+        "started_at": "2026-12-17T10:00:00Z",
+        "ended_at": "2026-12-17T10:04:00Z",
+        "summary": "El cliente solicita mantenimiento.",
+        "results": {
+            "caller": {"name": "Ana", "phone": "+34600000000"},
+            "intent": "maintenance",
+            "requested_time": "mañana por la mañana",
+        },
+    }
+
+    with TestClient(app) as client:
+        tenant_id, call = setup_room(app.state.store)
+        path = "/internal/v1/livekit/builder/report"
+        denied = client.post(path, headers=builder_headers(room="another-room"), json=payload)
+        assert denied.status_code == 401
+
+        first = client.post(path, headers=builder_headers(), json=payload)
+        assert first.status_code == 200
+        assert first.json()["received"] is True
+        assert first.json()["summary_saved"] is True
+        assert first.json()["structured_results_saved"] is True
+
+        saved = app.state.store.get_call(tenant_id, call["id"])
+        assert saved["summary"] == payload["summary"]
+        assert saved["agent_job_id"] == payload["job_id"]
+        assert saved["agent_results"] == payload["results"]
+
+        retry = client.post(path, headers=builder_headers(), json=payload)
+        assert retry.status_code == 200
+        assert retry.json()["call_id"] == call["id"]
+
+        changed = {**payload, "summary": "Different report"}
+        conflict = client.post(path, headers=builder_headers(), json=changed)
+        assert conflict.status_code == 409
+
+
 def test_builder_context_uses_only_server_injected_room_header(monkeypatch, tmp_path):
     monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "builder-context.sqlite3"))
     monkeypatch.setenv("CLIENT_ONE_AGENT_BUILDER_SECRET", SECRET)
