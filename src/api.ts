@@ -7,6 +7,7 @@ export class ApiError extends Error {
 }
 
 export async function api<T>(config: Config, path: string, init: RequestInit = {}): Promise<T> {
+  if (!config.baseUrl.trim()) throw new ApiError('Indica la URL pública de Client One API antes de conectar.', 0);
   const headers = new Headers(init.headers);
   headers.set('Accept', 'application/json');
   if (init.body) headers.set('Content-Type', 'application/json');
