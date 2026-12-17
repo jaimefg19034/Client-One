@@ -498,3 +498,122 @@ def test_service_booking_rejects_preparation_buffer_in_the_past(api):
     )
     assert response.status_code == 422
     assert "preparation window must be in the future" in response.json()["detail"]
+
+
+
+def _resource_booking_setup(client, store, email="resource-bookings@example.com"):
+    owner = create_owner(store, email)
+    tenant = owner["organization"]["id"]
+    headers = {"Authorization": f"Bearer {owner['access_token']}"}
+    service = client.app.state.services.create(
+        tenant, name="Instalación", description=None, duration_minutes=60,
+        actor_user_id=owner["user"]["id"],
+    )
+    resources = client.app.state.resources
+    first = resources.create(
+        tenant, name="Técnico A", kind="technician",
+        actor_user_id=owner["user"]["id"],
+    )
+    second = resources.create(
+        tenant, name="Técnico B", kind="technician",
+        actor_user_id=owner["user"]["id"],
+    )
+    return tenant, headers, service, resources, first, second
+
+
+def _service_payload(service, start, end):
+    return {
+        "service_id": service["id"],
+        "starts_at": start.isoformat(),
+        "ends_at": end.isoformat(),
+    }
+
+
+def test_two_eligible_resources_allow_parallel_same_time_bookings(api):
+    client, store = api
+    tenant, headers, service, resources, first_resource, second_resource = _resource_booking_setup(
+        client, store
+    )
+    start, end = interval()
+    url = f"/api/v1/organizations/{tenant}/appointments"
+    first = client.post(url, headers=headers, json=_service_payload(service, start, end))
+    second = client.post(url, headers=headers, json=_service_payload(service, start, end))
+    third = client.post(url, headers=headers, json=_service_payload(service, start, end))
+    assert first.status_code == 201
+    assert second.status_code == 201
+    assert {first.json()["item"]["resource_id"], second.json()["item"]["resource_id"]} == {
+        first_resource["id"], second_resource["id"]
+    }
+    assert third.status_code == 409
+
+
+def test_resource_assignment_respects_explicit_service_eligibility(api):
+    client, store = api
+    tenant, headers, service, resources, first_resource, second_resource = _resource_booking_setup(
+        client, store, "resource-eligibility@example.com"
+    )
+    resources.set_service_resources(
+        tenant, service["id"], [second_resource["id"]], actor_user_id="test-owner"
+    )
+    start, end = interval()
+    response = client.post(
+        f"/api/v1/organizations/{tenant}/appointments",
+        headers=headers, json=_service_payload(service, start, end),
+    )
+    assert response.status_code == 201
+    assert response.json()["item"]["resource_id"] == second_resource["id"]
+
+
+def test_distinct_resource_bookings_do_not_conflict_but_same_resource_does(api):
+    client, store = api
+    tenant, headers, service, resources, first_resource, second_resource = _resource_booking_setup(
+        client, store, "resource-conflict@example.com"
+    )
+    resources.set_service_resources(
+        tenant, service["id"], [first_resource["id"]], actor_user_id="test-owner"
+    )
+    start, end = interval()
+    url = f"/api/v1/organizations/{tenant}/appointments"
+    first = client.post(url, headers=headers, json=_service_payload(service, start, end))
+    second = client.post(url, headers=headers, json=_service_payload(service, start, end))
+    assert first.status_code == 201
+    assert first.json()["item"]["resource_id"] == first_resource["id"]
+    assert second.status_code == 409
+
+
+def test_legacy_unassigned_appointment_blocks_resource_booking(api):
+    client, store = api
+    tenant, headers, service, resources, first_resource, second_resource = _resource_booking_setup(
+        client, store, "resource-legacy-conflict@example.com"
+    )
+    start, end = interval()
+    store.create_appointment(
+        tenant, service_name="Legacy", starts_at=start, ends_at=end,
+    )
+    response = client.post(
+        f"/api/v1/organizations/{tenant}/appointments",
+        headers=headers, json=_service_payload(service, start, end),
+    )
+    assert response.status_code == 409
+
+
+def test_reschedule_keeps_resource_assignment_and_allows_other_resource(api):
+    client, store = api
+    tenant, headers, service, resources, first_resource, second_resource = _resource_booking_setup(
+        client, store, "resource-reschedule@example.com"
+    )
+    start, end = interval()
+    url = f"/api/v1/organizations/{tenant}/appointments"
+    first = client.post(url, headers=headers, json=_service_payload(service, start, end))
+    second = client.post(url, headers=headers, json=_service_payload(service, start, end))
+    assert first.status_code == second.status_code == 201
+    appointment_id = first.json()["item"]["id"]
+    assigned = first.json()["item"]["resource_id"]
+    moved_start = start + timedelta(days=1)
+    moved_end = end + timedelta(days=1)
+    moved = client.patch(
+        f"{url}/{appointment_id}", headers=headers,
+        json={"starts_at": moved_start.isoformat(), "ends_at": moved_end.isoformat()},
+    )
+    assert moved.status_code == 200
+    assert moved.json()["item"]["resource_id"] == assigned
