@@ -77,7 +77,7 @@ No LiveKit credentials, webhook URLs, or external services are configured by thi
 
 ## Realtime transcript in browser test
 
-The browser voice test registers a handler for LiveKit's `lk.transcription` text stream topic and renders caller and receptionist speech as it arrives. This uses the current text-stream API rather than the deprecated `TranscriptionReceived` event. The transcript exists only in the browser test session and is not persisted; LiveKit text streams are realtime transport, not long-term storage. Production phone calls are not joined by the dashboard browser, so their durable interface record remains the authenticated end-of-call summary and structured results until a separate server-side transcript pipeline is designed and privacy-reviewed.
+The browser voice test registers a handler for LiveKit's `lk.transcription` text stream topic and renders caller and receptionist speech as it arrives when the Builder agent publishes that topic. This uses the current text-stream API rather than the deprecated `TranscriptionReceived` event. If the selected realtime model/Builder configuration does not publish transcription streams, the live transcript area remains empty while audio can still work. The transcript exists only in the browser test session and is not persisted; LiveKit text streams are realtime transport, not long-term storage. Production phone calls are not joined by the dashboard browser, so their durable interface record remains the authenticated end-of-call summary and structured results until a separate server-side transcript pipeline is designed and privacy-reviewed.
 
 ## Browser voice test
 
