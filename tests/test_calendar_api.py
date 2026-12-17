@@ -140,13 +140,13 @@ def test_availability_preview_excludes_existing_bookings(api):
         params={
             "date_from": "2027-01-04",
             "date_to": "2027-01-04",
-            "service_id": service["id"],
+            "duration_minutes": 60,
             "slot_step_minutes": 60,
         },
     )
     assert response.status_code == 200
     data = response.json()
-    assert data["mode"] == "duration_preview"
+    assert data["mode" == "duration_preview"
     assert data["resource_scope"] == "tenant"
     assert [slot["starts_at"] for slot in data["slots"]] == [
         "2027-01-04T09:00:00+00:00",
@@ -191,7 +191,7 @@ def test_availability_preview_requires_configured_opening_hours(api):
         params={
             "date_from": "2027-01-04",
             "date_to": "2027-01-04",
-            "service_id": service["id"],
+            "duration_minutes": 60,
         },
     )
     assert response.status_code == 409
@@ -224,7 +224,7 @@ def test_livekit_builder_availability_uses_trusted_room_and_company_schedule(api
         params={
             "date_from": "2027-01-04",
             "date_to": "2027-01-04",
-            "duration_minutes": 60,
+            "service_id": service["id"],
             "slot_step_minutes": 60,
         },
     )
@@ -254,13 +254,13 @@ def test_livekit_builder_availability_rejects_untrusted_room_header(api, monkeyp
 
 
 def test_livekit_builder_availability_rejects_finished_calls(api, monkeypatch):
-    client, store, tenant_id, _, _ = api
+    client, store, tenant_id, _, owner = api
     monkeypatch.setenv("CLIENT_ONE_AGENT_BUILDER_SECRET", "builder-secret-" + "x" * 40)
     room_name = "finished-room-availability-001"
     service = client.app.state.services.create(
         tenant_id, name="Revisión", description=None, duration_minutes=60,
         buffer_before_minutes=0, buffer_after_minutes=0,
-        actor_user_id=api[4]["user"]["id"],
+        actor_user_id=owner["user"]["id"],
     )
     store.create_livekit_call(tenant_id, room_name=room_name)
     call = store.get_livekit_call_context(room_name)
@@ -274,7 +274,7 @@ def test_livekit_builder_availability_rejects_finished_calls(api, monkeypatch):
         params={
             "date_from": "2027-01-04",
             "date_to": "2027-01-04",
-            "duration_minutes": 60,
+            "service_id": service["id"],
         },
     )
     assert response.status_code == 409
