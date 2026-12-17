@@ -1230,12 +1230,26 @@ class ClientOneStore:
                 raise ValueError("invalid appointment status")
             clauses.append("status=?")
             params.append(status)
-        if starts_after is not None:
+        normalized_after = (
+            self._normalize_appointment_datetime(starts_after, "starts_after")
+            if starts_after is not None else None
+        )
+        normalized_before = (
+            self._normalize_appointment_datetime(starts_before, "starts_before")
+            if starts_before is not None else None
+        )
+        if (
+            normalized_after is not None
+            and normalized_before is not None
+            and normalized_before <= normalized_after
+        ):
+            raise ValueError("starts_before must be later than starts_after")
+        if normalized_after is not None:
             clauses.append("starts_at>=?")
-            params.append(self._normalize_appointment_datetime(starts_after, "starts_after"))
-        if starts_before is not None:
+            params.append(normalized_after)
+        if normalized_before is not None:
             clauses.append("starts_at<?")
-            params.append(self._normalize_appointment_datetime(starts_before, "starts_before"))
+            params.append(normalized_before)
         params.append(limit)
         with self._connect() as db:
             self._require_tenant(db, tenant_id)
