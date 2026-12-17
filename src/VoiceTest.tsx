@@ -73,6 +73,7 @@ export default function VoiceTest({ config, tenantId, connected, sessionReady, o
       });
       room.on(RoomEvent.Disconnected, () => {
         roomRef.current = null;
+        audioContainerRef.current?.replaceChildren();
         setAgentConnected(false);
         setMicEnabled(false);
         setStatus('idle');
@@ -89,6 +90,7 @@ export default function VoiceTest({ config, tenantId, connected, sessionReady, o
       const room = roomRef.current;
       roomRef.current = null;
       if (room) await room.disconnect().catch(() => undefined);
+      audioContainerRef.current?.replaceChildren();
       setMicEnabled(false);
       setStatus('error');
       setError(cause instanceof Error ? cause.message : 'No se pudo iniciar la llamada de prueba.');
