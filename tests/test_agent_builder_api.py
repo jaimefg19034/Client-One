@@ -162,6 +162,7 @@ def test_builder_books_service_with_server_duration_and_idempotent_retry(monkeyp
         app.state.services.update(
             tenant_id, service["id"], actor_user_id=actor_id, active=False,
         )
+        app.state.store.finish_call(tenant_id, call["id"], outcome="completed")
         retry = client.post(path, headers=builder_headers(), json=body)
         assert retry.status_code == 201
         assert retry.json()["appointment_id"] == created["appointment_id"]
