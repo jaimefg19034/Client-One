@@ -100,6 +100,23 @@ def test_builder_call_report_is_room_bound_and_idempotent(monkeypatch, tmp_path)
             category="avería",
             description="El equipo no enfría",
         )
+        with app.state.store._connect() as db:
+            actor_id = db.execute(
+                "SELECT user_id FROM memberships WHERE tenant_id=? AND role='owner'",
+                (tenant_id,),
+            ).fetchone()["user_id"]
+        service = app.state.services.create(
+            tenant_id, name="Revisión", description=None,
+            duration_minutes=60, actor_user_id=actor_id,
+        )
+        appointment_start = datetime.now(timezone.utc) + timedelta(days=3)
+        earlier_appointment = app.state.store.create_appointment(
+            tenant_id,
+            service_id=service["id"],
+            starts_at=appointment_start,
+            ends_at=appointment_start + timedelta(minutes=60),
+            call_id=call["id"],
+        )
         path = "/internal/v1/livekit/builder/report"
         denied = client.post(path, headers=builder_headers(room="another-room"), json=payload)
         assert denied.status_code == 401
@@ -127,6 +144,10 @@ def test_builder_call_report_is_room_bound_and_idempotent(monkeypatch, tmp_path)
         assert linked_requests[0]["id"] == earlier_request["id"]
         assert linked_requests[0]["contact_id"] == saved["contact_id"]
         assert linked_requests[0]["contact_name"] == "Ana"
+        linked_appointments = app.state.store.list_appointments(tenant_id)
+        assert linked_appointments[0]["id"] == earlier_appointment["id"]
+        assert linked_appointments[0]["contact_id"] == saved["contact_id"]
+        assert linked_appointments[0]["contact_name"] == "Ana"
 
         retry = client.post(path, headers=builder_headers(), json=payload)
         assert retry.status_code == 200
