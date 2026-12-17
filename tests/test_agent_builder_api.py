@@ -40,6 +40,41 @@ def builder_headers(room="builder-room-123", secret=SECRET):
 
 
 
+
+def test_builder_can_lookup_only_exact_contact_in_its_tenant(monkeypatch, tmp_path):
+    monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "builder-contact-lookup.sqlite3"))
+    monkeypatch.setenv("CLIENT_ONE_AGENT_BUILDER_SECRET", SECRET)
+
+    with TestClient(app) as client:
+        tenant_id, _ = setup_room(app.state.store)
+        app.state.store.create_contact(
+            tenant_id, display_name="Ana García",
+            phone="+34 600 111 222", email="ana@example.com",
+        )
+        path = "/internal/v1/livekit/builder/contacts/lookup"
+        found = client.post(
+            path, headers=builder_headers(),
+            json={"phone": "34600111222"},
+        )
+        assert found.status_code == 200
+        assert found.json()["found"] is True
+        assert found.json()["display_name"] == "Ana García"
+        assert found.json()["email"] == "ana@example.com"
+
+        not_found = client.post(
+            path, headers=builder_headers(),
+            json={"phone": "+34 600 999 888"},
+        )
+        assert not_found.status_code == 200
+        assert not_found.json() == {"found": False, "ambiguous": False}
+
+        invalid = client.post(
+            path, headers=builder_headers(),
+            json={"phone": "123"},
+        )
+        assert invalid.status_code == 422
+
+
 def test_builder_call_report_is_room_bound_and_idempotent(monkeypatch, tmp_path):
     monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "builder-report.sqlite3"))
     monkeypatch.setenv("CLIENT_ONE_AGENT_BUILDER_SECRET", SECRET)
