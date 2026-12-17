@@ -472,3 +472,29 @@ def test_service_booking_idempotent_retry_survives_catalogue_change(api):
     retry = client.post(url, headers=headers, json=body)
     assert retry.status_code == 201
     assert retry.json()["item"]["id"] == first.json()["item"]["id"]
+
+
+def test_service_booking_rejects_preparation_buffer_in_the_past(api):
+    client, store = api
+    owner = create_owner(store)
+    tenant = owner["organization"]["id"]
+    headers = {"Authorization": f"Bearer {owner['access_token']}"}
+    service = client.app.state.services.create(
+        tenant, name="Preparación previa", description=None,
+        duration_minutes=60, buffer_before_minutes=30,
+        actor_user_id=owner["user"]["id"],
+    )
+    start = (datetime.now(timezone.utc) + timedelta(minutes=10)).replace(
+        second=0, microsecond=0
+    )
+    response = client.post(
+        f"/api/v1/organizations/{tenant}/appointments",
+        headers=headers,
+        json={
+            "service_id": service["id"],
+            "starts_at": start.isoformat(),
+            "ends_at": (start + timedelta(minutes=60)).isoformat(),
+        },
+    )
+    assert response.status_code == 422
+    assert "preparation window must be in the future" in response.json()["detail"]
