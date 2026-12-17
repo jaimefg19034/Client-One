@@ -127,9 +127,7 @@ def test_builder_books_service_with_server_duration_and_idempotent_retry(monkeyp
 
     with TestClient(app) as client:
         tenant_id, call = setup_room(app.state.store)
-        owner = app.state.store.list_memberships_for_user if False else None
-        user_id = app.state.store.get_livekit_call_context("builder-room-123")["tenant_id"]
-        # The service actor is audit metadata only; use the known owner membership.
+        # The service actor is audit metadata only; resolve the owner from this tenant.
         with app.state.store._connect() as db:
             actor_id = db.execute(
                 "SELECT user_id FROM memberships WHERE tenant_id=? AND role='owner'",
