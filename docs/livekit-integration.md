@@ -54,7 +54,7 @@ The session provisioning path writes this mapping before dispatching the agent o
 
 Do not store raw webhook bodies indefinitely. Persist the minimum event ID, event type, room mapping, timestamps, verification outcome, and sanitized processing result needed for idempotency and support. Retain webhook receipts for 90 days, then prune them automatically; remove expired HMAC nonces during the same startup cleanup. Never log the Authorization header, API secret, raw phone numbers, transcripts, or complete webhook payloads.
 
-Call summaries and any future transcripts need explicit retention rules and role-aware access. Audio recording must remain disabled until a separate consent, retention, access-control, and legal review is complete.
+Call summaries are trimmed, limited to 2,000 characters, and reject control characters before persistence. They still need a production retention schedule and role-aware access. Any future transcripts need separate explicit retention rules and stricter access. Audio recording must remain disabled until a separate consent, retention, access-control, and legal review is complete.
 
 ## Implementation gates
 
