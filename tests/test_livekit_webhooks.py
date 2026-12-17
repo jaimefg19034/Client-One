@@ -366,3 +366,55 @@ def test_backend_finalization_racing_room_finished_webhook_emits_one_terminal_ev
     assert events[0]["event_type"] == f"call.{saved['outcome']}"
     assert backend_result[0] == "backend"
     assert webhook_result == ("webhook", "processed")
+
+
+def test_webhook_rejects_reused_event_id_with_different_event_type(api):
+    client, store = api
+    organization = store.register_owner(
+        company_name="Empresa", slug="empresa-event-id-conflict",
+        email="event-id-conflict@example.com", password="a-long-test-password-123",
+    )
+    tenant_id = organization["organization"]["id"]
+    call = store.create_livekit_call(tenant_id, room_name="event-id-conflict-room")
+    first_body = (
+        '{"id":"evt-reused-identity-001","event":"participant_joined",'
+        '"room":{"name":"event-id-conflict-room"}}'
+    )
+    conflicting_body = (
+        '{"id":"evt-reused-identity-001","event":"room_finished",'
+        '"room":{"name":"event-id-conflict-room"}}'
+    )
+
+    first = send(client, first_body, sign(first_body))
+    conflicting = send(client, conflicting_body, sign(conflicting_body))
+
+    assert first.status_code == 200
+    assert conflicting.status_code == 409
+    assert store.get_call(tenant_id, call["id"])["outcome"] == "in_progress"
+
+
+def test_webhook_rejects_reused_event_id_with_different_room(api):
+    client, store = api
+    organization = store.register_owner(
+        company_name="Empresa", slug="empresa-event-room-conflict",
+        email="event-room-conflict@example.com", password="a-long-test-password-123",
+    )
+    tenant_id = organization["organization"]["id"]
+    first_call = store.create_livekit_call(tenant_id, room_name="event-room-one")
+    second_call = store.create_livekit_call(tenant_id, room_name="event-room-two")
+    first_body = (
+        '{"id":"evt-room-reuse-001","event":"room_finished",'
+        '"room":{"name":"event-room-one"}}'
+    )
+    conflicting_body = (
+        '{"id":"evt-room-reuse-001","event":"room_finished",'
+        '"room":{"name":"event-room-two"}}'
+    )
+
+    first = send(client, first_body, sign(first_body))
+    conflicting = send(client, conflicting_body, sign(conflicting_body))
+
+    assert first.status_code == 200
+    assert conflicting.status_code == 409
+    assert store.get_call(tenant_id, first_call["id"])["outcome"] == "completed"
+    assert store.get_call(tenant_id, second_call["id"])["outcome"] == "in_progress"
