@@ -1312,12 +1312,12 @@ async def get_calendar_availability(
                 tenant_id, date_from, date_to
             )
         }
-        active_resources = request.app.state.resources.list(tenant_id, active_only=True)
+        active_resources = request.app.state.resources.list(tenant_id, kind="technician", active_only=True)
         eligible_resources = (
             request.app.state.resources.eligible_for_service(tenant_id, service_id)
             if service_id else []
         )
-        resource_aware = bool(service_id and active_resources)
+        resource_aware = bool(service_id and (active_resources or eligible_resources))
         if resource_aware:
             occupied_by_resource = {
                 resource["id"]: request.app.state.calendar.get_occupied_intervals(
@@ -1428,7 +1428,7 @@ async def get_builder_availability(
         eligible_resources = request.app.state.resources.eligible_for_service(
             tenant_id, service_id
         )
-        resource_aware = bool(active_resources)
+        resource_aware = bool(active_resources or eligible_resources)
         if resource_aware:
             occupied_by_resource = {
                 resource["id"]: request.app.state.calendar.get_occupied_intervals(
