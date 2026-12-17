@@ -141,11 +141,14 @@ function App() {
     }
   }, [config.baseUrl, config.token, config.tenantId]);
 
+  // Restore a saved session once on startup. Editing connection fields must not
+  // send partial credentials or trigger a request on every keystroke.
   useEffect(() => {
     if (config.token && config.tenantId) void loadData();
     else setConnected(false);
     return () => { activeLoadController.current?.abort(); };
-  }, [loadData]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const changePage = (next: Page) => { setPage(next); setMobileOpen(false); setQuery(''); setError(''); };
   const signOut = async () => {
     activeLoadController.current?.abort();
