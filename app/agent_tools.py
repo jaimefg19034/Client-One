@@ -23,6 +23,8 @@ def calculate_business_status(
 ) -> dict[str, Any]:
     """Calculate open/closed from validated tenant hours using its IANA timezone."""
     timezone = ZoneInfo(timezone_name)
+    if now is not None and (now.tzinfo is None or now.utcoffset() is None):
+        raise ValueError("now must be timezone-aware")
     local_now = (now.astimezone(timezone) if now is not None else datetime.now(timezone))
     configured = isinstance(opening_hours, dict) and set(opening_hours) == set(_WEEKDAYS)
     if not configured:
