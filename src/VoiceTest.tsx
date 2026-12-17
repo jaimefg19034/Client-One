@@ -11,6 +11,12 @@ type VoiceSessionResponse = {
   token_expires_in: number;
 };
 
+type TranscriptEntry = {
+  id: string;
+  speaker: 'Tú' | 'Recepcionista';
+  text: string;
+};
+
 type Props = {
   config: Config;
   tenantId: string;
@@ -26,6 +32,7 @@ export default function VoiceTest({ config, tenantId, connected, sessionReady, o
   const [agentConnected, setAgentConnected] = useState(false);
   const [micEnabled, setMicEnabled] = useState(false);
   const [callId, setCallId] = useState('');
+  const [transcript, setTranscript] = useState<TranscriptEntry[]>([]);
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -42,6 +49,7 @@ export default function VoiceTest({ config, tenantId, connected, sessionReady, o
     setError('');
     setAgentConnected(false);
     setMicEnabled(false);
+    setTranscript([]);
     try {
       const session = await api<VoiceSessionResponse>(
         config,
@@ -59,6 +67,24 @@ export default function VoiceTest({ config, tenantId, connected, sessionReady, o
       room.on(RoomEvent.ParticipantDisconnected, () => {
         setAgentConnected(room.remoteParticipants.size > 0);
         if (room.remoteParticipants.size === 0) setStatus('waiting');
+      });
+      room.registerTextStreamHandler('lk.transcription', async (reader, participantInfo) => {
+        const streamId = reader.info.id;
+        const speaker: TranscriptEntry['speaker'] =
+          participantInfo.identity === room.localParticipant.identity ? 'Tú' : 'Recepcionista';
+        try {
+          for await (const chunk of reader) {
+            setTranscript((current) => {
+              const existing = current.findIndex((entry) => entry.id === streamId);
+              if (existing < 0) return [...current, { id: streamId, speaker, text: chunk }].slice(-40);
+              const next = [...current];
+              next[existing] = { ...next[existing], text: next[existing].text + chunk };
+              return next;
+            });
+          }
+        } catch {
+          // A stream can be interrupted when a participant disconnects.
+        }
       });
       room.on(RoomEvent.TrackSubscribed, (track) => {
         if (track.kind !== Track.Kind.Audio) return;
@@ -162,6 +188,10 @@ export default function VoiceTest({ config, tenantId, connected, sessionReady, o
         <div className="voice-test-indicator"><Radio size={15}/><span>{agentConnected ? 'El agente está en la sala. Ya puedes conversar.' : 'La sala está abierta. Esperando a que el agente se incorpore…'}</span></div>
         <div className="voice-test-wave" aria-hidden="true">{Array.from({length:28},(_,index)=><i key={index}/>)}</div>
         <small>{micEnabled ? 'Micrófono activado' : 'Micrófono silenciado'}{callId ? ' · Sesión '+callId.slice(0,8) : ''}</small>
+        <div className="voice-test-transcript" aria-live="polite">
+          <div className="voice-test-transcript-heading"><b>Conversación en directo</b><span>{transcript.length} fragmentos</span></div>
+          {transcript.length ? transcript.map((entry)=><div className={'voice-test-message '+(entry.speaker==='Tú'?'from-caller':'from-agent')} key={entry.id}><span>{entry.speaker}</span><p>{entry.text}</p></div>) : <p className="voice-test-empty-transcript">La transcripción aparecerá aquí cuando el agente empiece a hablar.</p>}
+        </div>
       </div>}
       {status === 'error' && <div className="voice-test-error"><AlertCircle size={15}/><span>{error}</span></div>}
       {!connected && <small className="voice-test-hint">Conecta primero la API de Client One para iniciar una sesión.</small>}
