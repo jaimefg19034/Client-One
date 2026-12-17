@@ -23,6 +23,7 @@ from app.agent_tools import AgentOperations
 from app.scheduling import generate_available_slots
 from app.calendar import CalendarExceptionStore, validate_daily_intervals
 from app.service_catalog import ServiceCatalogStore
+from app.resource_catalog import ResourceCatalogStore
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -293,6 +294,7 @@ async def lifespan(app: FastAPI):
     app.state.store = ClientOneStore(database_path)
     app.state.calendar = CalendarExceptionStore(database_path)
     app.state.services = ServiceCatalogStore(database_path)
+    app.state.resources = ResourceCatalogStore(database_path)
     app.state.store.cleanup_expired_sessions()
     yield
 
@@ -1428,3 +1430,188 @@ async def get_builder_availability(
         "count": len(slots),
         "confirmation_required": True,
     }
+
+
+
+class ResourceCatalogCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: str = Field(min_length=1, max_length=120)
+    kind: Literal["technician", "room", "vehicle", "equipment", "capacity"]
+    description: str | None = Field(default=None, max_length=1000)
+
+    @field_validator("name", "description")
+    @classmethod
+    def normalize_resource_text(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        if not value:
+            raise ValueError("resource text cannot be blank")
+        return value
+
+
+class ResourceCatalogUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    kind: Literal["technician", "room", "vehicle", "equipment", "capacity"] | None = None
+    description: str | None = Field(default=None, max_length=1000)
+    active: bool | None = None
+
+    @field_validator("name", "description")
+    @classmethod
+    def normalize_optional_resource_text(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        if not value:
+            raise ValueError("resource text cannot be blank")
+        return value
+
+
+class ServiceResourceEligibilityUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    resource_ids: list[str] = Field(max_length=100)
+
+    @field_validator("resource_ids")
+    @classmethod
+    def normalize_resource_ids(cls, values: list[str]) -> list[str]:
+        clean = [value.strip() for value in values]
+        if any(not value for value in clean):
+            raise ValueError("resource_ids cannot contain blank values")
+        if len(set(clean)) != len(clean):
+            raise ValueError("resource_ids must be unique")
+        return clean
+
+
+@app.get("/api/v1/organizations/{tenant_id}/resources", tags=["resources"])
+async def list_resources(
+    tenant_id: str,
+    request: Request,
+    kind: Literal["technician", "room", "vehicle", "equipment", "capacity"] | None = None,
+    active_only: bool = Query(default=False),
+    identity: dict[str, Any] = Depends(current_identity),
+) -> dict[str, Any]:
+    """List schedulable resources visible to a member of this tenant."""
+    try:
+        membership = request.app.state.store.get_membership(identity["user"]["id"], tenant_id)
+        items = request.app.state.resources.list(
+            tenant_id, kind=kind, active_only=active_only
+        )
+    except NotFoundError as exc:
+        raise HTTPException(status_code=404, detail="organization not found") from exc
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail="organization not found") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {"organization": membership, "items": items, "count": len(items)}
+
+
+@app.post(
+    "/api/v1/organizations/{tenant_id}/resources",
+    tags=["resources"],
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_resource(
+    tenant_id: str,
+    payload: ResourceCatalogCreate,
+    request: Request,
+    identity: dict[str, Any] = Depends(current_identity),
+) -> dict[str, Any]:
+    """Create a resource; only owners/admins can change scheduling capacity."""
+    try:
+        membership = request.app.state.store.get_membership(identity["user"]["id"], tenant_id)
+        if membership["role"] not in {"owner", "admin"}:
+            raise HTTPException(status_code=403, detail="insufficient permissions")
+        item = request.app.state.resources.create(
+            tenant_id, **payload.model_dump(), actor_user_id=identity["user"]["id"]
+        )
+    except NotFoundError as exc:
+        raise HTTPException(status_code=404, detail="organization not found") from exc
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail="organization not found") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {"organization": membership, "item": item}
+
+
+@app.patch("/api/v1/organizations/{tenant_id}/resources/{resource_id}", tags=["resources"])
+async def update_resource(
+    tenant_id: str,
+    resource_id: str,
+    payload: ResourceCatalogUpdate,
+    request: Request,
+    identity: dict[str, Any] = Depends(current_identity),
+) -> dict[str, Any]:
+    """Edit or deactivate a resource without deleting its audit history."""
+    try:
+        membership = request.app.state.store.get_membership(identity["user"]["id"], tenant_id)
+        if membership["role"] not in {"owner", "admin"}:
+            raise HTTPException(status_code=403, detail="insufficient permissions")
+        updates = payload.model_dump(exclude_unset=True)
+        if not updates:
+            raise HTTPException(status_code=422, detail="at least one field is required")
+        if any(value is None for value in updates.values()):
+            raise HTTPException(status_code=422, detail="resource fields cannot be null")
+        item = request.app.state.resources.update(
+            tenant_id, resource_id, actor_user_id=identity["user"]["id"], **updates
+        )
+    except NotFoundError as exc:
+        raise HTTPException(status_code=404, detail="organization not found") from exc
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail="resource not found") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {"organization": membership, "item": item}
+
+
+@app.get(
+    "/api/v1/organizations/{tenant_id}/services/{service_id}/resources",
+    tags=["resources"],
+)
+async def list_service_resources(
+    tenant_id: str,
+    service_id: str,
+    request: Request,
+    active_only: bool = Query(default=True),
+    identity: dict[str, Any] = Depends(current_identity),
+) -> dict[str, Any]:
+    """List resources explicitly eligible to perform one tenant service."""
+    try:
+        membership = request.app.state.store.get_membership(identity["user"]["id"], tenant_id)
+        items = request.app.state.resources.eligible_for_service(
+            tenant_id, service_id, active_only=active_only
+        )
+    except NotFoundError as exc:
+        raise HTTPException(status_code=404, detail="organization not found") from exc
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail="service not found") from exc
+    return {"organization": membership, "items": items, "count": len(items)}
+
+
+@app.put(
+    "/api/v1/organizations/{tenant_id}/services/{service_id}/resources",
+    tags=["resources"],
+)
+async def replace_service_resources(
+    tenant_id: str,
+    service_id: str,
+    payload: ServiceResourceEligibilityUpdate,
+    request: Request,
+    identity: dict[str, Any] = Depends(current_identity),
+) -> dict[str, Any]:
+    """Replace the eligible resource set for a service; empty means no explicit restriction."""
+    try:
+        membership = request.app.state.store.get_membership(identity["user"]["id"], tenant_id)
+        if membership["role"] not in {"owner", "admin"}:
+            raise HTTPException(status_code=403, detail="insufficient permissions")
+        resource_ids = request.app.state.resources.set_service_resources(
+            tenant_id, service_id, payload.resource_ids,
+            actor_user_id=identity["user"]["id"],
+        )
+    except NotFoundError as exc:
+        raise HTTPException(status_code=404, detail="organization not found") from exc
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail="service or active resource not found") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {"organization": membership, "service_id": service_id, "resource_ids": resource_ids}
