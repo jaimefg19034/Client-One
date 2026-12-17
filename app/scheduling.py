@@ -44,6 +44,7 @@ def generate_available_slots(
     exceptions: Mapping[str, object] | None = None,
     slot_step_minutes: int = 15, max_slots: int = 100,
     not_before: datetime | None = None,
+    buffer_before_minutes: int = 0, buffer_after_minutes: int = 0,
 ) -> list[dict[str, str]]:
     """Generate free UTC slots from local opening hours; omit ambiguous DST times.
 
@@ -59,6 +60,9 @@ def generate_available_slots(
         raise ValueError("slot_step_minutes must be between 1 and 240")
     if not isinstance(max_slots, int) or isinstance(max_slots, bool) or not 1 <= max_slots <= 500:
         raise ValueError("max_slots must be between 1 and 500")
+    for name, value in (("buffer_before_minutes", buffer_before_minutes), ("buffer_after_minutes", buffer_after_minutes)):
+        if not isinstance(value, int) or isinstance(value, bool) or not 0 <= value <= 240:
+            raise ValueError(f"{name} must be between 0 and 240")
     try:
         zone = ZoneInfo(timezone_name)
     except (ZoneInfoNotFoundError, TypeError, ValueError) as exc:
@@ -96,16 +100,18 @@ def generate_available_slots(
         intervals = exception_intervals[current_day] if current_day in exception_intervals else _normalize_intervals(normalized_hours[weekday])
         for interval_start, interval_end in intervals:
             candidate_minute = interval_start
-            while candidate_minute + duration_minutes <= interval_end and len(results) < max_slots:
+            while candidate_minute + duration_minutes + buffer_after_minutes <= interval_end and candidate_minute - buffer_before_minutes >= interval_start and len(results) < max_slots:
                 local_start = datetime.combine(current_day, time(candidate_minute // 60, candidate_minute % 60))
                 local_end = local_start + duration
                 aware_start = _valid_local_instant(local_start, zone)
                 aware_end = _valid_local_instant(local_end, zone)
                 if aware_start is not None and aware_end is not None:
                     start_utc, end_utc = aware_start.astimezone(timezone.utc), aware_end.astimezone(timezone.utc)
+                    reserved_start = start_utc - timedelta(minutes=buffer_before_minutes)
+                    reserved_end = end_utc + timedelta(minutes=buffer_after_minutes)
                     if (end_utc - start_utc == duration and aware_start.utcoffset() == aware_end.utcoffset()
                         and (cutoff is None or start_utc >= cutoff)
-                        and not any(start_utc < busy_end and end_utc > busy_start for busy_start, busy_end in occupied)):
+                        and not any(reserved_start < busy_end and reserved_end > busy_start for busy_start, busy_end in occupied)):
                         results.append({"starts_at": start_utc.isoformat(), "ends_at": end_utc.isoformat(), "timezone": timezone_name})
                 candidate_minute += slot_step_minutes
         current_day += timedelta(days=1)
