@@ -599,10 +599,44 @@ class ClientOneStore:
         result["services"] = json.loads(result.pop("services_json"))
         return result
 
+    @staticmethod
+    def _normalize_contact_fields(
+        *, display_name: str | None, phone: str | None, email: str | None,
+        partial: bool = False,
+    ) -> tuple[str | None, str | None, str | None]:
+        """Normalize and bound contact data at the persistence boundary as well as the API."""
+        values: list[str | None] = []
+        limits = (("display_name", display_name, 160), ("phone", phone, 40), ("email", email, 254))
+        for field, raw, maximum in limits:
+            if raw is None:
+                values.append(None)
+                continue
+            if not isinstance(raw, str):
+                raise ValueError(f"{field} must be text")
+            value = raw.strip()
+            if not value:
+                raise ValueError(f"{field} cannot be blank")
+            if len(value) > maximum:
+                raise ValueError(f"{field} exceeds {maximum} characters")
+            if any(ord(char) < 32 or ord(char) == 127 for char in value):
+                raise ValueError(f"{field} contains unsupported control characters")
+            if field == "email":
+                value = value.casefold()
+                if value.count("@") != 1 or value.startswith("@") or value.endswith("@"):
+                    raise ValueError("email must contain a valid local part and domain")
+                local, domain = value.rsplit("@", 1)
+                if "." not in domain or domain.startswith(".") or domain.endswith(".") or " " in value:
+                    raise ValueError("email must contain a valid local part and domain")
+            values.append(value)
+        return values[0], values[1], values[2]
+
     def create_contact(
         self, tenant_id: str, *, display_name: str | None = None,
         phone: str | None = None, email: str | None = None
     ) -> dict[str, Any]:
+        display_name, phone, email = self._normalize_contact_fields(
+            display_name=display_name, phone=phone, email=email
+        )
         contact_id, now = _id(), _now()
         with self._connect() as db:
             self._require_tenant(db, tenant_id)
@@ -644,6 +678,9 @@ class ClientOneStore:
         display_name: str | None = None, phone: str | None = None,
         email: str | None = None
     ) -> dict[str, Any]:
+        display_name, phone, email = self._normalize_contact_fields(
+            display_name=display_name, phone=phone, email=email
+        )
         with self._connect() as db:
             row = db.execute(
                 "SELECT * FROM contacts WHERE id=? AND tenant_id=?",
