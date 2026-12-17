@@ -81,6 +81,7 @@ class AgentOperations:
             services = context["services"]
         return {
             "business_name": context["organization_name"],
+            "public_phone": context["public_phone"],
             "sector": context["sector"],
             "language": context["language"],
             "timezone": context["timezone"],
