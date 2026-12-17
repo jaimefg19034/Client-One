@@ -10,6 +10,7 @@ The API is an early development surface, not a production-ready public service. 
 | GET | `/health/ready` | Database readiness |
 | GET | `/api/v1` | API metadata |
 | POST | `/webhooks/livekit` | Signed LiveKit webhook; requires configured project credentials |
+| POST | `/internal/v1/livekit/builder/report` | Authenticated Agent Builder end-of-call summary and structured results; room bound by trusted metadata header |
 
 ## Private routes
 
