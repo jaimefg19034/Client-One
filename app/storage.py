@@ -393,13 +393,29 @@ class ClientOneStore:
         }
 
     def login(self, *, email: str, password: str) -> dict[str, Any]:
-        clean_email = email.strip().casefold()
+        # Keep unknown-account and wrong-password paths close in cost to reduce
+        # account enumeration through response timing. Never pass unbounded input
+        # to scrypt, even before public login endpoints are enabled.
+        clean_email = email.strip().casefold() if isinstance(email, str) else ""
+        valid_input = (
+            isinstance(email, str) and 1 <= len(clean_email) <= 320
+            and isinstance(password, str) and 12 <= len(password) <= 1024
+        )
         with self._connect() as db:
             user = db.execute(
                 "SELECT id,email,password_hash FROM users WHERE email=?",
-                (clean_email,),
+                (clean_email if len(clean_email) <= 320 else "",),
             ).fetchone()
-        if user is None or not self._verify_password(password, user["password_hash"]):
+        dummy_hash = (
+            "scrypt$16384$8$1$Q2xpZW50T25lTG9naW5EdW1teVNhbHQ="
+            "$3oRgPPaegM5rp8kw2uwGOLmhIyDLZf0-SbC9-K_AzBsWbdNC61BP5pAC2xt1W_nu"
+            "BhJnjzU5ML02SKwsJBnU2A=="
+        )
+        candidate = password if isinstance(password, str) and len(password) <= 1024 else "not-a-real-password"
+        password_ok = self._verify_password(
+            candidate, user["password_hash"] if user is not None else dummy_hash
+        )
+        if user is None or not valid_input or not password_ok:
             raise AuthenticationError("invalid email or password")
         now = datetime.now(timezone.utc)
         token = secrets.token_urlsafe(32)
