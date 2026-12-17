@@ -136,7 +136,7 @@ def test_duplicate_ids_and_unknown_service_are_rejected(tmp_path):
 
 
 
-def test_service_without_explicit_resource_mapping_keeps_all_active_resources_eligible(tmp_path):
+def test_service_without_explicit_resource_mapping_defaults_to_active_technicians(tmp_path):
     _, _, resources, owner, service = setup_catalog(tmp_path)
     tenant = owner["organization"]["id"]
     one = resources.create(
