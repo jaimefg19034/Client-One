@@ -8,7 +8,7 @@ import {
   SlidersHorizontal, CalendarCheck, AlertCircle, LoaderCircle, Radio, Play,
   CircleDot, Bot, BriefcaseBusiness, PanelLeftClose, PanelLeftOpen
 } from 'lucide-react';
-import { api, ApiError, Config, formatDate, orgPath, rows } from './api';
+import { api, Config, formatDate, orgPath, rows } from './api';
 
 type Page = 'overview' | 'calls' | 'requests' | 'calendar' | 'contacts' | 'assistant' | 'services' | 'team' | 'automations' | 'settings';
 type RecordItem = Record<string, any>;
@@ -164,8 +164,6 @@ function App() {
   const todayCalls = calls.filter(x => getDate(x) && new Date(getDate(x)).toDateString() === new Date().toDateString()).length;
   const pendingAppointments = appointments.filter(x => !['cancelled', 'completed'].includes(getStatus(x))).length;
   const companyName = profile.company_name || profile.name || 'ClimaNova';
-  const greeting = new Intl.DateTimeFormat('es-ES', { hour: 'numeric' }).format(new Date());
-  const greetingText = Number(greeting.split(':')[0]) < 12 ? 'Buenos días' : Number(greeting.split(':')[0]) < 20 ? 'Buenas tardes' : 'Buenas noches';
 
   return <div className="app-shell">
     <aside className={'sidebar ' + (collapsed ? 'sidebar-collapsed ' : '') + (mobileOpen ? 'sidebar-mobile-open' : '')}>
@@ -285,7 +283,6 @@ function Empty({icon:Icon,title,description,action}:{icon:any;title:string;descr
 }
 function Overview({calls,requests,appointments,activeRequests,todayCalls,pendingAppointments,companyName,connected,onNavigate,onCreate}:{calls:RecordItem[];requests:RecordItem[];appointments:RecordItem[];activeRequests:number;todayCalls:number;pendingAppointments:number;companyName:string;connected:boolean;onNavigate:(p:Page)=>void;onCreate:()=>void}) {
   const recent = [...calls].sort((a,b)=>new Date(getDate(b) || 0).getTime()-new Date(getDate(a)||0).getTime()).slice(0,4);
-  const max = Math.max(1,...[4,7,5,9,6,11,8].map(x=>x));
   return <>
     <div className="welcome-strip"><div><div className="eyebrow">VISIÓN GENERAL <span className="live-tag"><i/> {connected?'DATOS EN DIRECTO':'ENTORNO DE PRUEBA'}</span></div><h1>{'Hola, ' + companyName + '.'}</h1><p>Esto es lo que está ocurriendo en tu operación hoy.</p></div><div className="welcome-date"><CalendarDays size={15}/>{new Intl.DateTimeFormat('es-ES',{weekday:'long',day:'numeric',month:'long'}).format(new Date())}</div></div>
     <div className="metric-grid">
