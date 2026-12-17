@@ -113,13 +113,9 @@ class AgentOperations:
         digits = "".join(char for char in clean_phone if char.isdigit())
         if len(digits) < 7:
             raise ValueError("phone must contain at least 7 digits")
-        candidates = self._store.list_contacts(
-            context["tenant_id"], query=digits, limit=100
+        matches = self._store.find_contacts_by_phone(
+            context["tenant_id"], clean_phone
         )
-        matches = [
-            item for item in candidates
-            if "".join(char for char in str(item.get("phone") or "") if char.isdigit()) == digits
-        ]
         if len(matches) != 1:
             return {"found": False, "ambiguous": len(matches) > 1}
         item = matches[0]
