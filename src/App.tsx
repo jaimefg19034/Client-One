@@ -240,6 +240,7 @@ function App() {
       </header>
 
       <div className="content-wrap">
+        {!connected && <div className="inline-note"><Sparkles size={15}/><span><b>Vista previa temporal.</b> Los datos son ficticios. Puedes probar altas y cambios; se mantienen solo en la memoria de esta sesión y desaparecen al recargar. Nada se envía al servidor.</span></div>}
         {error && <div className="alert-banner"><AlertCircle size={17}/><span>{error}</span><button onClick={() => setModal('connect')}>Revisar conexión</button></div>}
         {loading && <div className="sync-line"><LoaderCircle size={14}/> Sincronizando datos con Client One API…</div>}
         {page === 'overview' && <Overview calls={calls} requests={requests} activeRequests={activeRequests} todayCalls={todayCalls} pendingAppointments={pendingAppointments} companyName={companyName} connected={connected} onNavigate={changePage} onCreate={() => setModal('request')}/>}
