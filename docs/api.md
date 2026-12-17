@@ -36,6 +36,7 @@ The token is resolved against a server-side SHA-256 hash. Expired and revoked se
 | DELETE | `/api/v1/organizations/{tenant_id}/contacts/{contact_id}` | Owner/admin; anonymizes direct identifiers while preserving linked operational history |
 | GET | `/api/v1/organizations/{tenant_id}/calls` | Tenant members |
 | GET | `/api/v1/organizations/{tenant_id}/calls/{call_id}` | Tenant members |
+| GET | `/api/v1/organizations/{tenant_id}/integrations/livekit` | Non-secret LiveKit dispatch and Builder API readiness flags for tenant members |
 | POST | `/api/v1/organizations/{tenant_id}/livekit/session` | Owner/admin/operator; requires LiveKit configuration |
 | GET | `/api/v1/organizations/{tenant_id}/services` | Tenant members; optional `active_only=true` filter |
 | POST | `/api/v1/organizations/{tenant_id}/services` | Owner/admin; create a service definition |
