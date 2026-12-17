@@ -121,9 +121,21 @@ class AgentOperations:
         item = matches[0]
         return {
             "found": True,
+            "contact_id": item["id"],
             "display_name": item["display_name"],
             "phone": item.get("phone"),
             "email": item.get("email"),
+        }
+
+    def confirm_contact(self, *, contact_id: str) -> dict[str, Any]:
+        """Link a contact only after the caller verbally confirms the match."""
+        item = self._store.link_livekit_call_contact(
+            self._room_name, contact_id
+        )
+        return {
+            "linked": True,
+            "display_name": item.get("display_name"),
+            "phone": item.get("phone"),
         }
 
     def create_service_request(
