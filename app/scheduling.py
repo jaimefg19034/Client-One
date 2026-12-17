@@ -126,3 +126,65 @@ def generate_available_slots(
                 candidate_minute += slot_step_minutes
         current_day += timedelta(days=1)
     return results
+
+
+
+def generate_resource_available_slots(
+    *,
+    resources: Iterable[Mapping[str, object]],
+    occupied_intervals_by_resource: Mapping[str, Iterable[tuple[datetime, datetime]]],
+    opening_hours: Mapping[str, object],
+    timezone_name: str,
+    date_from: date,
+    date_to: date,
+    duration_minutes: int,
+    exceptions: Mapping[str, object] | None = None,
+    slot_step_minutes: int = 15,
+    max_slots: int = 100,
+    not_before: datetime | None = None,
+    buffer_before_minutes: int = 0,
+    buffer_after_minutes: int = 0,
+) -> list[dict[str, object]]:
+    """Return unique customer-facing slots that at least one eligible resource can serve.
+
+    Internal resource IDs are intentionally not returned. Booking performs a fresh,
+    transactional allocation; this is a preview and never reserves capacity.
+    """
+    resource_items = list(resources)
+    if not resource_items:
+        return []
+    by_start: dict[str, dict[str, object]] = {}
+    for resource in resource_items:
+        resource_id = resource.get("id")
+        if not isinstance(resource_id, str) or not resource_id:
+            raise ValueError("each resource must have a valid id")
+        slots = generate_available_slots(
+            opening_hours=opening_hours,
+            timezone_name=timezone_name,
+            date_from=date_from,
+            date_to=date_to,
+            duration_minutes=duration_minutes,
+            occupied_intervals=occupied_intervals_by_resource.get(resource_id, ()),
+            exceptions=exceptions,
+            slot_step_minutes=slot_step_minutes,
+            max_slots=500,
+            not_before=not_before,
+            buffer_before_minutes=buffer_before_minutes,
+            buffer_after_minutes=buffer_after_minutes,
+        )
+        for slot in slots:
+            starts_at = slot["starts_at"]
+            existing = by_start.get(starts_at)
+            if existing is None:
+                by_start[starts_at] = {
+                    "starts_at": slot["starts_at"],
+                    "ends_at": slot["ends_at"],
+                    "timezone": slot["timezone"],
+                    "available_resource_count": 1,
+                }
+            else:
+                existing["available_resource_count"] = int(
+                    existing["available_resource_count"]
+                ) + 1
+    ordered = [by_start[key] for key in sorted(by_start)]
+    return ordered[:max_slots]
