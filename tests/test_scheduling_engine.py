@@ -3,7 +3,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from app.scheduling import generate_available_slots
+from app.scheduling import generate_available_slots, generate_resource_available_slots
 
 
 def weekly(**overrides):
@@ -244,3 +244,35 @@ def test_not_before_applies_to_start_of_preparation_buffer():
         "2026-12-21T09:45:00+00:00",
         "2026-12-21T10:00:00+00:00",
     ]
+
+
+
+def test_resource_slot_union_reports_capacity_without_exposing_resource_ids():
+    first = generate_available_slots(
+        opening_hours=weekly(monday=[{"start": "09:00", "end": "11:00"}]),
+        timezone_name="Europe/Madrid",
+        date_from=date(2027, 1, 4), date_to=date(2027, 1, 4),
+        duration_minutes=60, slot_step_minutes=60,
+        occupied_intervals=[(
+            datetime(2027, 1, 4, 8, 0, tzinfo=timezone.utc),
+            datetime(2027, 1, 4, 9, 0, tzinfo=timezone.utc),
+        )],
+    )
+    second = []
+    slots = generate_resource_available_slots(
+        resources=[{"id": "tech-a"}, {"id": "tech-b"}],
+        occupied_intervals_by_resource={"tech-a": [
+            (datetime(2027, 1, 4, 8, 0, tzinfo=timezone.utc),
+             datetime(2027, 1, 4, 9, 0, tzinfo=timezone.utc))
+        ], "tech-b": []},
+        opening_hours=weekly(monday=[{"start": "09:00", "end": "11:00"}]),
+        timezone_name="Europe/Madrid",
+        date_from=date(2027, 1, 4), date_to=date(2027, 1, 4),
+        duration_minutes=60, slot_step_minutes=60,
+    )
+    assert [slot["starts_at"] for slot in slots] == [
+        "2027-01-04T08:00:00+00:00",
+        "2027-01-04T09:00:00+00:00",
+    ]
+    assert [slot["available_resource_count"] for slot in slots] == [1, 2]
+    assert all("resource_id" not in slot for slot in slots)
