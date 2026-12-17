@@ -1094,7 +1094,7 @@ async def get_livekit_integration_status(
     request: Request,
     identity: dict[str, Any] = Depends(current_identity),
 ) -> dict[str, Any]:
-    """Expose non-secret LiveKit readiness flags to authorized tenant admins."""
+    """Expose non-secret LiveKit readiness flags to tenant members."""
     try:
         membership = request.app.state.store.get_membership(
             identity["user"]["id"], tenant_id
@@ -1107,7 +1107,7 @@ async def get_livekit_integration_status(
     api_key = os.getenv("LIVEKIT_API_KEY", "").strip()
     api_secret = os.getenv("LIVEKIT_API_SECRET", "").strip()
     builder_secret = os.getenv("CLIENT_ONE_AGENT_BUILDER_SECRET", "").strip()
-    dispatch_ready = all((agent_name, livekit_url, api_key, api_secret))
+    dispatch_ready = all((agent_name, livekit_url, api_key, api_secret)) and livekit_url.startswith(("wss://", "ws://"))
     builder_api_ready = len(builder_secret.encode("utf-8")) >= 32
     return {
         "session_dispatch_ready": dispatch_ready,
