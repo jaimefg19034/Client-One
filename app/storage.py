@@ -872,6 +872,28 @@ class ClientOneStore:
             raise ValueError("invalid room name")
         if not clean_job or len(clean_job) > 160:
             raise ValueError("invalid agent job id")
+        normalized_times: dict[str, datetime | None] = {}
+        for field_name, raw_value in (("started_at", started_at), ("ended_at", ended_at)):
+            if raw_value is None:
+                normalized_times[field_name] = None
+                continue
+            if not isinstance(raw_value, str) or len(raw_value) > 40:
+                raise ValueError(f"{field_name} must be an ISO-8601 timestamp")
+            try:
+                parsed_time = datetime.fromisoformat(
+                    raw_value.strip().replace("Z", "+00:00")
+                )
+            except ValueError as exc:
+                raise ValueError(f"{field_name} must be an ISO-8601 timestamp") from exc
+            if parsed_time.tzinfo is None or parsed_time.utcoffset() is None:
+                raise ValueError(f"{field_name} must include a timezone")
+            normalized_times[field_name] = parsed_time
+        if (
+            normalized_times["started_at"] is not None
+            and normalized_times["ended_at"] is not None
+            and normalized_times["ended_at"] < normalized_times["started_at"]
+        ):
+            raise ValueError("ended_at cannot be earlier than started_at")
         if summary is not None:
             if not isinstance(summary, str):
                 raise ValueError("call summary must be text")
