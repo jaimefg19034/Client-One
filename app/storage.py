@@ -1013,7 +1013,7 @@ class ClientOneStore:
                 buffer_before = service["buffer_before_minutes"]
                 buffer_after = service["buffer_after_minutes"]
             else:
-                duration_snapshot = int(duration // 60)
+                duration_snapshot = None
                 buffer_before = 0
                 buffer_after = 0
             occupied_start = (start_dt - timedelta(minutes=buffer_before)).isoformat()
