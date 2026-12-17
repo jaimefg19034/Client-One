@@ -82,6 +82,20 @@ class AgentBuilderServiceRequestCreate(BaseModel):
     preferred_contact_time: str | None = Field(default=None, max_length=120)
 
 
+class AgentBuilderContactLookup(BaseModel):
+    """Caller-supplied phone used for an exact lookup inside the trusted tenant."""
+    model_config = ConfigDict(extra="forbid")
+    phone: str = Field(min_length=1, max_length=40)
+
+    @field_validator("phone")
+    @classmethod
+    def normalize_lookup_phone(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("phone cannot be blank")
+        return value
+
+
 class AgentBuilderCallReport(BaseModel):
     """Authenticated end-of-call payload sent by LiveKit Agent Builder."""
     model_config = ConfigDict(extra="forbid")
@@ -570,6 +584,32 @@ async def get_builder_business_context(
         raise HTTPException(status_code=404, detail="room not found") from exc
     except ConflictError as exc:
         raise HTTPException(status_code=409, detail="call is no longer active") from exc
+
+
+@app.post(
+    "/internal/v1/livekit/builder/contacts/lookup",
+    tags=["internal"],
+    status_code=status.HTTP_200_OK,
+)
+async def lookup_builder_contact(
+    payload: AgentBuilderContactLookup,
+    request: Request,
+) -> dict[str, Any]:
+    """Look up only an exact caller phone match inside the trusted room's tenant."""
+    room_name = await verify_agent_builder_request(request)
+    try:
+        result = AgentOperations(
+            request.app.state.store,
+            room_name=room_name,
+            service_catalog=request.app.state.services,
+        ).lookup_contact(phone=payload.phone)
+    except NotFoundError as exc:
+        raise HTTPException(status_code=404, detail="room not found") from exc
+    except ConflictError as exc:
+        raise HTTPException(status_code=409, detail="call is no longer active") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="invalid phone lookup") from exc
+    return result
 
 
 @app.post(
