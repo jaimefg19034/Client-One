@@ -162,8 +162,9 @@ class CalendarExceptionStore:
 
     def get_occupied_intervals(
         self, tenant_id: str, range_start: datetime, range_end: datetime,
+        *, resource_id: str | None = None,
     ) -> list[tuple[datetime, datetime]]:
-        """Return active tenant-wide appointments overlapping a UTC query window."""
+        """Return occupied intervals tenant-wide or for one resource (including legacy unassigned bookings)."""
         for value in (range_start, range_end):
             if value.tzinfo is None or value.utcoffset() is None:
                 raise ValueError("availability boundaries must be timezone-aware")
@@ -174,14 +175,22 @@ class CalendarExceptionStore:
         with self._connect() as db:
             if db.execute("SELECT 1 FROM organizations WHERE id=?", (tenant_id,)).fetchone() is None:
                 raise LookupError("organization not found")
-            rows = db.execute(
-                """SELECT starts_at,ends_at,buffer_before_minutes,buffer_after_minutes
-                   FROM appointments
-                   WHERE tenant_id=? AND status='scheduled'
-                     AND starts_at < ? AND ends_at > ?
-                   ORDER BY starts_at""",
-                (tenant_id, (range_end.astimezone(timezone.utc) + timedelta(minutes=240)).isoformat(), (range_start.astimezone(timezone.utc) - timedelta(minutes=240)).isoformat()),
-            ).fetchall()
+            sql = """SELECT starts_at,ends_at,buffer_before_minutes,buffer_after_minutes
+                     FROM appointments
+                     WHERE tenant_id=? AND status='scheduled'
+                       AND starts_at < ? AND ends_at > ?"""
+            params: tuple[Any, ...] = (
+                tenant_id,
+                (range_end.astimezone(timezone.utc) + timedelta(minutes=240)).isoformat(),
+                (range_start.astimezone(timezone.utc) - timedelta(minutes=240)).isoformat(),
+            )
+            if resource_id is not None:
+                # A legacy unassigned booking blocks every resource; an assigned
+                # booking blocks only its own resource calendar.
+                sql += " AND (resource_id=? OR resource_id IS NULL)"
+                params += (resource_id,)
+            sql += " ORDER BY starts_at"
+            rows = db.execute(sql, params).fetchall()
         return [
             (
                 datetime.fromisoformat(row["starts_at"])
