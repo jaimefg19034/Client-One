@@ -115,7 +115,7 @@ Important boundary: this is the resource catalogue and service-eligibility layer
 
 The resource catalogue is now connected to service appointment creation:
 - When a tenant has active schedulable resources and a service booking is created, the store selects the first eligible resource whose calendar is free for the full interval including preparation and cleanup buffers.
-- Explicit service-resource mappings restrict candidates. Without an explicit mapping, all active resources in that tenant are eligible.
+- Explicit service-resource mappings restrict candidates. Without an explicit mapping, active technicians in that tenant are eligible by default; rooms, vehicles and equipment must be explicitly assigned to a service.
 - Allocation, overlap checks and appointment insert run inside the same `BEGIN IMMEDIATE` transaction. Two simultaneous callers cannot claim the same resource interval; separate eligible resources can serve the same time.
 - Existing legacy/unassigned appointments block every resource. New service appointments receive a `resource_id` snapshot; the LLM and public booking payload cannot choose or override it.
 - Rescheduling preserves the original resource assignment and checks that resource calendar plus legacy unassigned appointments. It does not silently move a confirmed booking to another technician.
@@ -123,3 +123,6 @@ The resource catalogue is now connected to service appointment creation:
 - Tenants with no active resources retain the legacy tenant-wide calendar while configuring their resource pool. If active resources exist but none are eligible/free, a service booking is rejected rather than silently falling back to an arbitrary resource.
 
 The current allocation strategy is deterministic (resource kind/name/ID order), not workload-balanced. Resource-specific weekly shifts, personal holidays/absences, travel time, geographic routing, skills/certifications and a fairness/least-loaded allocator remain future enhancements. Generic duration-only previews and legacy `service_name` bookings remain tenant-wide.
+
+
+Resource assignment is currently one schedulable unit per appointment. A service that simultaneously requires a technician plus a vehicle or room cannot yet reserve that combination as a multi-resource bundle. To model a room or vehicle today, explicitly include it as an eligible alternative for that service; do not treat that as a guarantee that a technician is also reserved. Multi-resource requirements and atomic bundle allocation remain a separate future feature.
