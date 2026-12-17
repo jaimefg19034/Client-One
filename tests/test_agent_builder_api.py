@@ -239,3 +239,53 @@ def test_builder_booking_cannot_use_another_tenants_service(monkeypatch, tmp_pat
         )
         assert response.status_code == 404
         assert app.state.store.list_appointments(tenant_id) == []
+
+
+
+def test_builder_availability_ignores_non_technician_resources_by_default(monkeypatch, tmp_path):
+    monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "builder-availability-resource-kind.sqlite3"))
+    monkeypatch.setenv("CLIENT_ONE_AGENT_BUILDER_SECRET", SECRET)
+
+    with TestClient(app) as client:
+        tenant_id, _ = setup_room(app.state.store)
+        with app.state.store._connect() as db:
+            actor_id = db.execute(
+                "SELECT user_id FROM memberships WHERE tenant_id=? AND role='owner'",
+                (tenant_id,),
+            ).fetchone()["user_id"]
+
+        # A room/equipment resource must not make the scheduler believe that
+        # technician allocation is active when no technician is configured.
+        app.state.resources.create(
+            tenant_id, name="Sala de reuniones", kind="room",
+            description=None, actor_user_id=actor_id,
+        )
+        app.state.store.update_profile(
+            tenant_id,
+            timezone="Europe/Madrid",
+            opening_hours={
+                day: [{"start": "00:00", "end": "23:59"}]
+                for day in (
+                    "monday", "tuesday", "wednesday", "thursday",
+                    "friday", "saturday", "sunday",
+                )
+            },
+        )
+        service = app.state.services.create(
+            tenant_id, name="Diagnóstico", description=None,
+            duration_minutes=30, actor_user_id=actor_id,
+        )
+        target_day = (datetime.now(timezone.utc) + timedelta(days=2)).date()
+        response = client.get(
+            "/internal/v1/livekit/builder/availability",
+            headers=builder_headers(),
+            params={
+                "date_from": target_day.isoformat(),
+                "date_to": target_day.isoformat(),
+                "service_id": service["id"],
+            },
+        )
+
+        assert response.status_code == 200, response.text
+        assert response.json()["resource_scope"] == "tenant"
+        assert response.json()["count"] > 0
