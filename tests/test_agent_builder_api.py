@@ -25,6 +25,7 @@ def setup_room(store):
         greeting="Hola, soy Lucía de ClimaNova.",
         special_instructions="No damos servicio fuera de Madrid.",
         after_hours_message="Estamos cerrados; puedo tomar nota.",
+        public_phone="+34910000000",
         services=["mantenimiento", "reparación"],
     )
     call = store.create_livekit_call(tenant_id, room_name="builder-room-123")
@@ -97,6 +98,7 @@ def test_builder_context_uses_only_server_injected_room_header(monkeypatch, tmp_
         response = client.get(path, headers=builder_headers())
         assert response.status_code == 200
         assert response.json()["business_name"] == "ClimaNova"
+        assert response.json()["public_phone"] == "+34910000000"
         assert response.json()["assistant_name"] == "Lucía"
         assert response.json()["greeting"] == "Hola, soy Lucía de ClimaNova."
         assert response.json()["special_instructions"] == "No damos servicio fuera de Madrid."
