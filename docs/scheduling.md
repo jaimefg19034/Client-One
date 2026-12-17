@@ -96,3 +96,16 @@ Events must be written in the same transaction as the state change and contain o
 10. Test complete call flows before enabling appointment tools in LiveKit Builder.
 
 No external calendar, email, SMS, telephony or paid scheduling service is required for the initial local implementation.
+
+
+## Schedulable resource catalogue (foundation)
+
+Implemented in `app/resource_catalog.py`:
+- Tenant-scoped resources for `technician`, `room`, `vehicle`, `equipment` and generic `capacity` units.
+- Owner/admin-only authenticated API for create, update and soft deactivation; all tenant members can list resources.
+- Audit metadata records creator/updater and timestamps. Resources are deactivated, not hard-deleted, so later booking history can retain stable references.
+- Services can have an explicit eligible-resource set through `PUT /api/v1/organizations/{tenant_id}/services/{service_id}/resources`; read it through the matching GET endpoint.
+- Eligibility replacement is transactional. A resource must be active and belong to the same tenant; a service or resource from another tenant is indistinguishable from a missing record.
+- An empty eligibility mapping means unrestricted service eligibility (all active resources in that tenant), preserving compatibility while a company is still configuring its staff and assets.
+
+Important boundary: this is the resource catalogue and service-eligibility layer only. Appointments are still tenant-wide reservations and do not yet persist a selected resource. Availability does not yet fan out across individual resource calendars, and no caller/LLM can choose a resource. The next implementation step is resource-specific calendars and transactional assignment during booking; until that is complete, the API continues to advertise `resource_scope="tenant"` and must not imply that separate technicians can be booked concurrently.
