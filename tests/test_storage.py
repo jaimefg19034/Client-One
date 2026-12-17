@@ -331,3 +331,43 @@ def test_list_appointments_rejects_reversed_or_empty_time_range(store):
             starts_after="2027-01-03T10:00:00+00:00",
             starts_before="2027-01-02T10:00:00+00:00",
         )
+
+
+def test_contact_data_is_normalized_and_bounded_at_storage_boundary(store):
+    org = store.create_organization("Empresa", "contact-normalization")
+    contact = store.create_contact(
+        org["id"], display_name="  Cliente  ", phone="  +34 600 000 000  ",
+        email="  CLIENTE@EXAMPLE.COM  ",
+    )
+    assert contact["display_name"] == "Cliente"
+    assert contact["phone"] == "+34 600 000 000"
+    assert contact["email"] == "cliente@example.com"
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"display_name": " "},
+        {"display_name": "x" * 161},
+        {"phone": "x" * 41},
+        {"email": "not-an-email"},
+        {"email": "name@domain"},
+        {"email": "name@domain.com\\nBcc:attacker@example.com"},
+        {"display_name": "Cliente\\x00 oculto"},
+    ],
+)
+def test_contact_creation_rejects_invalid_or_unsafe_fields(store, fields):
+    org = store.create_organization("Empresa", "invalid-contact-" + str(len(fields)))
+    with pytest.raises(ValueError):
+        store.create_contact(org["id"], **fields)
+
+
+def test_contact_update_rejects_invalid_data_without_mutating_record(store):
+    org = store.create_organization("Empresa", "contact-update-validation")
+    contact = store.create_contact(
+        org["id"], display_name="Cliente", email="cliente@example.com"
+    )
+    with pytest.raises(ValueError):
+        store.update_contact(org["id"], contact["id"], email="invalid")
+    unchanged = store.list_contacts(org["id"])[0]
+    assert unchanged["email"] == "cliente@example.com"
