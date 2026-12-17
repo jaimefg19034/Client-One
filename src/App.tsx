@@ -102,12 +102,12 @@ function App() {
 
   const notify = (message: string) => { setToast(message); window.setTimeout(() => setToast(''), 3200); };
   const path = (suffix: string) => orgPath(config.tenantId, suffix);
-  const loadData = useCallback(async () => {
+  const loadData = useCallback(async (silent = false) => {
     if (!config.token || !config.tenantId) { setConnected(false); return false; }
     activeLoadController.current?.abort();
     const controller = new AbortController();
     activeLoadController.current = controller;
-    setLoading(true); setError('');
+    if (!silent) { setLoading(true); setError(''); }
     try {
       const requestOptions = { signal: controller.signal };
       const [me, p, c, r, co, s, a] = await Promise.all([
@@ -136,7 +136,7 @@ function App() {
     } finally {
       if (activeLoadController.current === controller) {
         activeLoadController.current = null;
-        setLoading(false);
+        if (!silent) setLoading(false);
       }
     }
   }, [config.baseUrl, config.token, config.tenantId]);
@@ -146,7 +146,7 @@ function App() {
   useEffect(() => {
     if (!connected || !config.token || !config.tenantId) return;
     const refresh = () => {
-      if (document.visibilityState === 'visible') void loadData();
+      if (document.visibilityState === 'visible') void loadData(true);
     };
     const interval = window.setInterval(refresh, 10000);
     return () => window.clearInterval(interval);
