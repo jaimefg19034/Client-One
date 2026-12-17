@@ -310,6 +310,15 @@ class ClientOneStore:
             for column, definition in profile_migrations.items():
                 if column not in profile_columns:
                     db.execute(f"ALTER TABLE business_profiles ADD COLUMN {column} {definition}")
+            call_columns = {row["name"] for row in db.execute("PRAGMA table_info(calls)").fetchall()}
+            call_migrations = {
+                "agent_job_id": "TEXT",
+                "agent_results_json": "TEXT",
+            }
+            for column, definition in call_migrations.items():
+                if column not in call_columns:
+                    db.execute(f"ALTER TABLE calls ADD COLUMN {column} {definition}")
+            db.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_calls_agent_job_id ON calls(agent_job_id) WHERE agent_job_id IS NOT NULL")
             appointment_columns = {row["name"] for row in db.execute("PRAGMA table_info(appointments)").fetchall()}
             if "resource_id" not in appointment_columns:
                 db.execute("ALTER TABLE appointments ADD COLUMN resource_id TEXT")
@@ -747,6 +756,81 @@ class ClientOneStore:
             ).fetchone()
         return dict(row)
 
+    @staticmethod
+    def _decode_call_row(row: Any) -> dict[str, Any]:
+        item = dict(row)
+        raw_results = item.pop("agent_results_json", None)
+        item["agent_results"] = json.loads(raw_results) if raw_results else None
+        return item
+
+    def record_livekit_call_report(
+        self,
+        room_name: str,
+        *,
+        job_id: str,
+        summary: str | None,
+        results: dict[str, Any] | None,
+        started_at: str | None = None,
+        ended_at: str | None = None,
+    ) -> dict[str, Any]:
+        """Persist one authenticated Builder end-of-call report, idempotently."""
+        clean_room = room_name.strip()
+        clean_job = job_id.strip()
+        if not clean_room or len(clean_room) > 128:
+            raise ValueError("invalid room name")
+        if not clean_job or len(clean_job) > 160:
+            raise ValueError("invalid agent job id")
+        if summary is not None:
+            if not isinstance(summary, str):
+                raise ValueError("call summary must be text")
+            summary = summary.strip()
+            if len(summary) > 2000:
+                raise ValueError("call summary exceeds 2000 characters")
+            if any(ord(char) < 32 and char not in "\\n\\t" for char in summary) or "\\x7f" in summary:
+                raise ValueError("call summary contains unsupported control characters")
+            summary = summary or None
+        if results is not None and not isinstance(results, dict):
+            raise ValueError("call results must be an object")
+        results_json = json.dumps(results, ensure_ascii=False, separators=(",", ":")) if results is not None else None
+        if results_json is not None and len(results_json.encode("utf-8")) > 16000:
+            raise ValueError("call results exceed 16000 bytes")
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            binding = db.execute(
+                """SELECT tenant_id,call_id FROM livekit_room_bindings
+                   WHERE room_name=?""",
+                (clean_room,),
+            ).fetchone()
+            if binding is None:
+                raise NotFoundError("LiveKit room is not mapped")
+            existing = db.execute(
+                "SELECT agent_job_id,summary,agent_results_json FROM calls WHERE id=? AND tenant_id=?",
+                (binding["call_id"], binding["tenant_id"]),
+            ).fetchone()
+            if existing is None:
+                raise NotFoundError("call not found")
+            if existing["agent_job_id"] is not None:
+                if existing["agent_job_id"] != clean_job:
+                    raise ConflictError("call already has a report from another agent job")
+                if existing["summary"] != summary or existing["agent_results_json"] != results_json:
+                    raise ConflictError("agent job report was reused with different data")
+                return self._decode_call_row(db.execute(
+                    "SELECT * FROM calls WHERE id=? AND tenant_id=?",
+                    (binding["call_id"], binding["tenant_id"]),
+                ).fetchone())
+            db.execute(
+                """UPDATE calls SET agent_job_id=?,summary=COALESCE(?,summary),
+                   agent_results_json=?,
+                   started_at=COALESCE(NULLIF(started_at,''),?)
+                   WHERE id=? AND tenant_id=?""",
+                (clean_job, summary, results_json, started_at, binding["call_id"], binding["tenant_id"]),
+            )
+            row = db.execute(
+                "SELECT * FROM calls WHERE id=? AND tenant_id=?",
+                (binding["call_id"], binding["tenant_id"]),
+            ).fetchone()
+        return self._decode_call_row(row)
+
     def get_call(self, tenant_id: str, call_id: str) -> dict[str, Any]:
         with self._connect() as db:
             row = db.execute(
@@ -755,7 +839,7 @@ class ClientOneStore:
             ).fetchone()
         if row is None:
             raise NotFoundError("call not found")
-        return dict(row)
+        return self._decode_call_row(row)
 
     def list_calls(
         self, tenant_id: str, *, outcome: str | None = None, limit: int = 50
@@ -776,7 +860,7 @@ class ClientOneStore:
                        ORDER BY started_at DESC LIMIT ?""",
                     (tenant_id, limit),
                 ).fetchall()
-        return [dict(row) for row in rows]
+        return [self._decode_call_row(row) for row in rows]
 
     def create_call(
         self, tenant_id: str, *, livekit_room_id: str | None = None,
