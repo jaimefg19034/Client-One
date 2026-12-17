@@ -1586,6 +1586,15 @@ class ClientOneStore:
     ) -> dict[str, Any]:
         if outcome not in {"completed", "missed", "failed"}:
             raise ValueError("invalid final call outcome")
+        if summary is not None:
+            if not isinstance(summary, str):
+                raise ValueError("call summary must be text")
+            summary = summary.strip()
+            if len(summary) > 2000:
+                raise ValueError("call summary exceeds 2000 characters")
+            if any(ord(char) < 32 and char not in "\\n\\t" for char in summary) or "\\x7f" in summary:
+                raise ValueError("call summary contains unsupported control characters")
+            summary = summary or None
         with self._connect() as db:
             cursor = db.execute(
                 """UPDATE calls SET outcome=?, ended_at=?, summary=?
