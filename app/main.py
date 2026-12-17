@@ -20,7 +20,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from app.storage import (AuthenticationError, ClientOneStore, ConflictError, NotFoundError, validate_opening_hours)
 from app.livekit_sessions import LiveKitNotConfigured, start_livekit_session
 from app.agent_tools import AgentOperations
-from app.scheduling import generate_available_slots
+from app.scheduling import generate_available_slots, generate_resource_available_slots
 from app.calendar import CalendarExceptionStore, validate_daily_intervals
 from app.service_catalog import ServiceCatalogStore
 from app.resource_catalog import ResourceCatalogStore
@@ -1306,29 +1306,58 @@ async def get_calendar_availability(
         range_end = datetime.combine(
             date_to + timedelta(days=1), datetime.min.time(), tzinfo=zone
         )
-        occupied = request.app.state.calendar.get_occupied_intervals(
-            tenant_id, range_start, range_end
-        )
         exceptions = {
             item["date"]: item["intervals"]
             for item in request.app.state.calendar.list_for_range(
                 tenant_id, date_from, date_to
             )
         }
-        slots = generate_available_slots(
-            opening_hours=profile["opening_hours"],
-            timezone_name=profile["timezone"],
-            date_from=date_from,
-            date_to=date_to,
-            duration_minutes=effective_duration,
-            occupied_intervals=occupied,
-            exceptions=exceptions,
-            slot_step_minutes=slot_step_minutes,
-            max_slots=max_slots,
-            not_before=datetime.now(timezone.utc),
-            buffer_before_minutes=buffer_before,
-            buffer_after_minutes=buffer_after,
+        active_resources = request.app.state.resources.list(tenant_id, active_only=True)
+        eligible_resources = (
+            request.app.state.resources.eligible_for_service(tenant_id, service_id)
+            if service_id else []
         )
+        resource_aware = bool(service_id and active_resources)
+        if resource_aware:
+            occupied_by_resource = {
+                resource["id"]: request.app.state.calendar.get_occupied_intervals(
+                    tenant_id, range_start, range_end, resource_id=resource["id"]
+                )
+                for resource in eligible_resources
+            }
+            slots = generate_resource_available_slots(
+                resources=eligible_resources,
+                occupied_intervals_by_resource=occupied_by_resource,
+                opening_hours=profile["opening_hours"],
+                timezone_name=profile["timezone"],
+                date_from=date_from,
+                date_to=date_to,
+                duration_minutes=effective_duration,
+                exceptions=exceptions,
+                slot_step_minutes=slot_step_minutes,
+                max_slots=max_slots,
+                not_before=datetime.now(timezone.utc),
+                buffer_before_minutes=buffer_before,
+                buffer_after_minutes=buffer_after,
+            )
+        else:
+            occupied = request.app.state.calendar.get_occupied_intervals(
+                tenant_id, range_start, range_end
+            )
+            slots = generate_available_slots(
+                opening_hours=profile["opening_hours"],
+                timezone_name=profile["timezone"],
+                date_from=date_from,
+                date_to=date_to,
+                duration_minutes=effective_duration,
+                occupied_intervals=occupied,
+                exceptions=exceptions,
+                slot_step_minutes=slot_step_minutes,
+                max_slots=max_slots,
+                not_before=datetime.now(timezone.utc),
+                buffer_before_minutes=buffer_before,
+                buffer_after_minutes=buffer_after,
+            )
     except NotFoundError as exc:
         raise HTTPException(status_code=404, detail="organization not found") from exc
     except LookupError as exc:
@@ -1342,7 +1371,7 @@ async def get_calendar_availability(
         "service": ({"id": service["id"], "name": service["name"]} if service else None),
         "buffer_before_minutes": buffer_before,
         "buffer_after_minutes": buffer_after,
-        "resource_scope": "tenant",
+        "resource_scope": ("eligible_resources" if resource_aware else "tenant"),
         "mode": "duration_preview",
         "slots": slots,
         "count": len(slots),
@@ -1389,29 +1418,57 @@ async def get_builder_availability(
         range_end = datetime.combine(
             date_to + timedelta(days=1), datetime.min.time(), tzinfo=zone
         )
-        occupied = request.app.state.calendar.get_occupied_intervals(
-            tenant_id, range_start, range_end
-        )
         exceptions = {
             item["date"]: item["intervals"]
             for item in request.app.state.calendar.list_for_range(
                 tenant_id, date_from, date_to
             )
         }
-        slots = generate_available_slots(
-            opening_hours=agent_context["opening_hours"],
-            timezone_name=agent_context["timezone"],
-            date_from=date_from,
-            date_to=date_to,
-            duration_minutes=duration_minutes,
-            occupied_intervals=occupied,
-            exceptions=exceptions,
-            slot_step_minutes=slot_step_minutes,
-            max_slots=max_slots,
-            not_before=datetime.now(timezone.utc),
-            buffer_before_minutes=buffer_before,
-            buffer_after_minutes=buffer_after,
+        active_resources = request.app.state.resources.list(tenant_id, active_only=True)
+        eligible_resources = request.app.state.resources.eligible_for_service(
+            tenant_id, service_id
         )
+        resource_aware = bool(active_resources)
+        if resource_aware:
+            occupied_by_resource = {
+                resource["id"]: request.app.state.calendar.get_occupied_intervals(
+                    tenant_id, range_start, range_end, resource_id=resource["id"]
+                )
+                for resource in eligible_resources
+            }
+            slots = generate_resource_available_slots(
+                resources=eligible_resources,
+                occupied_intervals_by_resource=occupied_by_resource,
+                opening_hours=agent_context["opening_hours"],
+                timezone_name=agent_context["timezone"],
+                date_from=date_from,
+                date_to=date_to,
+                duration_minutes=duration_minutes,
+                exceptions=exceptions,
+                slot_step_minutes=slot_step_minutes,
+                max_slots=max_slots,
+                not_before=datetime.now(timezone.utc),
+                buffer_before_minutes=buffer_before,
+                buffer_after_minutes=buffer_after,
+            )
+        else:
+            occupied = request.app.state.calendar.get_occupied_intervals(
+                tenant_id, range_start, range_end
+            )
+            slots = generate_available_slots(
+                opening_hours=agent_context["opening_hours"],
+                timezone_name=agent_context["timezone"],
+                date_from=date_from,
+                date_to=date_to,
+                duration_minutes=duration_minutes,
+                occupied_intervals=occupied,
+                exceptions=exceptions,
+                slot_step_minutes=slot_step_minutes,
+                max_slots=max_slots,
+                not_before=datetime.now(timezone.utc),
+                buffer_before_minutes=buffer_before,
+                buffer_after_minutes=buffer_after,
+            )
     except NotFoundError as exc:
         raise HTTPException(status_code=404, detail="room not found") from exc
     except LookupError as exc:
@@ -1428,6 +1485,7 @@ async def get_builder_availability(
         "buffer_before_minutes": buffer_before,
         "buffer_after_minutes": buffer_after,
         "count": len(slots),
+        "resource_scope": ("eligible_resources" if resource_aware else "tenant"),
         "confirmation_required": True,
     }
 
