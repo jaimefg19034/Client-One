@@ -247,6 +247,10 @@ class ClientOneStore:
                     call_id TEXT,
                     idempotency_key TEXT,
                     service_name TEXT NOT NULL,
+                    service_id TEXT,
+                    duration_minutes INTEGER,
+                    buffer_before_minutes INTEGER NOT NULL DEFAULT 0,
+                    buffer_after_minutes INTEGER NOT NULL DEFAULT 0,
                     notes TEXT,
                     starts_at TEXT NOT NULL,
                     ends_at TEXT NOT NULL,
@@ -935,7 +939,8 @@ class ClientOneStore:
         self,
         tenant_id: str,
         *,
-        service_name: str,
+        service_name: str | None = None,
+        service_id: str | None = None,
         starts_at: str | datetime,
         ends_at: str | datetime,
         contact_id: str | None = None,
@@ -944,9 +949,13 @@ class ClientOneStore:
         idempotency_key: str | None = None,
     ) -> dict[str, Any]:
         """Book an interval atomically; overlapping active appointments are rejected."""
-        clean_service = service_name.strip()
-        if not clean_service or len(clean_service) > 160:
+        clean_service = service_name.strip() if isinstance(service_name, str) else None
+        if clean_service is not None and (not clean_service or len(clean_service) > 160):
             raise ValueError("service_name must contain 1 to 160 characters")
+        if service_id is not None and (not isinstance(service_id, str) or not service_id.strip() or len(service_id) > 64):
+            raise ValueError("service_id must contain 1 to 64 characters")
+        if service_id is None and clean_service is None:
+            raise ValueError("service_id or service_name is required")
         if notes is not None and len(notes) > 2000:
             raise ValueError("notes must not exceed 2000 characters")
         if idempotency_key is not None:
@@ -967,6 +976,27 @@ class ClientOneStore:
         with self._connect() as db:
             db.execute("BEGIN IMMEDIATE")
             self._require_tenant(db, tenant_id)
+            service = None
+            if service_id is not None:
+                service = db.execute(
+                    "SELECT * FROM service_catalog WHERE id=? AND tenant_id=? AND active=1",
+                    (service_id, tenant_id),
+                ).fetchone()
+                if service is None:
+                    raise NotFoundError("active service not found")
+                clean_service = service["name"]
+                required_duration = service["duration_minutes"] * 60
+                if duration != required_duration:
+                    raise ConflictError("appointment duration must match the selected service")
+                duration_snapshot = service["duration_minutes"]
+                buffer_before = service["buffer_before_minutes"]
+                buffer_after = service["buffer_after_minutes"]
+            else:
+                duration_snapshot = int(duration // 60)
+                buffer_before = 0
+                buffer_after = 0
+            occupied_start = (start_dt - timedelta(minutes=buffer_before)).isoformat()
+            occupied_end = (end_dt + timedelta(minutes=buffer_after)).isoformat()
             if idempotency_key:
                 existing = db.execute(
                     """SELECT * FROM appointments
@@ -978,6 +1008,10 @@ class ClientOneStore:
                         "contact_id": contact_id,
                         "call_id": call_id,
                         "service_name": clean_service,
+                        "service_id": service_id,
+                        "duration_minutes": duration_snapshot,
+                        "buffer_before_minutes": buffer_before,
+                        "buffer_after_minutes": buffer_after,
                         "notes": notes,
                         "starts_at": start,
                         "ends_at": end,
@@ -986,25 +1020,36 @@ class ClientOneStore:
                         raise ConflictError("idempotency key already used with a different appointment")
                     return dict(existing)
 
-            self._validate_appointment_business_hours(db, tenant_id, start, end)
-            overlap = db.execute(
-                """SELECT id FROM appointments
-                   WHERE tenant_id=? AND status='scheduled'
-                     AND starts_at < ? AND ends_at > ?
-                   LIMIT 1""",
-                (tenant_id, end, start),
-            ).fetchone()
-            if overlap is not None:
-                raise ConflictError("appointment time overlaps an existing booking")
+            self._validate_appointment_business_hours(
+                db, tenant_id, occupied_start, occupied_end
+            )
+            existing_rows = db.execute(
+                """SELECT starts_at,ends_at,buffer_before_minutes,buffer_after_minutes
+                   FROM appointments WHERE tenant_id=? AND status='scheduled'""",
+                (tenant_id,),
+            ).fetchall()
+            occupied_start_dt = datetime.fromisoformat(occupied_start)
+            occupied_end_dt = datetime.fromisoformat(occupied_end)
+            for existing in existing_rows:
+                existing_start = datetime.fromisoformat(existing["starts_at"]) - timedelta(
+                    minutes=existing["buffer_before_minutes"]
+                )
+                existing_end = datetime.fromisoformat(existing["ends_at"]) + timedelta(
+                    minutes=existing["buffer_after_minutes"]
+                )
+                if occupied_start_dt < existing_end and occupied_end_dt > existing_start:
+                    raise ConflictError("appointment time overlaps an existing booking or service buffer")
 
             db.execute(
                 """INSERT INTO appointments(
-                    id,tenant_id,contact_id,call_id,idempotency_key,service_name,
+                    id,tenant_id,contact_id,call_id,idempotency_key,service_name,service_id,
+                    duration_minutes,buffer_before_minutes,buffer_after_minutes,
                     notes,starts_at,ends_at,status,created_at,updated_at
-                ) VALUES(?,?,?,?,?,?,?,?,?,'scheduled',?,?)""",
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,'scheduled',?,?)""",
                 (
                     appointment_id, tenant_id, contact_id, call_id, idempotency_key,
-                    clean_service, notes, start, end, now, now,
+                    clean_service, service_id, duration_snapshot, buffer_before, buffer_after,
+                    notes, start, end, now, now,
                 ),
             )
             db.execute(
