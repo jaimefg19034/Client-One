@@ -127,6 +127,17 @@ class AgentOperations:
             "email": item.get("email"),
         }
 
+    def create_contact(
+        self, *, display_name: str, phone: str, email: str | None = None
+    ) -> dict[str, Any]:
+        """Create a new caller contact or return an existing match for confirmation."""
+        return self._store.create_livekit_contact(
+            self._room_name,
+            display_name=display_name,
+            phone=phone,
+            email=email,
+        )
+
     def confirm_contact(self, *, contact_id: str) -> dict[str, Any]:
         """Link a contact only after the caller verbally confirms the match."""
         item = self._store.link_livekit_call_contact(
