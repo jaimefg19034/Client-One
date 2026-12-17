@@ -117,6 +117,7 @@ export default function VoiceTest({ config, tenantId, connected, sessionReady, o
       });
 
       await room.connect(session.server_url, session.participant_token);
+      if (disposedRef.current) return;
       await room.localParticipant.setMicrophoneEnabled(true);
       if (disposedRef.current) return;
       setMicEnabled(true);
