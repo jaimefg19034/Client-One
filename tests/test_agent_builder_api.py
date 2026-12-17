@@ -65,7 +65,7 @@ def test_builder_can_lookup_only_exact_contact_in_its_tenant(monkeypatch, tmp_pa
         assert found.status_code == 200
         assert found.json()["found"] is True
         assert found.json()["display_name"] == "Ana García"
-        assert found.json()["email"] == "ana@example.com"
+        assert "email" not in found.json()
         assert found.json()["contact_id"]
 
         # A match is not linked until the caller explicitly confirms it.
