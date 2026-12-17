@@ -1463,7 +1463,7 @@ class ClientOneStore:
     ) -> list[dict[str, Any]]:
         if not 1 <= limit <= 100:
             raise ValueError("limit must be between 1 and 100")
-        clauses, params = ["tenant_id=?"], [tenant_id]
+        clauses, params = ["appointments.tenant_id=?"], [tenant_id]
         if status is not None:
             if status not in {"scheduled", "cancelled", "completed"}:
                 raise ValueError("invalid appointment status")
