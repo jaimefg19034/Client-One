@@ -11,6 +11,7 @@ The API is an early development surface, not a production-ready public service. 
 | GET | `/api/v1` | API metadata |
 | POST | `/webhooks/livekit` | Signed LiveKit webhook; requires configured project credentials |
 | POST | `/internal/v1/livekit/builder/report` | Authenticated Agent Builder end-of-call summary and structured results; room bound by trusted metadata header |
+| POST | `/internal/v1/livekit/builder/contacts/lookup` | Authenticated exact caller-phone lookup within the room-bound tenant |
 
 ## Private routes
 
