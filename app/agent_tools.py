@@ -124,19 +124,33 @@ class AgentOperations:
             "contact_id": item["id"],
             "display_name": item["display_name"],
             "phone": item.get("phone"),
-            "email": item.get("email"),
         }
 
     def create_contact(
         self, *, display_name: str, phone: str, email: str | None = None
     ) -> dict[str, Any]:
         """Create a new caller contact or return an existing match for confirmation."""
-        return self._store.create_livekit_contact(
+        item = self._store.create_livekit_contact(
             self._room_name,
             display_name=display_name,
             phone=phone,
             email=email,
         )
+        result = {
+            "created": bool(item.get("created")),
+            "linked": bool(item.get("linked")),
+        }
+        if item.get("requires_confirmation"):
+            result["requires_confirmation"] = True
+        if item.get("ambiguous"):
+            result["ambiguous"] = True
+        if item.get("id"):
+            result["contact_id"] = item["id"]
+        if item.get("display_name"):
+            result["display_name"] = item["display_name"]
+        if item.get("phone"):
+            result["phone"] = item["phone"]
+        return result
 
     def confirm_contact(self, *, contact_id: str) -> dict[str, Any]:
         """Link a contact only after the caller verbally confirms the match."""
