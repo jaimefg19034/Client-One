@@ -60,6 +60,20 @@ def test_builder_can_lookup_only_exact_contact_in_its_tenant(monkeypatch, tmp_pa
         assert found.json()["found"] is True
         assert found.json()["display_name"] == "Ana García"
         assert found.json()["email"] == "ana@example.com"
+        assert found.json()["contact_id"]
+
+        # A match is not linked until the caller explicitly confirms it.
+        calls_before = app.state.store.list_calls(tenant_id)
+        assert calls_before[0]["contact_id"] is None
+        confirmed = client.post(
+            "/internal/v1/livekit/builder/contacts/confirm",
+            headers=builder_headers(),
+            json={"contact_id": found.json()["contact_id"]},
+        )
+        assert confirmed.status_code == 200
+        assert confirmed.json()["linked"] is True
+        calls_after = app.state.store.list_calls(tenant_id)
+        assert calls_after[0]["contact_id"] == found.json()["contact_id"]
 
         not_found = client.post(
             path, headers=builder_headers(),
