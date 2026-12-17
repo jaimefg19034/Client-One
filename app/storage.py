@@ -314,6 +314,7 @@ class ClientOneStore:
             call_migrations = {
                 "agent_job_id": "TEXT",
                 "agent_results_json": "TEXT",
+                "contact_id": "TEXT",
             }
             for column, definition in call_migrations.items():
                 if column not in call_columns:
@@ -834,13 +835,67 @@ class ClientOneStore:
                     "SELECT * FROM calls WHERE id=? AND tenant_id=?",
                     (binding["call_id"], binding["tenant_id"]),
                 ).fetchone())
+            # Only link a contact when the caller supplied a phone number and it
+            # matches exactly one existing contact or can create a new tenant contact.
+            # Ambiguous/malformed identity data never blocks saving the call report.
+            contact_id = None
+            caller = results.get("caller") if isinstance(results, dict) else None
+            if isinstance(caller, dict):
+                raw_phone = caller.get("phone")
+                raw_name = caller.get("display_name") or caller.get("name")
+                raw_email = caller.get("email")
+                if isinstance(raw_phone, str):
+                    digits = "".join(char for char in raw_phone if char.isdigit())
+                    if 7 <= len(digits) <= 20:
+                        normalized_phone = raw_phone.strip()
+                        try:
+                            clean_name, clean_phone, clean_email = self._normalize_contact_fields(
+                                display_name=raw_name if isinstance(raw_name, str) and raw_name.strip() else None,
+                                phone=normalized_phone,
+                                email=raw_email if isinstance(raw_email, str) and raw_email.strip() else None,
+                            )
+                        except ValueError:
+                            clean_name = clean_phone = clean_email = None
+                        if clean_phone:
+                            contact_rows = db.execute(
+                                "SELECT id,phone FROM contacts WHERE tenant_id=? AND phone IS NOT NULL",
+                                (binding["tenant_id"],),
+                            ).fetchall()
+                            matches = [
+                                row for row in contact_rows
+                                if "".join(ch for ch in row["phone"] if ch.isdigit()) == digits
+                            ]
+                            if len(matches) == 1:
+                                contact_id = matches[0]["id"]
+                                current = db.execute(
+                                    "SELECT display_name,phone,email FROM contacts WHERE id=? AND tenant_id=?",
+                                    (contact_id, binding["tenant_id"]),
+                                ).fetchone()
+                                db.execute(
+                                    """UPDATE contacts SET display_name=?,phone=?,email=?
+                                       WHERE id=? AND tenant_id=?""",
+                                    (
+                                        clean_name or current["display_name"],
+                                        clean_phone,
+                                        clean_email or current["email"],
+                                        contact_id,
+                                        binding["tenant_id"],
+                                    ),
+                                )
+                            elif not matches:
+                                contact_id, created_at = _id(), _now()
+                                db.execute(
+                                    """INSERT INTO contacts(id,tenant_id,display_name,phone,email,created_at)
+                                       VALUES(?,?,?,?,?,?)""",
+                                    (contact_id, binding["tenant_id"], clean_name, clean_phone, clean_email, created_at),
+                                )
             db.execute(
                 """UPDATE calls SET agent_job_id=?,summary=COALESCE(?,summary),
-                   agent_results_json=?,
+                   agent_results_json=?,contact_id=?,
                    started_at=COALESCE(NULLIF(started_at,''),?),
                    ended_at=COALESCE(ended_at,?)
                    WHERE id=? AND tenant_id=?""",
-                (clean_job, summary, results_json, started_at, ended_at, binding["call_id"], binding["tenant_id"]),
+                (clean_job, summary, results_json, contact_id, started_at, ended_at, binding["call_id"], binding["tenant_id"]),
             )
             row = db.execute(
                 "SELECT * FROM calls WHERE id=? AND tenant_id=?",
