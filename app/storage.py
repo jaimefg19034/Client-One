@@ -976,6 +976,27 @@ class ClientOneStore:
         with self._connect() as db:
             db.execute("BEGIN IMMEDIATE")
             self._require_tenant(db, tenant_id)
+            if idempotency_key:
+                existing = db.execute(
+                    """SELECT * FROM appointments
+                       WHERE tenant_id=? AND idempotency_key=?""",
+                    (tenant_id, idempotency_key),
+                ).fetchone()
+                if existing is not None:
+                    expected = {
+                        "contact_id": contact_id,
+                        "call_id": call_id,
+                        "service_id": service_id,
+                        "notes": notes,
+                        "starts_at": start,
+                        "ends_at": end,
+                    }
+                    if service_id is None:
+                        expected["service_name"] = clean_service
+                    if any(existing[key] != value for key, value in expected.items()):
+                        raise ConflictError("idempotency key already used with a different appointment")
+                    return dict(existing)
+
             service = None
             if service_id is not None:
                 service = db.execute(
@@ -997,28 +1018,6 @@ class ClientOneStore:
                 buffer_after = 0
             occupied_start = (start_dt - timedelta(minutes=buffer_before)).isoformat()
             occupied_end = (end_dt + timedelta(minutes=buffer_after)).isoformat()
-            if idempotency_key:
-                existing = db.execute(
-                    """SELECT * FROM appointments
-                       WHERE tenant_id=? AND idempotency_key=?""",
-                    (tenant_id, idempotency_key),
-                ).fetchone()
-                if existing is not None:
-                    expected = {
-                        "contact_id": contact_id,
-                        "call_id": call_id,
-                        "service_name": clean_service,
-                        "service_id": service_id,
-                        "duration_minutes": duration_snapshot,
-                        "buffer_before_minutes": buffer_before,
-                        "buffer_after_minutes": buffer_after,
-                        "notes": notes,
-                        "starts_at": start,
-                        "ends_at": end,
-                    }
-                    if any(existing[key] != value for key, value in expected.items()):
-                        raise ConflictError("idempotency key already used with a different appointment")
-                    return dict(existing)
 
             self._validate_appointment_business_hours(
                 db, tenant_id, occupied_start, occupied_end
