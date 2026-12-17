@@ -271,7 +271,7 @@ class ResourceCatalogStore:
                          WHERE e.tenant_id=? AND e.service_id=?"""
                 params: tuple[Any, ...] = (tenant_id, service_id)
             else:
-                sql = "SELECT r.* FROM schedulable_resources r WHERE r.tenant_id=?"
+                sql = "SELECT r.* FROM schedulable_resources r WHERE r.tenant_id=? AND r.kind='technician'"
                 params = (tenant_id,)
             if active_only:
                 sql += " AND r.active=1"
