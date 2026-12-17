@@ -1451,7 +1451,9 @@ async def get_builder_availability(
                 tenant_id, date_from, date_to
             )
         }
-        active_resources = request.app.state.resources.list(tenant_id, active_only=True)
+        active_resources = request.app.state.resources.list(
+            tenant_id, kind="technician", active_only=True
+        )
         eligible_resources = request.app.state.resources.eligible_for_service(
             tenant_id, service_id
         )
