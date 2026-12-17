@@ -7,9 +7,10 @@ Status: signed webhook receiver, idempotent room-finish processing, authenticate
 - `POST /webhooks/livekit` accepts only `application/webhook+json`, limits the body to 1 MiB, preserves raw UTF-8 bytes, and verifies the JWT/body hash with the official `livekit-api` SDK.
 - The endpoint fails closed with 503 when project credentials are absent and 401 for invalid signatures.
 - SQLite stores globally unique room-to-tenant/call bindings and unique webhook event IDs.
-- Duplicate event IDs are acknowledged without applying effects again. Unknown room names are recorded but never assigned to a tenant.
+- Duplicate event IDs with identical event type and room are acknowledged without applying effects again. Reusing an event ID with a different event type or room is rejected with HTTP 409. Unknown room names are recorded but never assigned to a tenant.
 - A verified `room_finished` event closes a mapped in-progress call once and inserts a `call.completed` outbox event in the same transaction. Other verified event types are recorded without changing call state.
-- Automated tests cover signed success, duplicate and concurrent duplicate delivery, body tampering, wrong project secret, unknown rooms, content type, missing configuration, global room-name uniqueness, and a race between backend finalization and a `room_finished` webhook. The race must leave exactly one terminal call outcome and one matching outbox event.
+- Webhook receipt and HMAC nonce tables are pruned at startup: webhook deduplication records are retained for 90 days and expired replay-protection nonces are removed. Raw payloads are never stored.
+- Automated tests cover signed success, duplicate and concurrent duplicate delivery, conflicting event-ID reuse, body tampering, wrong project secret, unknown rooms, content type, missing configuration, global room-name uniqueness, retention cleanup, and a race between backend finalization and a `room_finished` webhook. The race must leave exactly one terminal call outcome and one matching outbox event.
 
 The receiver is not publicly reachable until Client One has a secure HTTPS deployment and the webhook URL is configured in LiveKit Cloud. `POST /api/v1/organizations/{tenant_id}/livekit/session` now creates a server-side call/room binding, explicitly dispatches the configured `LIVEKIT_AGENT_NAME`, and returns a ten-minute participant token scoped to that room. The endpoint requires an authenticated owner, admin, or operator. Dispatch failures mark the call as failed and no token is returned. The endpoint remains unavailable until all four LiveKit environment variables are configured.
 
@@ -29,7 +30,7 @@ Official implementation reference:
 LiveKit retries transient webhook failures, but delivery is not guaranteed. The receiver must therefore:
 1. Verify the JWT and raw-body hash before parsing or acting on the event.
 2. Persist the LiveKit event ID under a unique constraint before applying effects.
-3. Return success for a previously processed event ID without applying its effects twice.
+3. Return success for a previously processed event ID only when its event type and room match the stored receipt; reject conflicting reuse with HTTP 409.
 4. Commit the event receipt and call-state update atomically.
 5. Keep processing fast; enqueue slow downstream work in the existing transactional outbox.
 6. Avoid assuming global ordering. Agent job events can arrive out of order; use the event's job-state update timestamp where applicable.
@@ -51,7 +52,7 @@ The session provisioning path writes this mapping before dispatching the agent o
 
 ## Privacy and retention
 
-Do not store raw webhook bodies indefinitely. Persist the minimum event ID, event type, room mapping, timestamps, verification outcome, and sanitized processing result needed for idempotency and support. Never log the Authorization header, API secret, raw phone numbers, transcripts, or complete webhook payloads.
+Do not store raw webhook bodies indefinitely. Persist the minimum event ID, event type, room mapping, timestamps, verification outcome, and sanitized processing result needed for idempotency and support. Retain webhook receipts for 90 days, then prune them automatically; remove expired HMAC nonces during the same startup cleanup. Never log the Authorization header, API secret, raw phone numbers, transcripts, or complete webhook payloads.
 
 Call summaries and any future transcripts need explicit retention rules and role-aware access. Audio recording must remain disabled until a separate consent, retention, access-control, and legal review is complete.
 
