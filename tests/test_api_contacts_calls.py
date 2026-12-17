@@ -180,3 +180,66 @@ def test_call_detail_is_tenant_scoped(api):
     assert own.status_code == 200
     assert own.json()["item"]["id"] == own_call["id"]
     assert foreign.status_code == 404
+
+
+def test_contact_anonymization_preserves_history_but_removes_direct_identifiers(api):
+    client, store = api
+    user = owner(store, "privacy@example.com")
+    tenant_id = user["organization"]["id"]
+    contact = store.create_contact(
+        tenant_id, display_name="Cliente identificable",
+        phone="+34 600 111 222", email="cliente@example.com",
+    )
+    request = store.create_request(
+        tenant_id, category="consulta", description="Historial operativo",
+        contact_id=contact["id"],
+    )
+
+    response = client.delete(
+        f"/api/v1/organizations/{tenant_id}/contacts/{contact['id']}",
+        headers=auth(user),
+    )
+
+    assert response.status_code == 200
+    assert response.json()["anonymized"] is True
+    assert response.json()["contact"]["display_name"] == "Contacto anonimizado"
+    assert response.json()["contact"]["phone"] is None
+    assert response.json()["contact"]["email"] is None
+    assert store.list_requests(tenant_id)[0]["id"] == request["id"]
+
+
+def test_contact_anonymization_is_admin_only_and_tenant_scoped(api):
+    client, store = api
+    user = owner(store, "privacy-role@example.com")
+    tenant_id = user["organization"]["id"]
+    contact = store.create_contact(tenant_id, display_name="Privado")
+    with store._connect() as db:
+        db.execute(
+            "UPDATE memberships SET role='operator' WHERE user_id=? AND tenant_id=?",
+            (user["user"]["id"], tenant_id),
+        )
+
+    denied = client.delete(
+        f"/api/v1/organizations/{tenant_id}/contacts/{contact['id']}",
+        headers=auth(user),
+    )
+    missing = client.delete(
+        f"/api/v1/organizations/{tenant_id}/contacts/not-a-contact",
+        headers=auth(user),
+    )
+    assert denied.status_code == 403
+    assert missing.status_code == 403
+    assert store.list_contacts(tenant_id)[0]["display_name"] == "Privado"
+
+
+def test_contact_anonymization_cannot_cross_tenant(api):
+    client, store = api
+    first = owner(store, "privacy-first@example.com")
+    second = owner(store, "privacy-second@example.com")
+    contact = store.create_contact(second["organization"]["id"], display_name="Otro cliente")
+    response = client.delete(
+        f"/api/v1/organizations/{first['organization']['id']}/contacts/{contact['id']}",
+        headers=auth(first),
+    )
+    assert response.status_code == 404
+    assert store.list_contacts(second["organization"]["id"])[0]["display_name"] == "Otro cliente"
