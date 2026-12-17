@@ -107,7 +107,7 @@ class AgentBuilderCallReport(BaseModel):
         if value is None:
             return None
         value = value.strip()
-        if any(ord(char) < 32 and char not in "\\n\\t" for char in value) or "\\x7f" in value:
+        if any(ord(char) < 32 and char not in "\n\t" for char in value) or "\x7f" in value:
             raise ValueError("summary contains unsupported control characters")
         return value or None
 
