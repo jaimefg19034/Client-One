@@ -5,9 +5,45 @@ language model. Tenant identity is resolved only through the persisted room map.
 """
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from app.storage import ClientOneStore, ConflictError
+
+
+_WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+
+
+def calculate_business_status(
+    opening_hours: dict[str, Any],
+    timezone_name: str,
+    *,
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    """Calculate open/closed from validated tenant hours using its IANA timezone."""
+    timezone = ZoneInfo(timezone_name)
+    local_now = (now.astimezone(timezone) if now is not None else datetime.now(timezone))
+    configured = isinstance(opening_hours, dict) and set(opening_hours) == set(_WEEKDAYS)
+    if not configured:
+        return {
+            "schedule_configured": False,
+            "is_open": None,
+            "local_time": local_now.isoformat(),
+            "timezone": timezone_name,
+        }
+    day = _WEEKDAYS[local_now.weekday()]
+    clock = local_now.strftime("%H:%M")
+    is_open = any(
+        slot["start"] <= clock < slot["end"]
+        for slot in opening_hours.get(day, [])
+    )
+    return {
+        "schedule_configured": True,
+        "is_open": is_open,
+        "local_time": local_now.isoformat(),
+        "timezone": timezone_name,
+    }
 
 
 class AgentOperations:
@@ -57,6 +93,9 @@ class AgentOperations:
                 "No afirmes transferencias, reservas o envíos que no confirme una herramienta real."
             ),
             "opening_hours": context["opening_hours"],
+            "business_status": calculate_business_status(
+                context["opening_hours"], context["timezone"]
+            ),
             "services": services,
         }
 
