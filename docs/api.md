@@ -37,12 +37,13 @@ The token is resolved against a server-side SHA-256 hash. Expired and revoked se
 | GET | `/api/v1/organizations/{tenant_id}/services` | Tenant members; optional `active_only=true` filter |
 | POST | `/api/v1/organizations/{tenant_id}/services` | Owner/admin; create a service definition |
 | PATCH | `/api/v1/organizations/{tenant_id}/services/{service_id}` | Owner/admin; update or soft-deactivate a service |
+| GET | `/api/v1/organizations/{tenant_id}/calendar/availability` | Tenant members; exactly one of `service_id` or legacy `duration_minutes` |
 | GET | `/api/v1/organizations/{tenant_id}/appointments` | Tenant members |
 | POST | `/api/v1/organizations/{tenant_id}/appointments` | Owner/admin/operator |
 | PATCH | `/api/v1/organizations/{tenant_id}/appointments/{appointment_id}` | Owner/admin/operator; reschedule |
 | POST | `/api/v1/organizations/{tenant_id}/appointments/{appointment_id}/cancel` | Owner/admin/operator |
 
-A tenant that the user does not belong to returns the same 404 response as an unknown tenant. A viewer cannot modify company configuration or create operational requests. Service catalogue entries are tenant-scoped and expose a duration (5–720 minutes) plus optional pre/post buffers (0–240 minutes each). Operators and viewers can read; only owners/admins can create, update or deactivate. Deactivation is soft so historical records remain meaningful. The active catalogue is included in trusted Agent Builder business context; it is not yet used to calculate or confirm appointment duration.
+A tenant that the user does not belong to returns the same 404 response as an unknown tenant. A viewer cannot modify company configuration or create operational requests. Service catalogue entries are tenant-scoped and expose a duration (5–720 minutes) plus optional pre/post buffers (0–240 minutes each). Operators and viewers can read; only owners/admins can create, update or deactivate. Deactivation is soft so historical records remain meaningful. The active catalogue is included in trusted Agent Builder business context. Availability can be queried by `service_id`; the Builder endpoint requires it and derives duration/buffers from the active tenant service. Appointment creation accepts either a legacy `service_name` interval or `service_id` with exact configured duration. Service-based bookings snapshot duration and buffers, and conflict/opening-hour checks include those buffers. Rescheduling preserves the original snapshot; retries remain idempotent after later service edits or deactivation.
 
 ## Internal LiveKit worker routes
 
@@ -72,6 +73,7 @@ The authenticated session endpoint injects the generated room name into dispatch
 | --- | --- | --- |
 | GET | `/internal/v1/livekit/builder/context` | Read business context for the room in the trusted header |
 | POST | `/internal/v1/livekit/builder/requests` | Create an idempotent request for that room |
+| GET | `/internal/v1/livekit/builder/availability` | Preview slots using active `service_id` from that room's tenant catalogue |
 
 The request tool accepts `category`, `description`, `urgency`, and `preferred_contact_time`; it does not accept a tenant, call, or operation ID. The backend generates a deterministic idempotency fingerprint from the request contents and mapped room. This intentionally merges identical requests in the same call to prevent duplicate creation on tool retries. Missing/weak secret returns 503; invalid bearer credentials or room headers return 401. These endpoints are intended for LiveKit Builder HTTP tools, not browser clients.
 
