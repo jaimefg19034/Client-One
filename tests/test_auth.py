@@ -133,3 +133,20 @@ def test_cleanup_removes_old_expired_sessions_but_preserves_active_sessions(stor
 def test_cleanup_rejects_unreasonable_retention_period(store):
     with pytest.raises(ValueError):
         store.cleanup_expired_sessions(retention_days=0)
+
+
+@pytest.mark.parametrize(
+    ("email", "password"),
+    [
+        ("missing@example.com", "long-password-123"),
+        ("user@example.com", "x" * 100_000),
+        ("x" * 10_000, "long-password-123"),
+    ],
+)
+def test_login_rejects_unknown_accounts_and_oversized_input(store, email, password):
+    store.register_owner(
+        company_name="Empresa", slug="empresa-login-input",
+        email="user@example.com", password="long-password-123",
+    )
+    with pytest.raises(AuthenticationError, match="invalid email or password"):
+        store.login(email=email, password=password)
