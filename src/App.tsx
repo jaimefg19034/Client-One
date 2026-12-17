@@ -94,7 +94,7 @@ function App() {
   const notify = (message: string) => { setToast(message); window.setTimeout(() => setToast(''), 3200); };
   const path = (suffix: string) => orgPath(config.tenantId, suffix);
   const loadData = useCallback(async () => {
-    if (!config.token || !config.tenantId) { setConnected(false); return; }
+    if (!config.token || !config.tenantId) { setConnected(false); return false; }
     setLoading(true); setError('');
     try {
       const [me, p, c, r, co, s, a] = await Promise.all([
@@ -113,9 +113,11 @@ function App() {
       sessionStorage.setItem('co_tenant', config.tenantId);
       localStorage.setItem('co_api', config.baseUrl);
       void me;
+      return true;
     } catch (e) {
       setConnected(false);
       setError(e instanceof Error ? e.message : 'No se pudo conectar con Client One API.');
+      return false;
     } finally { setLoading(false); }
   }, [config.baseUrl, config.token, config.tenantId]);
 
@@ -202,7 +204,7 @@ function App() {
           <div className="breadcrumbs"><span>Client One</span><ChevronRight size={14}/><b>{titleMap[page]}</b></div>
         </div>
         <div className="topbar-actions">
-          <div className="system-state"><span className="status-light"/>{connected ? 'Todos los sistemas operativos' : 'Vista de demostración'}</div>
+          <div className="system-state"><span className="status-light"/>{connected ? 'API conectada' : 'Vista de demostración'}</div>
           <button className="icon-button notification-button" onClick={() => setShowNotifications(!showNotifications)} aria-label="Notificaciones"><Bell size={18}/><i/></button>
           {showNotifications && <div className="notification-pop"><b>Centro de notificaciones</b><p>No hay notificaciones nuevas.</p></div>}
           <button className="help-button" onClick={() => notify('Centro de ayuda: documentación próximamente.') }><CircleHelp size={17}/><span>Ayuda</span></button>
@@ -242,7 +244,7 @@ function App() {
         <Field label="ID de organización (tenant)"><input value={config.tenantId} onChange={e => setConfig({...config,tenantId:e.target.value})} placeholder="Identificador de tu organización"/></Field>
         <Field label="Token de sesión"><input type="password" value={config.token} onChange={e => setConfig({...config,token:e.target.value})} placeholder="Pega tu token de acceso"/></Field>
         <div className="inline-note"><AlertCircle size={15}/> El backend todavía no dispone de un flujo público de registro e inicio de sesión. Necesitas una sesión válida creada por el servicio.</div>
-        <button className="primary-button full" onClick={async () => {await loadData(); if (config.token && config.tenantId) notify('Solicitud de conexión enviada.');}} disabled={loading}><RefreshCw size={16}/> {loading ? 'Conectando…' : 'Conectar y sincronizar'}</button>
+        <button className="primary-button full" onClick={async () => {const ok=await loadData(); if (ok) {setModal(null);notify('Espacio de trabajo conectado.');}}} disabled={loading}><RefreshCw size={16}/> {loading ? 'Conectando…' : 'Conectar y sincronizar'}</button>
       </div> : <div className="form-stack">
         {modal === 'request' && <><Field label="Categoría"><input value={draft.category || ''} onChange={e=>setDraft({...draft,category:e.target.value})} placeholder="Ej. Reparación"/></Field><Field label="Descripción"><textarea value={draft.description || ''} onChange={e=>setDraft({...draft,description:e.target.value})} placeholder="Describe qué necesita el cliente…" rows={4}/></Field><Field label="Prioridad"><select value={draft.urgency || 'normal'} onChange={e=>setDraft({...draft,urgency:e.target.value})}><option value="low">Baja</option><option value="normal">Normal</option><option value="high">Alta</option><option value="emergency">Emergencia</option></select></Field></>}
         {modal === 'contact' && <><Field label="Nombre completo"><input value={draft.display_name || ''} onChange={e=>setDraft({...draft,display_name:e.target.value})} placeholder="Nombre y apellidos"/></Field><Field label="Teléfono"><input value={draft.phone || ''} onChange={e=>setDraft({...draft,phone:e.target.value})} placeholder="+34…"/></Field><Field label="Correo electrónico"><input type="email" value={draft.email || ''} onChange={e=>setDraft({...draft,email:e.target.value})} placeholder="cliente@empresa.com"/></Field></>}
@@ -288,18 +290,18 @@ function Overview({calls,requests,appointments,activeRequests,todayCalls,pending
       <Metric label="Llamadas hoy" value={connected?todayCalls:28} delta="+12,8%" icon={Phone}/>
       <Metric label="Solicitudes abiertas" value={connected?activeRequests:3} delta="2 requieren atención" icon={MessageSquareText} kind="violet"/>
       <Metric label="Citas próximas" value={connected?pendingAppointments:2} delta="Agenda actualizada" icon={CalendarCheck} kind="teal"/>
-      <Metric label="Atención automatizada" value="94,2%" delta="+3,4%" icon={Zap} kind="amber"/>
+      <Metric label="Atención automatizada" value={connected?'—':'94,2%'} delta={connected?'Sin endpoint de métricas':'+3,4%'} icon={Zap} kind="amber"/>
     </div>
     <div className="overview-grid">
       <section className="panel performance-panel">
         <div className="panel-heading"><div><div className="panel-kicker">ACTIVIDAD</div><h3>Ritmo de llamadas</h3><p>Volumen de conversaciones durante la semana</p></div><button className="select-chip">Esta semana <ChevronDown size={14}/></button></div>
-        <div className="chart-summary"><b>186</b><span><ArrowUpRight size={14}/> 18,6%</span><small>llamadas recibidas</small></div>
+        <div className="chart-summary"><b>—</b><span><ArrowUpRight size={14}/> Vista ilustrativa</span><small>métricas agregadas pendientes de API</small></div>
         <div className="chart-area"><div className="chart-y"><span>40</span><span>30</span><span>20</span><span>10</span><span>0</span></div><div className="chart-main"><div className="chart-gridlines"><i/><i/><i/><i/><i/></div><svg viewBox="0 0 700 190" preserveAspectRatio="none" role="img" aria-label="Gráfico ilustrativo de llamadas por día"><defs><linearGradient id="chartFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#5D9EFF" stopOpacity=".25"/><stop offset="100%" stopColor="#5D9EFF" stopOpacity="0"/></linearGradient></defs><path d="M0 142 C45 130 55 95 105 112 S165 135 205 92 S270 110 310 76 S370 96 410 62 S470 90 510 53 S570 74 610 34 S665 49 700 18 L700 190 L0 190 Z" fill="url(#chartFill)"/><path d="M0 142 C45 130 55 95 105 112 S165 135 205 92 S270 110 310 76 S370 96 410 62 S470 90 510 53 S570 74 610 34 S665 49 700 18" fill="none" stroke="#78AFFF" strokeWidth="3" vectorEffect="non-scaling-stroke" strokeLinecap="round"/></svg><div className="chart-x"><span>LUN</span><span>MAR</span><span>MIÉ</span><span>JUE</span><span>VIE</span><span>SÁB</span><span>DOM</span></div></div></div>
       </section>
       <section className="panel assistant-panel">
         <div className="panel-heading"><div><div className="panel-kicker">RECEPCIÓN INTELIGENTE</div><h3>Tu recepcionista</h3></div><button className="more-button"><MoreHorizontal size={18}/></button></div>
         <div className="assistant-visual"><div className="assistant-orbit orbit-one"/><div className="assistant-orbit orbit-two"/><div className="assistant-core"><AudioLines size={29}/></div><span className="orbit-dot dot-one"/><span className="orbit-dot dot-two"/><span className="orbit-dot dot-three"/></div>
-        <div className="assistant-name"><b>Alex</b><span className="agent-online"><i/> {connected?'Conectado a tu espacio':'Vista previa'}</span></div>
+        <div className="assistant-name"><b>Alex</b><span className="agent-online"><i/> {connected?'API conectada · agente no verificado':'Vista previa'}</span></div>
         <p className="assistant-copy">Atiende conversaciones, identifica necesidades y transforma llamadas en solicitudes y citas.</p>
         <button className="secondary-button full" onClick={()=>onNavigate('assistant')}>Configurar recepcionista <ArrowUpRight size={15}/></button>
       </section>
@@ -358,12 +360,11 @@ function Automations({connected}:{connected:boolean}) {
   return <><PageHeading eyebrow="INTELIGENCIA / FLUJOS" title="Automatizaciones" description="Conecta los eventos de recepción con las herramientas que utiliza tu empresa."/><div className="automation-summary"><div><Workflow size={19}/><span><b>Motor de eventos</b><small>Outbox transaccional con reintentos y protección frente a duplicados.</small></span></div><Status value={connected?'completed':'waiting'}/></div><div className="automation-list">{items.map((x,i)=><div className="automation-row" key={x[1]}><div className="automation-number">0{i+1}</div><div className="automation-content"><b>{x[0]}</b><code>{x[1]}</code><p>{x[2]}</p></div><span className="automation-type">EVENTO</span></div>)}</div><div className="feature-banner compact"><div className="feature-banner-icon"><Zap size={20}/></div><div><b>Conectores externos</b><p>El backend ya dispone de una outbox y un worker webhook firmado. Aún no se ha conectado una instancia real de n8n ni otros destinos.</p></div></div><div className="inline-note"><ShieldCheck size={15}/> {connected?'La entrega de eventos depende de la configuración del worker y su webhook.':'Vista informativa; no se están enviando eventos desde este modo.'}</div></>;
 }
 function Settings({profile,connected,config,onConnect,onDisconnect,onSave}:{profile:RecordItem;connected:boolean;config:Config;onConnect:()=>void;onDisconnect:()=>void;onSave:(v:RecordItem)=>Promise<void>}) {
-  const [name,setName]=useState(profile.company_name || profile.name || '');
   const [sector,setSector]=useState(profile.sector || '');
   const [timezone,setTimezone]=useState(profile.timezone || 'Europe/Madrid');
   const [phone,setPhone]=useState(profile.public_phone || '');
-  useEffect(()=>{setName(profile.company_name || profile.name || '');setSector(profile.sector || '');setTimezone(profile.timezone || 'Europe/Madrid');setPhone(profile.public_phone || '');},[profile]);
-  return <><PageHeading eyebrow="EMPRESA / PREFERENCIAS" title="Configuración" description="Administra la identidad, los datos de operación y la conexión de tu espacio."/><div className="settings-layout"><div className="settings-nav"><div className="settings-nav-item selected"><Building2 size={17}/> Empresa</div><div className="settings-nav-item"><ShieldCheck size={17}/> Seguridad y acceso</div><div className="settings-nav-item"><Workflow size={17}/> Integraciones</div></div><div className="settings-main"><section className="panel settings-panel"><div className="panel-heading"><div><h3>Perfil de empresa</h3><p>Información que utiliza tu recepcionista para atender correctamente.</p></div></div><div className="form-stack"><Field label="Nombre comercial"><input value={name} onChange={e=>setName(e.target.value)} placeholder="Nombre de tu empresa"/></Field><Field label="Sector"><input value={sector} onChange={e=>setSector(e.target.value)} placeholder="Actividad de la empresa"/></Field><Field label="Teléfono público"><input value={phone} onChange={e=>setPhone(e.target.value)} placeholder="+34…"/></Field><Field label="Zona horaria"><select value={timezone} onChange={e=>setTimezone(e.target.value)}><option value="Europe/Madrid">Europe/Madrid</option><option value="Atlantic/Canary">Atlantic/Canary</option><option value="Europe/London">Europe/London</option></select></Field><Button onClick={()=>void onSave({company_name:name,sector,timezone,public_phone:phone||null})}>Guardar perfil <Check size={15}/></Button></div></section><section className="panel settings-panel"><div className="panel-heading"><div><h3>Conexión con Client One API</h3><p>Estado del backend y espacio activo.</p></div><Status value={connected?'completed':'waiting'}/></div><div className="connection-detail"><span>URL de API</span><b>{config.baseUrl}</b></div><div className="connection-detail"><span>Organización</span><b>{config.tenantId || 'No seleccionada'}</b></div><div className="connection-detail"><span>Autenticación</span><b>{connected?'Sesión válida':'Sin conectar'}</b></div><div className="settings-actions"><Button variant="secondary" onClick={onConnect}>Configurar conexión</Button>{connected&&<button className="danger-button" onClick={onDisconnect}><LogOut size={15}/> Cerrar sesión</button>}</div></section></div></div></>;
+  useEffect(()=>{setSector(profile.sector || '');setTimezone(profile.timezone || 'Europe/Madrid');setPhone(profile.public_phone || '');},[profile]);
+  return <><PageHeading eyebrow="EMPRESA / PREFERENCIAS" title="Configuración" description="Administra la identidad, los datos de operación y la conexión de tu espacio."/><div className="settings-layout"><div className="settings-nav"><div className="settings-nav-item selected"><Building2 size={17}/> Empresa</div><div className="settings-nav-item"><ShieldCheck size={17}/> Seguridad y acceso</div><div className="settings-nav-item"><Workflow size={17}/> Integraciones</div></div><div className="settings-main"><section className="panel settings-panel"><div className="panel-heading"><div><h3>Perfil de empresa</h3><p>Información que utiliza tu recepcionista para atender correctamente.</p></div></div><div className="form-stack"><Field label="Sector"><input value={sector} onChange={e=>setSector(e.target.value)} placeholder="Actividad de la empresa"/></Field><Field label="Teléfono público"><input value={phone} onChange={e=>setPhone(e.target.value)} placeholder="+34…"/></Field><Field label="Zona horaria"><select value={timezone} onChange={e=>setTimezone(e.target.value)}><option value="Europe/Madrid">Europe/Madrid</option><option value="Atlantic/Canary">Atlantic/Canary</option><option value="Europe/London">Europe/London</option></select></Field><Button onClick={()=>void onSave({sector,timezone,public_phone:phone||null})}>Guardar perfil <Check size={15}/></Button></div></section><section className="panel settings-panel"><div className="panel-heading"><div><h3>Conexión con Client One API</h3><p>Estado del backend y espacio activo.</p></div><Status value={connected?'completed':'waiting'}/></div><div className="connection-detail"><span>URL de API</span><b>{config.baseUrl}</b></div><div className="connection-detail"><span>Organización</span><b>{config.tenantId || 'No seleccionada'}</b></div><div className="connection-detail"><span>Autenticación</span><b>{connected?'Sesión válida':'Sin conectar'}</b></div><div className="settings-actions"><Button variant="secondary" onClick={onConnect}>Configurar conexión</Button>{connected&&<button className="danger-button" onClick={onDisconnect}><LogOut size={15}/> Cerrar sesión</button>}</div></section></div></div></>;
 }
 
 function Field({label,children}:{label:string;children:any}) { return <label className="field"><span>{label}</span>{children}</label>; }
