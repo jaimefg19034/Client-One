@@ -33,3 +33,5 @@
 @media(max-width:620px){.hours-day{grid-template-columns:65px minmax(0,1fr);gap:6px}.hours-slot{gap:5px}.hours-slot input{width:calc((100% - 58px)/2);padding:7px 4px}}
 
 .call-results{margin-top:8px;color:var(--muted);font-size:11px}.call-results summary{cursor:pointer;color:var(--accent);font-weight:600}.call-results pre{max-width:360px;max-height:220px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;padding:10px;margin:8px 0 0;background:rgba(7,12,22,.72);border:1px solid var(--border);border-radius:8px;color:var(--text);font:11px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace}
+
+.call-contact-linked{color:#75b9a2!important;font-size:9px!important}.contact-card-foot>span:first-child{color:#83a0bd}
