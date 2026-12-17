@@ -243,3 +243,43 @@ def test_contact_anonymization_cannot_cross_tenant(api):
     )
     assert response.status_code == 404
     assert store.list_contacts(second["organization"]["id"])[0]["display_name"] == "Otro cliente"
+
+
+def test_livekit_readiness_exposes_only_non_secret_configuration(api, monkeypatch):
+    client, store = api
+    user = owner(store, "livekit-readiness@example.com")
+    tenant_id = user["organization"]["id"]
+    monkeypatch.setenv("LIVEKIT_AGENT_NAME", "ClientOneReceptionist")
+    monkeypatch.setenv("LIVEKIT_URL", "wss://example.livekit.cloud")
+    monkeypatch.setenv("LIVEKIT_API_KEY", "public-key-id")
+    monkeypatch.setenv("LIVEKIT_API_SECRET", "server-secret")
+    monkeypatch.setenv(
+        "CLIENT_ONE_AGENT_BUILDER_SECRET",
+        "builder-secret-that-is-long-enough-to-pass-32-bytes",
+    )
+
+    response = client.get(
+        f"/api/v1/organizations/{tenant_id}/integrations/livekit",
+        headers=auth(user),
+    )
+    assert response.status_code == 200
+    data = response.json()
+    assert data["session_dispatch_ready"] is True
+    assert data["agent_name_configured"] is True
+    assert data["builder_tools_ready_on_api"] is True
+    assert data["builder_cloud_configuration_verified"] is False
+    assert data["deployment_status"] == "not_verified"
+    assert "secret" not in str(data).lower()
+
+
+def test_livekit_readiness_is_tenant_scoped(api):
+    client, store = api
+    first = owner(store, "livekit-first@example.com")
+    second = owner(store, "livekit-second@example.com")
+    response = client.get(
+        f"/api/v1/organizations/{second['organization']['id']}/integrations/livekit",
+        headers=auth(first),
+    )
+    assert response.status_code == 404
+
+
