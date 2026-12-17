@@ -322,6 +322,30 @@ class ClientOneStore:
             for column, definition in call_migrations.items():
                 if column not in call_columns:
                     db.execute(f"ALTER TABLE calls ADD COLUMN {column} {definition}")
+            db.execute(
+                """CREATE TRIGGER IF NOT EXISTS trg_calls_contact_tenant_insert
+                   BEFORE INSERT ON calls
+                   WHEN NEW.contact_id IS NOT NULL
+                     AND NOT EXISTS (
+                       SELECT 1 FROM contacts
+                       WHERE id=NEW.contact_id AND tenant_id=NEW.tenant_id
+                     )
+                   BEGIN
+                     SELECT RAISE(ABORT, 'call contact must belong to same tenant');
+                   END"""
+            )
+            db.execute(
+                """CREATE TRIGGER IF NOT EXISTS trg_calls_contact_tenant_update
+                   BEFORE UPDATE OF contact_id, tenant_id ON calls
+                   WHEN NEW.contact_id IS NOT NULL
+                     AND NOT EXISTS (
+                       SELECT 1 FROM contacts
+                       WHERE id=NEW.contact_id AND tenant_id=NEW.tenant_id
+                     )
+                   BEGIN
+                     SELECT RAISE(ABORT, 'call contact must belong to same tenant');
+                   END"""
+            )
             db.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_calls_agent_job_id ON calls(agent_job_id) WHERE agent_job_id IS NOT NULL")
             appointment_columns = {row["name"] for row in db.execute("PRAGMA table_info(appointments)").fetchall()}
             if "resource_id" not in appointment_columns:
