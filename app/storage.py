@@ -248,6 +248,7 @@ class ClientOneStore:
                     idempotency_key TEXT,
                     service_name TEXT NOT NULL,
                     service_id TEXT,
+                    resource_id TEXT,
                     duration_minutes INTEGER,
                     buffer_before_minutes INTEGER NOT NULL DEFAULT 0,
                     buffer_after_minutes INTEGER NOT NULL DEFAULT 0,
@@ -295,6 +296,10 @@ class ClientOneStore:
                     ON automation_events(status, created_at);
                 """
             )
+            appointment_columns = {row["name"] for row in db.execute("PRAGMA table_info(appointments)").fetchall()}
+            if "resource_id" not in appointment_columns:
+                db.execute("ALTER TABLE appointments ADD COLUMN resource_id TEXT")
+            db.execute("CREATE INDEX IF NOT EXISTS idx_appointments_resource_start ON appointments(tenant_id, resource_id, status, starts_at)")
 
     @staticmethod
     def _hash_password(password: str, salt: bytes | None = None) -> str:
@@ -1032,32 +1037,87 @@ class ClientOneStore:
             self._validate_appointment_business_hours(
                 db, tenant_id, occupied_start, occupied_end
             )
-            existing_rows = db.execute(
-                """SELECT starts_at,ends_at,buffer_before_minutes,buffer_after_minutes
-                   FROM appointments WHERE tenant_id=? AND status='scheduled'""",
-                (tenant_id,),
-            ).fetchall()
             occupied_start_dt = datetime.fromisoformat(occupied_start)
             occupied_end_dt = datetime.fromisoformat(occupied_end)
-            for existing in existing_rows:
-                existing_start = datetime.fromisoformat(existing["starts_at"]) - timedelta(
-                    minutes=existing["buffer_before_minutes"]
-                )
-                existing_end = datetime.fromisoformat(existing["ends_at"]) + timedelta(
-                    minutes=existing["buffer_after_minutes"]
-                )
-                if occupied_start_dt < existing_end and occupied_end_dt > existing_start:
-                    raise ConflictError("appointment time overlaps an existing booking or service buffer")
+            resource_id = None
+            if service_id is not None:
+                has_resource_table = db.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='schedulable_resources'"
+                ).fetchone() is not None
+                if has_resource_table:
+                    assigned = db.execute(
+                        """SELECT COUNT(*) AS total FROM service_resource_eligibility
+                           WHERE tenant_id=? AND service_id=?""", (tenant_id, service_id)
+                    ).fetchone()["total"]
+                    if assigned:
+                        candidates = db.execute(
+                            """SELECT r.id FROM schedulable_resources r
+                               JOIN service_resource_eligibility e
+                                 ON e.resource_id=r.id AND e.tenant_id=r.tenant_id
+                               WHERE e.tenant_id=? AND e.service_id=? AND r.active=1
+                               ORDER BY r.kind,r.name COLLATE NOCASE,r.id""",
+                            (tenant_id, service_id),
+                        ).fetchall()
+                    else:
+                        candidates = db.execute(
+                            """SELECT id FROM schedulable_resources WHERE tenant_id=? AND active=1
+                               ORDER BY kind,name COLLATE NOCASE,id""", (tenant_id,)
+                        ).fetchall()
+                    if candidates:
+                        for candidate in candidates:
+                            busy_rows = db.execute(
+                                """SELECT starts_at,ends_at,buffer_before_minutes,buffer_after_minutes
+                                   FROM appointments WHERE tenant_id=? AND status='scheduled'
+                                     AND (resource_id=? OR resource_id IS NULL)""",
+                                (tenant_id, candidate["id"]),
+                            ).fetchall()
+                            conflict = False
+                            for existing in busy_rows:
+                                busy_start = datetime.fromisoformat(existing["starts_at"]) - timedelta(
+                                    minutes=existing["buffer_before_minutes"]
+                                )
+                                busy_end = datetime.fromisoformat(existing["ends_at"]) + timedelta(
+                                    minutes=existing["buffer_after_minutes"]
+                                )
+                                if occupied_start_dt < busy_end and occupied_end_dt > busy_start:
+                                    conflict = True
+                                    break
+                            if not conflict:
+                                resource_id = candidate["id"]
+                                break
+                        if resource_id is None:
+                            raise ConflictError("no eligible resource is available for this service interval")
+                    else:
+                        active_count = db.execute(
+                            "SELECT COUNT(*) AS total FROM schedulable_resources WHERE tenant_id=? AND active=1",
+                            (tenant_id,),
+                        ).fetchone()["total"]
+                        if active_count:
+                            raise ConflictError("no active resource is eligible for this service")
+            if resource_id is None:
+                existing_rows = db.execute(
+                    """SELECT starts_at,ends_at,buffer_before_minutes,buffer_after_minutes
+                       FROM appointments WHERE tenant_id=? AND status='scheduled'""", (tenant_id,)
+                ).fetchall()
+                for existing in existing_rows:
+                    busy_start = datetime.fromisoformat(existing["starts_at"]) - timedelta(
+                        minutes=existing["buffer_before_minutes"]
+                    )
+                    busy_end = datetime.fromisoformat(existing["ends_at"]) + timedelta(
+                        minutes=existing["buffer_after_minutes"]
+                    )
+                    if occupied_start_dt < busy_end and occupied_end_dt > busy_start:
+                        raise ConflictError("appointment time overlaps an existing booking or service buffer")
 
             db.execute(
                 """INSERT INTO appointments(
                     id,tenant_id,contact_id,call_id,idempotency_key,service_name,service_id,
-                    duration_minutes,buffer_before_minutes,buffer_after_minutes,
+                    resource_id,duration_minutes,buffer_before_minutes,buffer_after_minutes,
                     notes,starts_at,ends_at,status,created_at,updated_at
-                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,'scheduled',?,?)""",
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,'scheduled',?,?)""",
                 (
                     appointment_id, tenant_id, contact_id, call_id, idempotency_key,
-                    clean_service, service_id, duration_snapshot, buffer_before, buffer_after,
+                    clean_service, service_id, resource_id, duration_snapshot, buffer_before, buffer_after,
                     notes, start, end, now, now,
                 ),
             )
@@ -1072,6 +1132,7 @@ class ClientOneStore:
                         {
                             "appointment_id": appointment_id,
                             "service_id": service_id,
+                            "resource_id": resource_id,
                             "service_name": clean_service,
                             "duration_minutes": duration_snapshot,
                             "buffer_before_minutes": buffer_before,
@@ -1175,11 +1236,19 @@ class ClientOneStore:
             self._validate_appointment_business_hours(
                 db, tenant_id, occupied_start, occupied_end
             )
-            existing_rows = db.execute(
-                """SELECT id,starts_at,ends_at,buffer_before_minutes,buffer_after_minutes
-                   FROM appointments WHERE tenant_id=? AND status='scheduled' AND id<>?""",
-                (tenant_id, appointment_id),
-            ).fetchall()
+            if current["resource_id"] is not None:
+                existing_rows = db.execute(
+                    """SELECT id,starts_at,ends_at,buffer_before_minutes,buffer_after_minutes
+                       FROM appointments WHERE tenant_id=? AND status='scheduled' AND id<>?
+                         AND (resource_id=? OR resource_id IS NULL)""",
+                    (tenant_id, appointment_id, current["resource_id"]),
+                ).fetchall()
+            else:
+                existing_rows = db.execute(
+                    """SELECT id,starts_at,ends_at,buffer_before_minutes,buffer_after_minutes
+                       FROM appointments WHERE tenant_id=? AND status='scheduled' AND id<>?""",
+                    (tenant_id, appointment_id),
+                ).fetchall()
             for existing in existing_rows:
                 existing_start = datetime.fromisoformat(existing["starts_at"]) - timedelta(
                     minutes=existing["buffer_before_minutes"]
@@ -1205,6 +1274,7 @@ class ClientOneStore:
                         {
                             "appointment_id": appointment_id,
                             "service_id": current["service_id"],
+                            "resource_id": current["resource_id"],
                             "duration_minutes": current["duration_minutes"],
                             "buffer_before_minutes": buffer_before,
                             "buffer_after_minutes": buffer_after,
