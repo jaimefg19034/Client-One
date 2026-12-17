@@ -1,5 +1,21 @@
 export type Config = { baseUrl: string; token: string; tenantId: string };
-const clean = (value: string) => value.replace(/\/+$/, '');
+function clean(value: string): string {
+  let parsed: URL;
+  try {
+    parsed = new URL(value.trim());
+  } catch {
+    throw new ApiError('Introduce una URL válida para Client One API.', 0);
+  }
+  const localHosts = new Set(['localhost', '127.0.0.1', '[::1]']);
+  const isLocalHttp = parsed.protocol === 'http:' && localHosts.has(parsed.hostname.toLowerCase());
+  if (parsed.protocol !== 'https:' && !isLocalHttp) {
+    throw new ApiError('La API debe usar HTTPS. HTTP solo se permite en localhost para desarrollo.', 0);
+  }
+  if (parsed.username || parsed.password || parsed.search || parsed.hash) {
+    throw new ApiError('La URL de la API no puede incluir credenciales, parámetros ni fragmentos.', 0);
+  }
+  return parsed.toString().replace(/\\/+$/, '');
+}
 
 export class ApiError extends Error {
   status: number;
