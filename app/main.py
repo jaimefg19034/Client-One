@@ -101,6 +101,7 @@ class AgentBuilderCallReport(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     job_id: str = Field(min_length=1, max_length=160)
+    room_id: str | None = Field(default=None, max_length=128)
     room: str = Field(min_length=1, max_length=128)
     summary: str | None = Field(default=None, max_length=2000)
     results: dict[str, Any] | None = None
