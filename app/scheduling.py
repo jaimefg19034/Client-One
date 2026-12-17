@@ -77,9 +77,12 @@ def generate_available_slots(
         exception_intervals[exception_day] = _normalize_intervals(intervals)
     cutoff: datetime | None = None
     if not_before is not None:
-        if not_before.tzinfo is None or not_before.utcoffset():
-            if not_before.tzinfo is None or not_before.utcoffset() is None:
-                raise ValueError("not_before must be timezone-aware")
+        if (
+            not isinstance(not_before, datetime)
+            or not_before.tzinfo is None
+            or not_before.utcoffset() is None
+        ):
+            raise ValueError("not_before must be a timezone-aware datetime")
         cutoff = not_before.astimezone(timezone.utc)
 
     occupied: list[tuple[datetime, datetime]] = []
