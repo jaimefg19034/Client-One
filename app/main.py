@@ -96,6 +96,29 @@ class AgentBuilderContactLookup(BaseModel):
         return value
 
 
+class AgentBuilderContactCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    display_name: str = Field(min_length=1, max_length=160)
+    phone: str = Field(min_length=1, max_length=40)
+    email: str | None = Field(default=None, max_length=254)
+
+    @field_validator("display_name", "phone")
+    @classmethod
+    def normalize_required_contact_values(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("contact field cannot be blank")
+        return value
+
+    @field_validator("email")
+    @classmethod
+    def normalize_optional_contact_email(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        return value or None
+
+
 class AgentBuilderContactConfirm(BaseModel):
     model_config = ConfigDict(extra="forbid")
     contact_id: str = Field(min_length=1, max_length=128)
@@ -598,6 +621,31 @@ async def get_builder_business_context(
         raise HTTPException(status_code=404, detail="room not found") from exc
     except ConflictError as exc:
         raise HTTPException(status_code=409, detail="call is no longer active") from exc
+
+
+@app.post(
+    "/internal/v1/livekit/builder/contacts",
+    tags=["internal"],
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_builder_contact(
+    payload: AgentBuilderContactCreate,
+    request: Request,
+) -> dict[str, Any]:
+    """Capture a caller who has agreed to leave contact details for follow-up."""
+    room_name = await verify_agent_builder_request(request)
+    try:
+        return AgentOperations(
+            request.app.state.store,
+            room_name=room_name,
+            service_catalog=request.app.state.services,
+        ).create_contact(**payload.model_dump())
+    except NotFoundError as exc:
+        raise HTTPException(status_code=404, detail="room not found") from exc
+    except ConflictError as exc:
+        raise HTTPException(status_code=409, detail="contact cannot be linked to this call") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="invalid caller contact") from exc
 
 
 @app.post(
