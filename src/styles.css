@@ -66,3 +66,5 @@
 .voice-test-error{display:flex;align-items:flex-start;gap:7px;padding:9px;border:1px solid #654047;border-radius:7px;background:#291a21;color:#e6a2a2;font-size:9px;line-height:1.5}
 .voice-test-audio{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .spin{animation:voice-spin 1s linear infinite}@keyframes voice-spin{to{transform:rotate(360deg)}}
+
+.agent-context-icon{display:flex;align-items:center;justify-content:center;width:34px;height:34px;margin-bottom:9px;border-radius:9px;background:#1a2d43;border:1px solid #2d4967;color:#82b5ec}
