@@ -103,13 +103,23 @@ def generate_available_slots(
             while candidate_minute + duration_minutes + buffer_after_minutes <= interval_end and candidate_minute - buffer_before_minutes >= interval_start and len(results) < max_slots:
                 local_start = datetime.combine(current_day, time(candidate_minute // 60, candidate_minute % 60))
                 local_end = local_start + duration
+                local_reserved_start = local_start - timedelta(minutes=buffer_before_minutes)
+                local_reserved_end = local_end + timedelta(minutes=buffer_after_minutes)
                 aware_start = _valid_local_instant(local_start, zone)
                 aware_end = _valid_local_instant(local_end, zone)
-                if aware_start is not None and aware_end is not None:
+                aware_reserved_start = _valid_local_instant(local_reserved_start, zone)
+                aware_reserved_end = _valid_local_instant(local_reserved_end, zone)
+                if all(value is not None for value in (
+                    aware_start, aware_end, aware_reserved_start, aware_reserved_end
+                )):
                     start_utc, end_utc = aware_start.astimezone(timezone.utc), aware_end.astimezone(timezone.utc)
-                    reserved_start = start_utc - timedelta(minutes=buffer_before_minutes)
-                    reserved_end = end_utc + timedelta(minutes=buffer_after_minutes)
-                    if (end_utc - start_utc == duration and aware_start.utcoffset() == aware_end.utcoffset()
+                    reserved_start = aware_reserved_start.astimezone(timezone.utc)
+                    reserved_end = aware_reserved_end.astimezone(timezone.utc)
+                    offsets = {
+                        aware_start.utcoffset(), aware_end.utcoffset(),
+                        aware_reserved_start.utcoffset(), aware_reserved_end.utcoffset(),
+                    }
+                    if (end_utc - start_utc == duration and len(offsets) == 1
                         and (cutoff is None or start_utc >= cutoff)
                         and not any(reserved_start < busy_end and reserved_end > busy_start for busy_start, busy_end in occupied)):
                         results.append({"starts_at": start_utc.isoformat(), "ends_at": end_utc.isoformat(), "timezone": timezone_name})
