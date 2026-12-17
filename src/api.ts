@@ -14,7 +14,7 @@ function clean(value: string): string {
   if (parsed.username || parsed.password || parsed.search || parsed.hash) {
     throw new ApiError('La URL de la API no puede incluir credenciales, parámetros ni fragmentos.', 0);
   }
-  return parsed.toString().replace(/\\/+$/, '');
+  return parsed.toString().replace(/\/+$/, '');
 }
 
 export class ApiError extends Error {
