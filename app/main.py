@@ -1087,6 +1087,41 @@ async def patch_business_profile(
 
 
 
+@app.get(
+    "/api/v1/organizations/{tenant_id}/integrations/livekit",
+    tags=["integrations"],
+)
+async def get_livekit_integration_status(
+    tenant_id: str,
+    request: Request,
+    identity: dict[str, Any] = Depends(current_identity),
+) -> dict[str, Any]:
+    """Expose non-secret LiveKit readiness flags to authorized tenant admins."""
+    try:
+        membership = request.app.state.store.get_membership(
+            identity["user"]["id"], tenant_id
+        )
+        if membership["role"] not in {"owner", "admin"}:
+            raise HTTPException(status_code=403, detail="insufficient permissions")
+    except NotFoundError as exc:
+        raise HTTPException(status_code=404, detail="organization not found") from exc
+
+    agent_name = os.getenv("LIVEKIT_AGENT_NAME", "").strip()
+    livekit_url = os.getenv("LIVEKIT_URL", "").strip()
+    api_key = os.getenv("LIVEKIT_API_KEY", "").strip()
+    api_secret = os.getenv("LIVEKIT_API_SECRET", "").strip()
+    builder_secret = os.getenv("CLIENT_ONE_AGENT_BUILDER_SECRET", "").strip()
+    dispatch_ready = all((agent_name, livekit_url, api_key, api_secret))
+    builder_api_ready = len(builder_secret.encode("utf-8")) >= 32
+    return {
+        "session_dispatch_ready": dispatch_ready,
+        "agent_name_configured": bool(agent_name),
+        "builder_tools_ready_on_api": builder_api_ready,
+        "builder_cloud_configuration_verified": False,
+        "deployment_status": "not_verified",
+    }
+
+
 @app.post(
     "/api/v1/organizations/{tenant_id}/livekit/session",
     tags=["integrations"],
