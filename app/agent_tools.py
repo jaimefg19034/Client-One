@@ -102,6 +102,34 @@ class AgentOperations:
             "services": services,
         }
 
+    def lookup_contact(self, *, phone: str) -> dict[str, Any]:
+        """Look up one caller by an exact normalized phone within this room's tenant."""
+        clean_phone = phone.strip()
+        if not clean_phone or len(clean_phone) > 40:
+            raise ValueError("phone must contain 1 to 40 characters")
+        context = self._store.get_livekit_call_context(self._room_name)
+        if context["outcome"] != "in_progress":
+            raise ConflictError("call is no longer active")
+        digits = "".join(char for char in clean_phone if char.isdigit())
+        if len(digits) < 7:
+            raise ValueError("phone must contain at least 7 digits")
+        candidates = self._store.list_contacts(
+            context["tenant_id"], query=digits, limit=100
+        )
+        matches = [
+            item for item in candidates
+            if "".join(char for char in str(item.get("phone") or "") if char.isdigit()) == digits
+        ]
+        if len(matches) != 1:
+            return {"found": False, "ambiguous": len(matches) > 1}
+        item = matches[0]
+        return {
+            "found": True,
+            "display_name": item["display_name"],
+            "phone": item.get("phone"),
+            "email": item.get("email"),
+        }
+
     def create_service_request(
         self,
         *,
