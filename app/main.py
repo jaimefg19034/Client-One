@@ -96,6 +96,19 @@ class AgentBuilderContactLookup(BaseModel):
         return value
 
 
+class AgentBuilderContactConfirm(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    contact_id: str = Field(min_length=1, max_length=128)
+
+    @field_validator("contact_id")
+    @classmethod
+    def normalize_contact_id(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("contact_id cannot be blank")
+        return value
+
+
 class AgentBuilderCallReport(BaseModel):
     """Authenticated end-of-call payload sent by LiveKit Agent Builder."""
     model_config = ConfigDict(extra="forbid")
@@ -585,6 +598,32 @@ async def get_builder_business_context(
         raise HTTPException(status_code=404, detail="room not found") from exc
     except ConflictError as exc:
         raise HTTPException(status_code=409, detail="call is no longer active") from exc
+
+
+@app.post(
+    "/internal/v1/livekit/builder/contacts/confirm",
+    tags=["internal"],
+    status_code=status.HTTP_200_OK,
+)
+async def confirm_builder_contact(
+    payload: AgentBuilderContactConfirm,
+    request: Request,
+) -> dict[str, Any]:
+    """Link an exact lookup result after the caller confirms their identity."""
+    room_name = await verify_agent_builder_request(request)
+    try:
+        result = AgentOperations(
+            request.app.state.store,
+            room_name=room_name,
+            service_catalog=request.app.state.services,
+        ).confirm_contact(contact_id=payload.contact_id)
+    except NotFoundError as exc:
+        raise HTTPException(status_code=404, detail="room or contact not found") from exc
+    except ConflictError as exc:
+        raise HTTPException(status_code=409, detail="contact cannot be linked to this call") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="invalid contact confirmation") from exc
+    return result
 
 
 @app.post(
