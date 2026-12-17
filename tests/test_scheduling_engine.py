@@ -224,3 +224,21 @@ def test_service_buffer_bounds_are_validated(kwargs):
             duration_minutes=30,
             **kwargs,
         )
+
+
+def test_not_before_applies_to_start_of_preparation_buffer():
+    slots = generate_available_slots(
+        opening_hours=weekly(monday=[{"start": "09:00", "end": "12:00"}]),
+        timezone_name="Europe/Madrid",
+        date_from=date(2026, 12, 21),
+        date_to=date(2026, 12, 21),
+        duration_minutes=60,
+        slot_step_minutes=15,
+        buffer_before_minutes=30,
+        not_before=datetime(2026, 12, 21, 8, 30, tzinfo=timezone.utc),
+    )
+    assert [slot["starts_at"] for slot in slots] == [
+        "2026-12-21T09:00:00+00:00",
+        "2026-12-21T09:15:00+00:00",
+        "2026-12-21T09:30:00+00:00",
+    ]
