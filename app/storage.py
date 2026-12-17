@@ -999,7 +999,7 @@ class ClientOneStore:
         clean_room = room_name.strip()
         with self._connect() as db:
             row = db.execute(
-                """SELECT b.tenant_id,b.call_id,c.outcome,c.started_at,
+                """SELECT b.tenant_id,b.call_id,c.outcome,c.started_at,c.contact_id,
                           o.name AS organization_name,
                           p.sector,p.language,p.timezone,p.tone,p.public_phone,
                           p.assistant_name,p.greeting,p.special_instructions,p.after_hours_message,
@@ -1053,7 +1053,7 @@ class ClientOneStore:
         with self._connect() as db:
             db.execute("BEGIN IMMEDIATE")
             binding = db.execute(
-                """SELECT b.tenant_id,b.call_id,c.outcome
+                """SELECT b.tenant_id,b.call_id,c.outcome,c.contact_id
                    FROM livekit_room_bindings b
                    JOIN calls c ON c.id=b.call_id AND c.tenant_id=b.tenant_id
                    WHERE b.room_name=?""",
@@ -1071,7 +1071,7 @@ class ClientOneStore:
             ).fetchone()
             if existing is not None:
                 expected = {
-                    "contact_id": None,
+                    "contact_id": binding["contact_id"],
                     "call_id": binding["call_id"],
                     "category": clean_category,
                     "description": clean_description,
@@ -1096,10 +1096,11 @@ class ClientOneStore:
                 """INSERT INTO service_requests(
                     id,tenant_id,contact_id,call_id,idempotency_key,category,description,
                     urgency,status,preferred_contact_time,created_at,updated_at
-                ) VALUES(?,?,NULL,?,?,?,?,?,'new',?,?,?)""",
+                ) VALUES(?,?,?,?,?,?,?,?,'new',?,?,?)""",
                 (
                     request_id,
                     binding["tenant_id"],
+                    binding["contact_id"],
                     binding["call_id"],
                     idempotency_key,
                     clean_category,
