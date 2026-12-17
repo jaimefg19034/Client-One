@@ -38,6 +38,38 @@ class AgentServiceRequestCreate(BaseModel):
     preferred_contact_time: str | None = Field(default=None, max_length=120)
 
 
+class AgentBuilderAppointmentCreate(BaseModel):
+    """Minimal booking request; the server derives duration and trusted call scope."""
+    model_config = ConfigDict(extra="forbid")
+
+    service_id: str = Field(min_length=1, max_length=64)
+    starts_at: datetime
+    notes: str | None = Field(default=None, max_length=2000)
+
+    @field_validator("service_id")
+    @classmethod
+    def normalize_service_id(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("service_id cannot be blank")
+        return value
+
+    @field_validator("starts_at")
+    @classmethod
+    def require_aware_start(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("starts_at must include a timezone")
+        return value
+
+    @field_validator("notes")
+    @classmethod
+    def normalize_booking_notes(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        return value or None
+
+
 class AgentBuilderServiceRequestCreate(BaseModel):
     """Builder tool payload; the server creates its own idempotency identifier."""
     model_config = ConfigDict(extra="forbid")
@@ -509,6 +541,86 @@ async def create_builder_service_request(
         raise HTTPException(status_code=409, detail="operation conflicts with call state") from exc
     except ValueError as exc:
         raise HTTPException(status_code=422, detail="invalid agent operation") from exc
+
+
+@app.post(
+    "/internal/v1/livekit/builder/appointments",
+    tags=["internal"],
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_builder_appointment(
+    payload: AgentBuilderAppointmentCreate,
+    request: Request,
+) -> dict[str, Any]:
+    """Book a configured service for the call mapped to Builder's trusted room."""
+    room_name = await verify_agent_builder_request(request)
+    try:
+        room_context = request.app.state.store.get_livekit_call_context(room_name)
+        tenant_id = room_context["tenant_id"]
+        normalized_start = request.app.state.store._normalize_appointment_datetime(
+            payload.starts_at, "starts_at"
+        )
+        fingerprint_payload = {
+            "room_name": room_name,
+            "service_id": payload.service_id,
+            "starts_at": normalized_start,
+            "notes": payload.notes,
+        }
+        fingerprint = hashlib.sha256(
+            json.dumps(
+                fingerprint_payload, sort_keys=True, ensure_ascii=False,
+                separators=(",", ":"),
+            ).encode("utf-8")
+        ).hexdigest()
+        idempotency_key = "builder-appointment:" + fingerprint
+
+        # A committed retry can safely return its original result even if the
+        # call has since ended or the service catalogue was subsequently edited.
+        existing = request.app.state.store.get_appointment_by_idempotency(
+            tenant_id, idempotency_key
+        )
+        if existing is not None:
+            expected = {
+                "call_id": room_context["call_id"],
+                "service_id": payload.service_id,
+                "starts_at": normalized_start,
+                "notes": payload.notes,
+            }
+            if any(existing[key] != value for key, value in expected.items()):
+                raise ConflictError("booking idempotency fingerprint conflict")
+            item = existing
+        else:
+            if room_context["outcome"] != "in_progress":
+                raise ConflictError("call is no longer active")
+            service = request.app.state.services.get(
+                tenant_id, payload.service_id, active_only=True
+            )
+            starts_at = datetime.fromisoformat(normalized_start)
+            ends_at = starts_at + timedelta(minutes=service["duration_minutes"])
+            item = request.app.state.store.create_appointment(
+                tenant_id,
+                service_id=service["id"],
+                starts_at=starts_at,
+                ends_at=ends_at,
+                call_id=room_context["call_id"],
+                notes=payload.notes,
+                idempotency_key=idempotency_key,
+            )
+    except NotFoundError as exc:
+        raise HTTPException(status_code=404, detail="room or active service not found") from exc
+    except ConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {
+        "created": True,
+        "appointment_id": item["id"],
+        "service_id": item["service_id"],
+        "service_name": item["service_name"],
+        "starts_at": item["starts_at"],
+        "ends_at": item["ends_at"],
+        "status": item["status"],
+    }
 
 
 @app.get("/health", tags=["system"])
