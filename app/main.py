@@ -557,9 +557,7 @@ async def create_builder_appointment(
     try:
         room_context = request.app.state.store.get_livekit_call_context(room_name)
         tenant_id = room_context["tenant_id"]
-        normalized_start = request.app.state.store._normalize_appointment_datetime(
-            payload.starts_at, "starts_at"
-        )
+        normalized_start = payload.starts_at.astimezone(timezone.utc).isoformat()
         fingerprint_payload = {
             "room_name": room_name,
             "service_id": payload.service_id,
@@ -607,6 +605,8 @@ async def create_builder_appointment(
                 idempotency_key=idempotency_key,
             )
     except NotFoundError as exc:
+        raise HTTPException(status_code=404, detail="room or active service not found") from exc
+    except LookupError as exc:
         raise HTTPException(status_code=404, detail="room or active service not found") from exc
     except ConflictError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
