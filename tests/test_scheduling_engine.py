@@ -276,3 +276,15 @@ def test_resource_slot_union_reports_capacity_without_exposing_resource_ids():
     ]
     assert [slot["available_resource_count"] for slot in slots] == [1, 2]
     assert all("resource_id" not in slot for slot in slots)
+
+
+def test_not_before_rejects_non_datetime_values():
+    with pytest.raises(ValueError, match="timezone-aware datetime"):
+        generate_available_slots(
+            opening_hours=weekly(monday=[{"start": "09:00", "end": "10:00"}]),
+            timezone_name="Europe/Madrid",
+            date_from=date(2026, 12, 21),
+            date_to=date(2026, 12, 21),
+            duration_minutes=30,
+            not_before=date(2026, 12, 21),
+        )
