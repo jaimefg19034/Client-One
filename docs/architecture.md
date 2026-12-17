@@ -2,7 +2,7 @@
 
 ## Product boundary
 
-Client One is a multi-tenant product. The core is shared; each company has its own business profile, sector, services, opening hours, voice policy and integrations. The first commercial pilot can focus on HVAC/service businesses in Spain without hard-coding that sector into the platform.
+Client One is a multi-tenant product. The core is shared; each company has its own business profile, sector, services, opening hours, receptionist identity and dialogue context, voice policy and integrations. The first commercial pilot can focus on HVAC/service businesses in Spain without hard-coding that sector into the platform.
 
 ## Source of truth
 
@@ -23,7 +23,7 @@ Events should contain references and the minimum fields needed for the workflow,
 ## Current local persistence milestone
 
 SQLite is used only to keep local development free and simple. The current store provides:
-- organizations and one business profile per organization;
+- organizations and one business profile per organization, including tenant-specific receptionist name, greeting, special business instructions and after-hours message;
 - tenant-scoped contacts, calls and appointments;
 - service requests and appointments with tenant-aware foreign keys;
 - appointment booking with serialized overlap checks, idempotency and transactional events;
