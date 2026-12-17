@@ -1084,6 +1084,18 @@ class ClientOneStore:
             ).fetchone()
         return dict(row)
 
+    def get_appointment_by_idempotency(
+        self, tenant_id: str, idempotency_key: str,
+    ) -> dict[str, Any] | None:
+        """Return one tenant-scoped booking by its idempotency key."""
+        with self._connect() as db:
+            self._require_tenant(db, tenant_id)
+            row = db.execute(
+                "SELECT * FROM appointments WHERE tenant_id=? AND idempotency_key=?",
+                (tenant_id, idempotency_key),
+            ).fetchone()
+        return dict(row) if row is not None else None
+
     def list_appointments(
         self,
         tenant_id: str,
