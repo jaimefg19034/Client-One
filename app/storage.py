@@ -1872,19 +1872,23 @@ class ClientOneStore:
             raise ValueError("limit must be between 1 and 100")
         with self._connect() as db:
             self._require_tenant(db, tenant_id)
+            query = """
+                SELECT sr.*, contacts.display_name AS contact_name,
+                       contacts.phone AS contact_phone, calls.summary AS call_summary
+                FROM service_requests sr
+                LEFT JOIN contacts
+                  ON contacts.id=sr.contact_id AND contacts.tenant_id=sr.tenant_id
+                LEFT JOIN calls
+                  ON calls.id=sr.call_id AND calls.tenant_id=sr.tenant_id
+                WHERE sr.tenant_id=?
+            """
+            params: list[Any] = [tenant_id]
             if status is not None:
-                rows = db.execute(
-                    """SELECT * FROM service_requests
-                       WHERE tenant_id=? AND status=?
-                       ORDER BY created_at DESC LIMIT ?""",
-                    (tenant_id, status, limit),
-                ).fetchall()
-            else:
-                rows = db.execute(
-                    """SELECT * FROM service_requests
-                       WHERE tenant_id=? ORDER BY created_at DESC LIMIT ?""",
-                    (tenant_id, limit),
-                ).fetchall()
+                query += " AND sr.status=?"
+                params.append(status)
+            query += " ORDER BY sr.created_at DESC LIMIT ?"
+            params.append(limit)
+            rows = db.execute(query, params).fetchall()
         return [dict(row) for row in rows]
 
     def change_request_status(
