@@ -46,6 +46,10 @@ def test_member_can_read_and_update_own_business_profile(api):
         json={
             "sector": "climatizacion",
             "tone": "cercano y profesional",
+            "assistant_name": "Lucía",
+            "greeting": "Hola, gracias por llamar.",
+            "special_instructions": "Atendemos en Madrid.",
+            "after_hours_message": "Ahora estamos cerrados.",
             "services": ["instalación", "mantenimiento"],
             "opening_hours": {
             "monday": [{"start": "09:00", "end": "18:00"}],
@@ -56,6 +60,10 @@ def test_member_can_read_and_update_own_business_profile(api):
     )
     assert updated.status_code == 200
     assert updated.json()["profile"]["sector"] == "climatizacion"
+    assert updated.json()["profile"]["assistant_name"] == "Lucía"
+    assert updated.json()["profile"]["greeting"] == "Hola, gracias por llamar."
+    assert updated.json()["profile"]["special_instructions"] == "Atendemos en Madrid."
+    assert updated.json()["profile"]["after_hours_message"] == "Ahora estamos cerrados."
     assert updated.json()["profile"]["services"] == [
         "instalación", "mantenimiento"
     ]
@@ -177,3 +185,46 @@ def test_profile_accepts_valid_weekly_opening_hours_and_normalizes_storage(api):
     )
     assert response.status_code == 200
     assert response.json()["profile"]["opening_hours"] == hours
+
+
+@pytest.mark.parametrize(("field", "value"), [
+    ("assistant_name", "   "),
+    ("assistant_name", "A" * 41),
+    ("greeting", "G" * 241),
+    ("special_instructions", "I" * 1501),
+    ("after_hours_message", "M" * 301),
+])
+def test_profile_rejects_invalid_receptionist_configuration(api, field, value):
+    client, store = api
+    owner = register(store, "Empresa", "empresa-reception-" + field, "reception-" + field + "@example.com")
+    tenant_id = owner["organization"]["id"]
+    headers = {"Authorization": f"Bearer {owner['access_token']}"}
+    response = client.patch(
+        f"/api/v1/organizations/{tenant_id}/profile",
+        headers=headers,
+        json={field: value},
+    )
+    assert response.status_code == 422
+    assert store.get_profile(tenant_id)["assistant_name"] == "Alex"
+
+
+def test_profile_receptionist_configuration_is_trimmed_and_tenant_scoped(api):
+    client, store = api
+    first = register(store, "Empresa Uno", "empresa-reception-uno", "reception-uno@example.com")
+    second = register(store, "Empresa Dos", "empresa-reception-dos", "reception-dos@example.com")
+    headers = {"Authorization": f"Bearer {first['access_token']}"}
+    response = client.patch(
+        f"/api/v1/organizations/{first['organization']['id']}/profile",
+        headers=headers,
+        json={
+            "assistant_name": "  Marta  ",
+            "greeting": "  Hola, bienvenida.  ",
+            "special_instructions": "  Solo atendemos con cita.  ",
+        },
+    )
+    assert response.status_code == 200
+    assert response.json()["profile"]["assistant_name"] == "Marta"
+    assert response.json()["profile"]["greeting"] == "Hola, bienvenida."
+    assert response.json()["profile"]["special_instructions"] == "Solo atendemos con cita."
+    assert store.get_profile(second["organization"]["id"])["assistant_name"] == "Alex"
+    assert store.get_profile(second["organization"]["id"])["special_instructions"] == ""
