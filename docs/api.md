@@ -114,7 +114,7 @@ The resource catalogue supports tenant-scoped technicians, rooms, vehicles, equi
 | GET | `/api/v1/organizations/{tenant_id}/services/{service_id}/resources` | List resources eligible for a service |
 | PUT | `/api/v1/organizations/{tenant_id}/services/{service_id}/resources` | Replace the service's eligible resource IDs |
 
-Resource kinds are `technician`, `room`, `vehicle`, `equipment` and `capacity`. Resource IDs are checked against the route tenant and must be active when assigned. Foreign-tenant and missing resources both return 404. An empty eligibility set means the service is unrestricted and all active tenant resources are eligible.
+Resource kinds are `technician`, `room`, `vehicle`, `equipment` and `capacity`. Resource IDs are checked against the route tenant and must be active when assigned. Foreign-tenant and missing resources both return 404. An empty eligibility set means the service is unrestricted and active technicians are eligible by default; rooms, vehicles and equipment require explicit service mapping.
 
 This catalogue does not yet allocate resources to appointments. Booking and availability remain tenant-wide; no parallel booking by separate technicians is supported until resource calendars and atomic appointment assignment are implemented.
 
