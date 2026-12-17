@@ -1,4 +1,5 @@
 from concurrent.futures import ThreadPoolExecutor
+import json
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -338,6 +339,18 @@ def test_catalogue_service_booking_uses_server_duration_and_snapshots_buffers(ap
     saved = store.list_appointments(tenant)[0]
     assert saved["duration_minutes"] == 60
     assert saved["buffer_after_minutes"] == 30
+
+    with store._connect() as db:
+        event = db.execute(
+            "SELECT payload_json FROM automation_events WHERE tenant_id=? AND event_type='appointment.created'",
+            (tenant,),
+        ).fetchone()
+    event_payload = json.loads(event["payload_json"])
+    assert event_payload["service_id"] == service["id"]
+    assert event_payload["duration_minutes"] == 60
+    assert event_payload["buffer_before_minutes"] == 15
+    assert event_payload["buffer_after_minutes"] == 30
+    assert "notes" not in event_payload
 
 
 def test_catalogue_service_buffer_prevents_adjacent_booking_conflict(api):
