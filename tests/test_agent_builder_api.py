@@ -199,6 +199,44 @@ def test_builder_report_does_not_link_ambiguous_or_invalid_caller_phone(monkeypa
 
 
 
+
+def test_builder_report_does_not_link_existing_contact_without_confirmation(monkeypatch, tmp_path):
+    monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "builder-report-unconfirmed.sqlite3"))
+    monkeypatch.setenv("CLIENT_ONE_AGENT_BUILDER_SECRET", SECRET)
+
+    with TestClient(app) as client:
+        tenant_id, call = setup_room(app.state.store)
+        existing = app.state.store.create_contact(
+            tenant_id, display_name="Cliente existente",
+            phone="+34600111222", email="existing@example.com",
+        )
+        payload = {
+            "job_id": "job-unconfirmed-001",
+            "room": "builder-room-123",
+            "summary": "Consulta de servicio.",
+            "results": {
+                "caller": {
+                    "name": "Persona que llama",
+                    "phone": "+34600111222",
+                    "email": "caller@example.com",
+                },
+            },
+        }
+        response = client.post(
+            "/internal/v1/livekit/builder/report",
+            headers=builder_headers(),
+            json=payload,
+        )
+        assert response.status_code == 200
+        saved = app.state.store.get_call(tenant_id, call["id"])
+        assert saved["contact_id"] is None
+        contacts = app.state.store.list_contacts(tenant_id)
+        assert len(contacts) == 1
+        assert contacts[0]["id"] == existing["id"]
+        assert contacts[0]["display_name"] == "Cliente existente"
+        assert contacts[0]["email"] == "existing@example.com"
+
+
 def test_call_contact_link_cannot_cross_tenant(monkeypatch, tmp_path):
     monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "call-contact-tenant.sqlite3"))
 
