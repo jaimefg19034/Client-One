@@ -82,6 +82,36 @@ class AgentBuilderServiceRequestCreate(BaseModel):
     preferred_contact_time: str | None = Field(default=None, max_length=120)
 
 
+class AgentBuilderCallReport(BaseModel):
+    """Authenticated end-of-call payload sent by LiveKit Agent Builder."""
+    model_config = ConfigDict(extra="forbid")
+
+    job_id: str = Field(min_length=1, max_length=160)
+    room: str = Field(min_length=1, max_length=128)
+    summary: str | None = Field(default=None, max_length=2000)
+    results: dict[str, Any] | None = None
+    started_at: str | None = Field(default=None, max_length=40)
+    ended_at: str | None = Field(default=None, max_length=40)
+
+    @field_validator("job_id", "room")
+    @classmethod
+    def normalize_report_identity(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("report identity cannot be blank")
+        return value
+
+    @field_validator("summary")
+    @classmethod
+    def normalize_report_summary(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        if any(ord(char) < 32 and char not in "\\n\\t" for char in value) or "\\x7f" in value:
+            raise ValueError("summary contains unsupported control characters")
+        return value or None
+
+
 class ContactCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -540,6 +570,42 @@ async def get_builder_business_context(
         raise HTTPException(status_code=404, detail="room not found") from exc
     except ConflictError as exc:
         raise HTTPException(status_code=409, detail="call is no longer active") from exc
+
+
+@app.post(
+    "/internal/v1/livekit/builder/report",
+    tags=["internal"],
+    status_code=status.HTTP_200_OK,
+)
+async def receive_builder_call_report(
+    payload: AgentBuilderCallReport,
+    request: Request,
+) -> dict[str, Any]:
+    """Receive the Builder's structured end-of-call report for the trusted room."""
+    room_name = await verify_agent_builder_request(request)
+    if not hmac.compare_digest(payload.room, room_name):
+        raise HTTPException(status_code=401, detail="report room does not match trusted room")
+    try:
+        item = request.app.state.store.record_livekit_call_report(
+            room_name,
+            job_id=payload.job_id,
+            summary=payload.summary,
+            results=payload.results,
+            started_at=payload.started_at,
+            ended_at=payload.ended_at,
+        )
+    except NotFoundError as exc:
+        raise HTTPException(status_code=404, detail="call not found") from exc
+    except ConflictError as exc:
+        raise HTTPException(status_code=409, detail="conflicting call report") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="invalid call report") from exc
+    return {
+        "received": True,
+        "call_id": item["id"],
+        "summary_saved": bool(item.get("summary")),
+        "structured_results_saved": item.get("agent_results") is not None,
+    }
 
 
 @app.post(
