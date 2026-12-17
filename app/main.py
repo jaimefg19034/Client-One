@@ -311,6 +311,7 @@ async def lifespan(app: FastAPI):
     app.state.services = ServiceCatalogStore(database_path)
     app.state.resources = ResourceCatalogStore(database_path)
     app.state.store.cleanup_expired_sessions()
+    app.state.store.cleanup_expired_integration_records()
     yield
 
 
