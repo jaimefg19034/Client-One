@@ -1,6 +1,6 @@
 # LiveKit integration contract
 
-Status: signed webhook receiver, idempotent room-finish processing, authenticated session provisioning, room-scoped Agent Builder HTTP-tool endpoints, and an optional HMAC worker bridge are implemented and covered by tests. The Builder tools and secret are not yet configured in LiveKit Cloud; no public HTTPS deployment or webhook URL is configured.
+Status: signed webhook receiver, idempotent room-finish processing, authenticated session provisioning, room-scoped Agent Builder HTTP-tool endpoints, authenticated end-of-call reporting, exact caller lookup, and an optional HMAC worker bridge are implemented. The Builder configuration itself is still pending. The Builder tools and secret are not yet configured in LiveKit Cloud; no public HTTPS deployment or webhook URL is configured.
 
 ## Implemented now
 
@@ -64,10 +64,22 @@ Call summaries are trimmed, limited to 2,000 characters, and reject control char
 - [x] Add idempotent webhook receipt processing and tenant-bound call updates.
 - [x] Add authenticated session provisioning, room-scoped participant tokens, and explicit agent dispatch.
 - [x] Add room-scoped Agent Builder HTTP-tool endpoints and a server-injected room-name metadata header contract.
+- [x] Add exact tenant-scoped caller lookup by caller-supplied phone number.
+- [x] Add an authenticated, idempotent Agent Builder end-of-call report endpoint that persists summary and structured results onto the room-bound call.
 - [x] Add a signed HMAC bridge and Python client for a custom worker, if the Builder path is not used.
 - [x] Test valid signature, invalid signature, body tampering, duplicate delivery, unknown room, and cross-tenant room mapping.
-- [ ] Configure the `room_name` metadata field, two HTTP tools, and `CLIENT_ONE_AGENT_BUILDER_SECRET` in LiveKit Agent Builder.
+- [ ] Configure the `room_name` metadata field, HTTP tools for business context, caller lookup, service requests, availability and appointments, and `CLIENT_ONE_AGENT_BUILDER_SECRET` in LiveKit Agent Builder.
+- [ ] Configure the Agent Builder end-of-call summary endpoint to `POST /internal/v1/livekit/builder/report` with the same Bearer secret and `X-Client-One-Room: {{metadata.room_name}}` header.
 - [ ] Run an end-to-end voice call and verify context retrieval and request creation.
 - [ ] Configure a LiveKit Cloud webhook URL only after a secure HTTPS deployment exists.
 
 No LiveKit credentials, webhook URLs, or external services are configured by this document.
+
+## Client One interface synchronization
+
+- The authenticated Calls API now returns each call's Builder summary and structured `agent_results`.
+- The dashboard refreshes its operational datasets every 10 seconds while the browser tab is visible, so requests, appointments, contacts and call reports created by the agent appear without a manual reload.
+- The Calls view exposes the generated summary and an expandable structured-results panel. This is an end-of-call report, not a live transcript or audio recording.
+- Agent business context includes the company public phone, sector, locale, opening hours, live open/closed calculation, receptionist configuration and active service catalogue. Caller identity is looked up only on demand by exact phone match within the room-bound tenant; the full contact directory is never sent to the model.
+- Actual realtime transcript streaming, call audio, and live agent status are separate capabilities and are intentionally not enabled by this integration.
+
