@@ -74,8 +74,9 @@ The authenticated session endpoint injects the generated room name into dispatch
 | GET | `/internal/v1/livekit/builder/context` | Read business context for the room in the trusted header |
 | POST | `/internal/v1/livekit/builder/requests` | Create an idempotent request for that room |
 | GET | `/internal/v1/livekit/builder/availability` | Preview slots using active `service_id` from that room's tenant catalogue |
+| POST | `/internal/v1/livekit/builder/appointments` | Create an appointment using trusted room/call and server-derived service duration |
 
-The request tool accepts `category`, `description`, `urgency`, and `preferred_contact_time`; it does not accept a tenant, call, or operation ID. The backend generates a deterministic idempotency fingerprint from the request contents and mapped room. This intentionally merges identical requests in the same call to prevent duplicate creation on tool retries. Missing/weak secret returns 503; invalid bearer credentials or room headers return 401. These endpoints are intended for LiveKit Builder HTTP tools, not browser clients.
+The request tool accepts `category`, `description`, `urgency`, and `preferred_contact_time`; it does not accept a tenant, call, or operation ID. The appointment tool accepts only `service_id`, timezone-aware `starts_at`, and optional `notes`; it derives the appointment end from the active tenant service and derives tenant/call IDs from the trusted room. It commits the booking and `appointment.created` outbox event atomically, rejects inactive calls/services and overlaps, and returns a compact confirmation only after commit. The backend generates a deterministic idempotency fingerprint from the request contents and mapped room. This intentionally merges identical requests in the same call to prevent duplicate creation on tool retries. Missing/weak secret returns 503; invalid bearer credentials or room headers return 401. These endpoints are intended for LiveKit Builder HTTP tools, not browser clients.
 
 ## Profile updates
 
