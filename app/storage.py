@@ -602,7 +602,6 @@ class ClientOneStore:
     @staticmethod
     def _normalize_contact_fields(
         *, display_name: str | None, phone: str | None, email: str | None,
-        partial: bool = False,
     ) -> tuple[str | None, str | None, str | None]:
         """Normalize and bound contact data at the persistence boundary as well as the API."""
         values: list[str | None] = []
