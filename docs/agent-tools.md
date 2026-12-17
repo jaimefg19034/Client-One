@@ -54,9 +54,9 @@ The suite verifies that business context is resolved from the room, requests att
 
 ## Remaining integration work
 
-- Configure the Builder metadata field and three HTTP tools (context, request creation and availability), or use the HMAC client in a custom worker.
+- Configure the Builder metadata field and four HTTP tools (context, request creation, service availability and appointment creation), or use the HMAC client in a custom worker.
 - Store the Builder bearer secret in the LiveKit secrets store and API environment; never expose it to the caller.
 - Test an end-to-end session and confirm that the correct company context, availability and service request appear in Client One.
 - Obtain the stable tool-call ID from the runtime and bind the room from `ctx.room.name`.
-- Add explicit conversational rules: ask for missing details, repeat the summary once for confirmation, then create the request; never say “booked” or “sent” unless a separate integration confirms it.
+- Add explicit conversational rules: identify the service from the catalogue, ask for missing details, read back the requested date/time once and obtain caller confirmation before invoking appointment creation. Never say “booked” until the booking endpoint returns success; never say “sent” unless a separate notification integration confirms it.
 - Test end-to-end in a local or staging agent before connecting any production phone number.
