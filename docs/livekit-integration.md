@@ -68,9 +68,9 @@ Call summaries are trimmed, limited to 2,000 characters, and reject control char
 - [x] Add an authenticated, idempotent Agent Builder end-of-call report endpoint that persists summary and structured results onto the room-bound call.
 - [x] Add a signed HMAC bridge and Python client for a custom worker, if the Builder path is not used.
 - [x] Test valid signature, invalid signature, body tampering, duplicate delivery, unknown room, and cross-tenant room mapping.
-- [ ] Configure the `room_name` metadata field, HTTP tools for business context, caller lookup, service requests, availability and appointments, and `CLIENT_ONE_AGENT_BUILDER_SECRET` in LiveKit Agent Builder.
+- [ ] Configure the `room_name` metadata field, HTTP tools for business context, caller lookup/confirmation, consent-based contact capture, service requests, availability and appointments, and `CLIENT_ONE_AGENT_BUILDER_SECRET` in LiveKit Agent Builder.
 - [ ] Configure the Agent Builder end-of-call summary endpoint to `POST /internal/v1/livekit/builder/report` with the same Bearer secret and `X-Client-One-Room: {{metadata.room_name}}` header.
-- [ ] Run an end-to-end voice call and verify context retrieval and request creation.
+- [ ] Run an end-to-end voice call and verify context retrieval, contact capture/linking, request creation, availability and appointment booking.
 - [ ] Configure a LiveKit Cloud webhook URL only after a secure HTTPS deployment exists.
 
 No LiveKit credentials, webhook URLs, or external services are configured by this document.
