@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Activity, ArrowDownRight, ArrowUpRight, AudioLines, Bell, CalendarDays, Check,
+  ArrowDownRight, ArrowUpRight, AudioLines, Bell, CalendarDays, Check,
   CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, Clock3,
-  Command, ContactRound, Gauge, Headphones, LayoutDashboard, LifeBuoy, LogOut,
-  Menu, MessageSquareText, MoreHorizontal, Phone, Plus, Search, Send, Settings2,
-  ShieldCheck, Sparkles, Users, Workflow, Wrench, X, Zap, Building2, RefreshCw,
-  SlidersHorizontal, CalendarCheck, AlertCircle, LoaderCircle, Radio, Play,
-  CircleDot, Bot, BriefcaseBusiness, PanelLeftClose, PanelLeftOpen
+  ContactRound, LayoutDashboard, LogOut, Menu, MessageSquareText, MoreHorizontal,
+  Phone, Plus, Search, Send, Settings2, ShieldCheck, Sparkles, Users, Workflow,
+  Wrench, X, Zap, Building2, RefreshCw, SlidersHorizontal, CalendarCheck,
+  AlertCircle, LoaderCircle, Radio, BriefcaseBusiness, PanelLeftClose, PanelLeftOpen
 } from 'lucide-react';
 import { api, Config, formatDate, orgPath, rows } from './api';
 
@@ -307,7 +306,7 @@ function Overview({calls,requests,appointments,activeRequests,todayCalls,pending
     </div>
     <div className="lower-grid">
       <section className="panel table-panel"><div className="panel-heading"><div><div className="panel-kicker">ÚLTIMA ACTIVIDAD</div><h3>Conversaciones recientes</h3></div><button className="text-link" onClick={()=>onNavigate('calls')}>Ver todas <ArrowUpRight size={14}/></button></div>
-        {recent.length ? <div className="activity-list">{recent.map((call,i)=><div className="activity-row" key={getId(call)}><div className="activity-avatar">{getName(call).split(' ').map((s:string)=>s[0]).slice(0,2).join('')}</div><div className="activity-info"><b>{getName(call)}</b><small>{call.summary || call.phone || 'Conversación recibida'}</small></div><div className="activity-meta"><Status value={getStatus(call)}/><small>{formatDate(getDate(call))}</small></div></div>)}</div> : <Empty icon={Phone} title="Aún no hay llamadas" description="Cuando el agente reciba conversaciones, aparecerán aquí."/>}
+        {recent.length ? <div className="activity-list">{recent.map(call=><div className="activity-row" key={getId(call)}><div className="activity-avatar">{getName(call).split(' ').map((s:string)=>s[0]).slice(0,2).join('')}</div><div className="activity-info"><b>{getName(call)}</b><small>{call.summary || call.phone || 'Conversación recibida'}</small></div><div className="activity-meta"><Status value={getStatus(call)}/><small>{formatDate(getDate(call))}</small></div></div>)}</div> : <Empty icon={Phone} title="Aún no hay llamadas" description="Cuando el agente reciba conversaciones, aparecerán aquí."/>}
       </section>
       <section className="panel attention-panel"><div className="panel-heading"><div><div className="panel-kicker">PRIORIZACIÓN</div><h3>Requiere atención</h3></div><span className="count-badge">{requests.filter(x=>['high','emergency'].includes(x.urgency) && !['resolved','cancelled'].includes(getStatus(x))).length || 1}</span></div>
         {requests.filter(x=>!['resolved','cancelled'].includes(getStatus(x))).slice(0,3).map((r,i)=><div className="attention-item" key={getId(r)}><div className="attention-icon"><AlertCircle size={16}/></div><div><b>{r.category || 'Solicitud pendiente'}</b><p>{r.description || 'Necesita seguimiento del equipo.'}</p><small>{getName(r)} · {formatDate(getDate(r))}</small></div></div>)}
