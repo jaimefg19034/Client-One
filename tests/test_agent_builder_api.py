@@ -51,6 +51,12 @@ def test_builder_can_lookup_only_exact_contact_in_its_tenant(monkeypatch, tmp_pa
             tenant_id, display_name="Ana García",
             phone="+34 600 111 222", email="ana@example.com",
         )
+        earlier_request = app.state.store.create_livekit_service_request(
+            "builder-room-123",
+            operation_id="request-before-confirmed-contact",
+            category="consulta",
+            description="Solicita información técnica",
+        )
         path = "/internal/v1/livekit/builder/contacts/lookup"
         found = client.post(
             path, headers=builder_headers(),
@@ -74,6 +80,9 @@ def test_builder_can_lookup_only_exact_contact_in_its_tenant(monkeypatch, tmp_pa
         assert confirmed.json()["linked"] is True
         calls_after = app.state.store.list_calls(tenant_id)
         assert calls_after[0]["contact_id"] == found.json()["contact_id"]
+        linked_requests = app.state.store.list_requests(tenant_id)
+        assert linked_requests[0]["id"] == earlier_request["id"]
+        assert linked_requests[0]["contact_id"] == found.json()["contact_id"]
 
         not_found = client.post(
             path, headers=builder_headers(),
