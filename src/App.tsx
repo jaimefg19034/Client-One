@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDownRight, ArrowUpRight, AudioLines, Bell, CalendarDays, Check,
   CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, Clock3,
@@ -98,22 +98,28 @@ function App() {
   const [draft, setDraft] = useState<RecordItem>({});
   const [saving, setSaving] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
+  const activeLoadController = useRef<AbortController | null>(null);
 
   const notify = (message: string) => { setToast(message); window.setTimeout(() => setToast(''), 3200); };
   const path = (suffix: string) => orgPath(config.tenantId, suffix);
   const loadData = useCallback(async () => {
     if (!config.token || !config.tenantId) { setConnected(false); return false; }
+    activeLoadController.current?.abort();
+    const controller = new AbortController();
+    activeLoadController.current = controller;
     setLoading(true); setError('');
     try {
+      const requestOptions = { signal: controller.signal };
       const [me, p, c, r, co, s, a] = await Promise.all([
-        api<any>(config, '/api/v1/me'),
-        api<any>(config, path('/profile')),
-        api<any>(config, path('/calls')),
-        api<any>(config, path('/requests')),
-        api<any>(config, path('/contacts')),
-        api<any>(config, path('/services?active_only=false')),
-        api<any>(config, path('/appointments'))
+        api<any>(config, '/api/v1/me', requestOptions),
+        api<any>(config, path('/profile'), requestOptions),
+        api<any>(config, path('/calls'), requestOptions),
+        api<any>(config, path('/requests'), requestOptions),
+        api<any>(config, path('/contacts'), requestOptions),
+        api<any>(config, path('/services?active_only=false'), requestOptions),
+        api<any>(config, path('/appointments'), requestOptions)
       ]);
+      if (controller.signal.aborted) return false;
       setProfile(p?.profile ?? p ?? {});
       setCalls(rows(c)); setRequests(rows(r)); setContacts(rows(co)); setServices(rows(s)); setAppointments(rows(a));
       setConnected(true);
@@ -123,18 +129,34 @@ function App() {
       void me;
       return true;
     } catch (e) {
+      if (controller.signal.aborted) return false;
       setConnected(false);
       setError(e instanceof Error ? e.message : 'No se pudo conectar con Client One API.');
       return false;
-    } finally { setLoading(false); }
+    } finally {
+      if (activeLoadController.current === controller) {
+        activeLoadController.current = null;
+        setLoading(false);
+      }
+    }
   }, [config.baseUrl, config.token, config.tenantId]);
 
-  useEffect(() => { if (config.token && config.tenantId) void loadData(); }, [loadData]);
+  useEffect(() => {
+    if (config.token && config.tenantId) void loadData();
+    else setConnected(false);
+    return () => { activeLoadController.current?.abort(); };
+  }, [loadData]);
   const changePage = (next: Page) => { setPage(next); setMobileOpen(false); setQuery(''); setError(''); };
   const signOut = async () => {
+    activeLoadController.current?.abort();
     try { if (connected) await api(config, '/api/v1/logout', { method: 'POST' }); } catch { /* local sign-out remains available */ }
     sessionStorage.removeItem('co_token'); sessionStorage.removeItem('co_tenant');
-    setConfig({ ...config, token: '', tenantId: '' }); setConnected(false); notify('Sesión desconectada.');
+    setConfig({ ...config, token: '', tenantId: '' });
+    setConnected(false); setLoading(false); setError(''); setProfile({});
+    setCalls(demoCalls); setRequests(demoRequests); setContacts(demoContacts);
+    setServices(demoServices); setAppointments(demoAppointments);
+    setPage('overview'); setQuery(''); setModal(null); setDraft({});
+    notify('Sesión desconectada. Los datos de la empresa se han retirado de esta vista.');
   };
   const save = async () => {
     if (!modal) return;
