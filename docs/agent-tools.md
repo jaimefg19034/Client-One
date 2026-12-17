@@ -50,6 +50,21 @@ For the Builder request tool, expose only `category`, `description`, `urgency`, 
 
 The internal HTTP bridge is also available for a separately running custom worker. It signs each request with HMAC-SHA256 over the HTTP method, URL path, Unix timestamp, one-time nonce and SHA-256 body digest. The API accepts timestamps within five minutes, consumes each nonce once, and requires `CLIENT_ONE_AGENT_SHARED_SECRET` (minimum 32 UTF-8 bytes). The same secret must be configured in the API and worker secret stores. Never put it in browser code, room metadata, prompts, tool arguments or Git. The bridge endpoints are `GET /internal/v1/livekit/rooms/{room_name}/context` and `POST /internal/v1/livekit/rooms/{room_name}/requests`. The worker must derive the room name from its trusted LiveKit job context and must never accept it from the model.
 
+
+## LiveKit Agent Builder end-of-call report
+
+Configure the Agent Builder **Call ending → Summary and data collection endpoint URL** as:
+
+`https://YOUR_PUBLIC_API/internal/v1/livekit/builder/report`
+
+Add these headers:
+- `Authorization: Bearer {{secrets.CLIENT_ONE_AGENT_BUILDER_SECRET}}`
+- `X-Client-One-Room: {{metadata.room_name}}`
+
+The same `CLIENT_ONE_AGENT_BUILDER_SECRET` is used by the existing Builder HTTP tools. The backend checks that the report's `room` field matches the trusted metadata header and resolves the call through the server-created room binding. It stores the summary and structured `results` on the corresponding call, not on a caller-selected tenant or call ID. Repeated delivery of the same job report is idempotent; conflicting reuse is rejected. Structured results are limited to 16 KB and summaries to 2,000 characters.
+
+In the Client One Calls view, the summary appears in the call row and structured results can be expanded under **Datos capturados**. The report is delivered at the end of the call; it is not a live transcript stream. Do not configure transcript or audio recording as a substitute. Collect only fields the business genuinely needs, and avoid unnecessary personal or sensitive data.
+
 ## Tests
 
 The suite verifies that business context is resolved from the room, requests attach to the mapped tenant and call, retries are idempotent, conflicting reuse is rejected, unknown and completed rooms cannot create requests, and invalid arguments are rejected.
