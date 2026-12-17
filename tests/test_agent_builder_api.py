@@ -94,6 +94,12 @@ def test_builder_call_report_is_room_bound_and_idempotent(monkeypatch, tmp_path)
 
     with TestClient(app) as client:
         tenant_id, call = setup_room(app.state.store)
+        earlier_request = app.state.store.create_livekit_service_request(
+            "builder-room-123",
+            operation_id="request-before-contact-report",
+            category="avería",
+            description="El equipo no enfría",
+        )
         path = "/internal/v1/livekit/builder/report"
         denied = client.post(path, headers=builder_headers(room="another-room"), json=payload)
         assert denied.status_code == 401
@@ -117,6 +123,10 @@ def test_builder_call_report_is_room_bound_and_idempotent(monkeypatch, tmp_path)
         assert contacts[0]["source"] == "voice_call"
         listed = app.state.store.list_calls(tenant_id)
         assert listed[0]["agent_results"] == payload["results"]
+        linked_requests = app.state.store.list_requests(tenant_id)
+        assert linked_requests[0]["id"] == earlier_request["id"]
+        assert linked_requests[0]["contact_id"] == saved["contact_id"]
+        assert linked_requests[0]["contact_name"] == "Ana"
 
         retry = client.post(path, headers=builder_headers(), json=payload)
         assert retry.status_code == 200
