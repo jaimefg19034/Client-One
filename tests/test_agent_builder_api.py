@@ -141,7 +141,7 @@ def test_builder_contact_create_requires_confirmation_for_existing_match(monkeyp
         )
         assert response.status_code == 200
         assert response.json()["requires_confirmation"] is True
-        assert response.json()["contact_id"] if "contact_id" in response.json() else response.json()["id"] == existing["id"]
+        assert response.json()["id"] == existing["id"]
         assert app.state.store.get_call(tenant_id, call["id"])["contact_id"] is None
         assert len(app.state.store.list_contacts(tenant_id)) == 1
 
