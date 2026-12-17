@@ -508,6 +508,27 @@ class ClientOneStore:
             )
             return cursor.rowcount
 
+    def cleanup_expired_integration_records(self, *, webhook_retention_days: int = 90) -> dict[str, int]:
+        """Bound webhook deduplication and HMAC nonce tables without storing payloads."""
+        if webhook_retention_days < 1:
+            raise ValueError("webhook_retention_days must be at least one")
+        now = datetime.now(timezone.utc)
+        webhook_cutoff = (now - timedelta(days=webhook_retention_days)).isoformat()
+        now_text = now.isoformat()
+        with self._connect() as db:
+            webhook_cursor = db.execute(
+                "DELETE FROM livekit_webhook_events WHERE received_at < ?",
+                (webhook_cutoff,),
+            )
+            nonce_cursor = db.execute(
+                "DELETE FROM agent_api_nonces WHERE expires_at < ?",
+                (now_text,),
+            )
+        return {
+            "webhook_events": webhook_cursor.rowcount,
+            "agent_nonces": nonce_cursor.rowcount,
+        }
+
     def ping(self) -> bool:
         with self._connect() as db:
             db.execute("SELECT 1").fetchone()
