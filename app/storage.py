@@ -945,14 +945,24 @@ class ClientOneStore:
                     digits = "".join(char for char in raw_phone if char.isdigit())
                     if 7 <= len(digits) <= 20:
                         normalized_phone = raw_phone.strip()
-                        try:
-                            clean_name, clean_phone, clean_email = self._normalize_contact_fields(
-                                display_name=raw_name if isinstance(raw_name, str) and raw_name.strip() else None,
-                                phone=normalized_phone,
-                                email=raw_email if isinstance(raw_email, str) and raw_email.strip() else None,
-                            )
-                        except ValueError:
-                            clean_name = clean_phone = clean_email = None
+                        candidate_name = raw_name if isinstance(raw_name, str) and raw_name.strip() else None
+                        candidate_email = raw_email if isinstance(raw_email, str) and raw_email.strip() else None
+                        clean_name = clean_phone = clean_email = None
+                        for name_value, email_value in (
+                            (candidate_name, candidate_email),
+                            (candidate_name, None),
+                            (None, candidate_email),
+                            (None, None),
+                        ):
+                            try:
+                                clean_name, clean_phone, clean_email = self._normalize_contact_fields(
+                                    display_name=name_value,
+                                    phone=normalized_phone,
+                                    email=email_value,
+                                )
+                                break
+                            except ValueError:
+                                continue
                         if clean_phone:
                             contact_rows = db.execute(
                                 "SELECT id,phone FROM contacts WHERE tenant_id=? AND phone IS NOT NULL",
