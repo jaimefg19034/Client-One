@@ -896,7 +896,7 @@ class ClientOneStore:
             if binding is None:
                 raise NotFoundError("LiveKit room is not mapped")
             existing = db.execute(
-                "SELECT agent_job_id,summary,agent_results_json FROM calls WHERE id=? AND tenant_id=?",
+                "SELECT agent_job_id,summary,agent_results_json,contact_id FROM calls WHERE id=? AND tenant_id=?",
                 (binding["call_id"], binding["tenant_id"]),
             ).fetchone()
             if existing is None:
@@ -940,24 +940,33 @@ class ClientOneStore:
                                 row for row in contact_rows
                                 if "".join(ch for ch in row["phone"] if ch.isdigit()) == digits
                             ]
-                            if len(matches) == 1:
-                                contact_id = matches[0]["id"]
-                                current = db.execute(
-                                    "SELECT display_name,phone,email FROM contacts WHERE id=? AND tenant_id=?",
-                                    (contact_id, binding["tenant_id"]),
-                                ).fetchone()
-                                db.execute(
-                                    """UPDATE contacts SET display_name=?,phone=?,email=?
+                            if existing["contact_id"] is not None:
+                                # An existing record may be enriched only after
+                                # the caller explicitly confirmed that match.
+                                linked = db.execute(
+                                    """SELECT display_name,phone,email FROM contacts
                                        WHERE id=? AND tenant_id=?""",
-                                    (
-                                        clean_name or current["display_name"],
-                                        clean_phone,
-                                        clean_email or current["email"],
-                                        contact_id,
-                                        binding["tenant_id"],
-                                    ),
-                                )
+                                    (existing["contact_id"], binding["tenant_id"]),
+                                ).fetchone()
+                                if linked is not None and "".join(
+                                    ch for ch in str(linked["phone"] or "") if ch.isdigit()
+                                ) == digits:
+                                    contact_id = existing["contact_id"]
+                                    db.execute(
+                                        """UPDATE contacts SET display_name=?,phone=?,email=?
+                                           WHERE id=? AND tenant_id=?""",
+                                        (
+                                            clean_name or linked["display_name"],
+                                            clean_phone,
+                                            clean_email or linked["email"],
+                                            contact_id,
+                                            binding["tenant_id"],
+                                        ),
+                                    )
                             elif not matches:
+                                # New phone number: create a fresh contact from
+                                # the caller's submitted data. Existing records
+                                # are never linked solely because a phone matched.
                                 contact_id, created_at = _id(), _now()
                                 db.execute(
                                     """INSERT INTO contacts(id,tenant_id,display_name,phone,email,created_at,source)
