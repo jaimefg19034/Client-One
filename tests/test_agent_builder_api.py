@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
+
 from fastapi.testclient import TestClient
 
 from app.main import app
@@ -117,3 +119,114 @@ def test_builder_request_rejects_tenant_override(monkeypatch, tmp_path):
             },
         )
         assert response.status_code == 422
+
+
+def test_builder_books_service_with_server_duration_and_idempotent_retry(monkeypatch, tmp_path):
+    monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "builder-booking.sqlite3"))
+    monkeypatch.setenv("CLIENT_ONE_AGENT_BUILDER_SECRET", SECRET)
+
+    with TestClient(app) as client:
+        tenant_id, call = setup_room(app.state.store)
+        owner = app.state.store.list_memberships_for_user if False else None
+        user_id = app.state.store.get_livekit_call_context("builder-room-123")["tenant_id"]
+        # The service actor is audit metadata only; use the known owner membership.
+        with app.state.store._connect() as db:
+            actor_id = db.execute(
+                "SELECT user_id FROM memberships WHERE tenant_id=? AND role='owner'",
+                (tenant_id,),
+            ).fetchone()["user_id"]
+        service = app.state.services.create(
+            tenant_id, name="Instalación", description=None, duration_minutes=75,
+            buffer_before_minutes=15, buffer_after_minutes=30,
+            actor_user_id=actor_id,
+        )
+        starts_at = (datetime.now(timezone.utc) + timedelta(days=2)).replace(
+            second=0, microsecond=0
+        )
+        body = {"service_id": service["id"], "starts_at": starts_at.isoformat()}
+        path = "/internal/v1/livekit/builder/appointments"
+        first = client.post(path, headers=builder_headers(), json=body)
+        assert first.status_code == 201
+        created = first.json()
+        assert created["created"] is True
+        assert created["service_id"] == service["id"]
+        assert created["service_name"] == "Instalación"
+        assert (
+            datetime.fromisoformat(created["ends_at"])
+            - datetime.fromisoformat(created["starts_at"])
+        ) == timedelta(minutes=75)
+        saved = app.state.store.list_appointments(tenant_id)
+        assert len(saved) == 1
+        assert saved[0]["call_id"] == call["id"]
+        assert saved[0]["buffer_before_minutes"] == 15
+        assert saved[0]["buffer_after_minutes"] == 30
+
+        app.state.services.update(
+            tenant_id, service["id"], actor_user_id=actor_id, active=False,
+        )
+        retry = client.post(path, headers=builder_headers(), json=body)
+        assert retry.status_code == 201
+        assert retry.json()["appointment_id"] == created["appointment_id"]
+        assert len(app.state.store.list_appointments(tenant_id)) == 1
+
+
+def test_builder_booking_requires_active_call_and_rejects_model_controlled_fields(monkeypatch, tmp_path):
+    monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "builder-booking-security.sqlite3"))
+    monkeypatch.setenv("CLIENT_ONE_AGENT_BUILDER_SECRET", SECRET)
+
+    with TestClient(app) as client:
+        tenant_id, call = setup_room(app.state.store)
+        with app.state.store._connect() as db:
+            actor_id = db.execute(
+                "SELECT user_id FROM memberships WHERE tenant_id=? AND role='owner'",
+                (tenant_id,),
+            ).fetchone()["user_id"]
+        service = app.state.services.create(
+            tenant_id, name="Revisión", description=None, duration_minutes=60,
+            actor_user_id=actor_id,
+        )
+        starts_at = (datetime.now(timezone.utc) + timedelta(days=2)).replace(
+            second=0, microsecond=0
+        )
+        path = "/internal/v1/livekit/builder/appointments"
+        invalid = client.post(path, headers=builder_headers(), json={
+            "service_id": service["id"], "starts_at": starts_at.isoformat(),
+            "ends_at": (starts_at + timedelta(hours=5)).isoformat(),
+            "tenant_id": "attacker-tenant",
+        })
+        assert invalid.status_code == 422
+
+        app.state.store.finish_call(tenant_id, call["id"], outcome="completed")
+        finished = client.post(path, headers=builder_headers(), json={
+            "service_id": service["id"], "starts_at": starts_at.isoformat(),
+        })
+        assert finished.status_code == 409
+        assert app.state.store.list_appointments(tenant_id) == []
+
+
+def test_builder_booking_cannot_use_another_tenants_service(monkeypatch, tmp_path):
+    monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "builder-booking-tenant.sqlite3"))
+    monkeypatch.setenv("CLIENT_ONE_AGENT_BUILDER_SECRET", SECRET)
+
+    with TestClient(app) as client:
+        tenant_id, _ = setup_room(app.state.store)
+        foreign = app.state.store.register_owner(
+            company_name="Otra", slug="builder-booking-other",
+            email="builder-booking-other@example.com",
+            password="a-long-test-password-123",
+        )
+        service = app.state.services.create(
+            foreign["organization"]["id"], name="Servicio privado",
+            description=None, duration_minutes=60,
+            actor_user_id=foreign["user"]["id"],
+        )
+        starts_at = (datetime.now(timezone.utc) + timedelta(days=2)).replace(
+            second=0, microsecond=0
+        )
+        response = client.post(
+            "/internal/v1/livekit/builder/appointments",
+            headers=builder_headers(),
+            json={"service_id": service["id"], "starts_at": starts_at.isoformat()},
+        )
+        assert response.status_code == 404
+        assert app.state.store.list_appointments(tenant_id) == []
