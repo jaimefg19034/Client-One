@@ -70,7 +70,15 @@ const titleMap: Record<Page, string> = {
 };
 const getId = (x: RecordItem) => String(x.id ?? x.request_id ?? x.call_id ?? x.contact_id ?? Math.random());
 const getStatus = (x: RecordItem) => String(x.status ?? x.outcome ?? 'unknown').toLowerCase();
-const getName = (x: RecordItem) => String(x.display_name ?? x.caller_name ?? x.contact_name ?? x.name ?? x.customer_name ?? 'Cliente');
+const getName = (x: RecordItem) => String(
+  x.display_name ?? x.caller_name ?? x.contact_name ?? x.name ?? x.customer_name ??
+  x.agent_results?.caller?.name ?? x.agent_results?.customer?.name ??
+  x.agent_results?.caller_name ?? x.agent_results?.customer_name ?? 'Cliente'
+);
+const getPhone = (x: RecordItem) => String(
+  x.phone ?? x.agent_results?.caller?.phone ?? x.agent_results?.customer?.phone ??
+  x.agent_results?.callback_phone ?? ''
+);
 const getDate = (x: RecordItem) => x.created_at ?? x.started_at ?? x.starts_at ?? x.createdAt;
 
 function App() {
@@ -393,8 +401,8 @@ function Overview({calls,requests,activeRequests,todayCalls,pendingAppointments,
 
 function Calls({calls,query,setQuery,connected}:{calls:RecordItem[];query:string;setQuery:(v:string)=>void;connected:boolean}) {
   const [outcomeFilter,setOutcomeFilter]=useState('all');
-  const filtered=calls.filter(x=>[getName(x),x.phone,x.summary,x.id].join(' ').toLowerCase().includes(query.toLowerCase()) && (outcomeFilter==='all' || getStatus(x)===outcomeFilter));
-  return <><PageHeading eyebrow="OPERACIONES / COMUNICACIONES" title="Llamadas" description="Cada conversación, organizada y lista para convertirse en una acción."/><div className="toolbar"><SearchBox value={query} onChange={setQuery} placeholder="Buscar por nombre, teléfono o referencia…"/><select className="secondary-button" aria-label="Filtrar llamadas por resultado" value={outcomeFilter} onChange={e=>setOutcomeFilter(e.target.value)}><option value="all">Todos los resultados</option><option value="completed">Completadas</option><option value="missed">No atendidas</option><option value="failed">Fallidas</option></select></div><div className="panel table-panel"><div className="table-topline"><span>{filtered.length} conversaciones</span><span>{connected?'Sincronizado con API':'Datos de ejemplo'}</span></div><div className="data-table-wrap"><table><thead><tr><th>CONTACTO</th><th>RESUMEN</th><th>FECHA</th><th>DURACIÓN</th><th>RESULTADO</th></tr></thead><tbody>{filtered.map(x=><tr key={getId(x)}><td><div className="table-person"><div className="mini-avatar">{getName(x).split(' ').map((s:string)=>s[0]).slice(0,2).join('')}</div><span><b>{getName(x)}</b><small>{x.phone || x.id}</small></span></div></td><td className="summary-cell">{x.summary || 'Sin resumen disponible'}{x.agent_results && <details className="call-results"><summary>Datos capturados</summary><pre>{JSON.stringify(x.agent_results, null, 2)}</pre></details>}</td><td>{formatDate(getDate(x))}</td><td>{x.duration_seconds ? Math.floor(x.duration_seconds/60)+' min '+x.duration_seconds%60+' s':'—'}</td><td><Status value={getStatus(x)}/></td></tr>)}</tbody></table></div>{!filtered.length&&<Empty icon={Phone} title="No hay resultados" description="Prueba con otro término de búsqueda."/>}</div></>;
+  const filtered=calls.filter(x=>[getName(x),getPhone(x),x.summary,x.id].join(' ').toLowerCase().includes(query.toLowerCase()) && (outcomeFilter==='all' || getStatus(x)===outcomeFilter));
+  return <><PageHeading eyebrow="OPERACIONES / COMUNICACIONES" title="Llamadas" description="Cada conversación, organizada y lista para convertirse en una acción."/><div className="toolbar"><SearchBox value={query} onChange={setQuery} placeholder="Buscar por nombre, teléfono o referencia…"/><select className="secondary-button" aria-label="Filtrar llamadas por resultado" value={outcomeFilter} onChange={e=>setOutcomeFilter(e.target.value)}><option value="all">Todos los resultados</option><option value="completed">Completadas</option><option value="missed">No atendidas</option><option value="failed">Fallidas</option></select></div><div className="panel table-panel"><div className="table-topline"><span>{filtered.length} conversaciones</span><span>{connected?'Sincronizado con API':'Datos de ejemplo'}</span></div><div className="data-table-wrap"><table><thead><tr><th>CONTACTO</th><th>RESUMEN</th><th>FECHA</th><th>DURACIÓN</th><th>RESULTADO</th></tr></thead><tbody>{filtered.map(x=><tr key={getId(x)}><td><div className="table-person"><div className="mini-avatar">{getName(x).split(' ').map((s:string)=>s[0]).slice(0,2).join('')}</div><span><b>{getName(x)}</b><small>{getPhone(x) || x.id}</small></span></div></td><td className="summary-cell">{x.summary || 'Sin resumen disponible'}{x.agent_results && <details className="call-results"><summary>Datos capturados</summary><pre>{JSON.stringify(x.agent_results, null, 2)}</pre></details>}</td><td>{formatDate(getDate(x))}</td><td>{x.duration_seconds ? Math.floor(x.duration_seconds/60)+' min '+x.duration_seconds%60+' s':'—'}</td><td><Status value={getStatus(x)}/></td></tr>)}</tbody></table></div>{!filtered.length&&<Empty icon={Phone} title="No hay resultados" description="Prueba con otro término de búsqueda."/>}</div></>;
 }
 
 function Requests({items,filter,setFilter,query,setQuery,onCreate,onUpdate}:{items:RecordItem[];filter:string;setFilter:(v:string)=>void;query:string;setQuery:(v:string)=>void;onCreate:()=>void;onUpdate:(x:RecordItem,s:string)=>void}) {
