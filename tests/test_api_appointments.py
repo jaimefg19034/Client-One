@@ -643,3 +643,22 @@ def test_concurrent_bookings_allocate_distinct_resources_without_double_booking(
     assert {item["resource_id"] for item in successful} == {
         first_resource["id"], second_resource["id"]
     }
+
+
+
+def test_allocator_prefers_the_least_loaded_eligible_resource(api):
+    client, store = api
+    tenant, headers, service, resources, first_resource, second_resource = _resource_booking_setup(
+        client, store, "resource-load-balance@example.com"
+    )
+    start, end = interval()
+    first = store.create_appointment(
+        tenant, service_id=service["id"], starts_at=start, ends_at=end,
+    )
+    second = store.create_appointment(
+        tenant, service_id=service["id"],
+        starts_at=start + timedelta(hours=2),
+        ends_at=end + timedelta(hours=2),
+    )
+    assert first["resource_id"] == first_resource["id"]
+    assert second["resource_id"] == second_resource["id"]
