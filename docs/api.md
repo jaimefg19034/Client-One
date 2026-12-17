@@ -80,7 +80,7 @@ The request tool accepts `category`, `description`, `urgency`, and `preferred_co
 
 ## Profile updates
 
-Only these fields are accepted: `sector`, `language`, `timezone`, `tone`, `public_phone`, `opening_hours`, and `services`. Unknown properties are rejected. Required profile values cannot be cleared with null; `public_phone` can.
+Only these fields are accepted: `sector`, `language`, `timezone`, `tone`, `assistant_name`, `greeting`, `special_instructions`, `after_hours_message`, `public_phone`, `opening_hours`, and `services`. Unknown properties are rejected. `assistant_name` is limited to 40 characters, `greeting` to 240, `special_instructions` to 1,500, and `after_hours_message` to 300. Text is trimmed; the assistant name cannot be blank. Required profile values cannot be cleared with null; `public_phone` can. These settings are tenant-scoped and included in trusted room business context for the agent. Custom instructions are business context only and must never override system safety, privacy or backend tool permissions.
 
 ## LiveKit webhook
 
