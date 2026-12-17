@@ -704,6 +704,28 @@ class ClientOneStore:
             ).fetchone()
         return dict(updated)
 
+    def anonymize_contact(self, tenant_id: str, contact_id: str) -> dict[str, Any]:
+        """Remove direct contact identifiers while preserving operational references."""
+        with self._connect() as db:
+            cursor = db.execute(
+                """UPDATE contacts
+                   SET display_name='Contacto anonimizado',phone=NULL,email=NULL
+                   WHERE id=? AND tenant_id=?""",
+                (contact_id, tenant_id),
+            )
+            if cursor.rowcount == 0:
+                exists = db.execute(
+                    "SELECT 1 FROM contacts WHERE id=? AND tenant_id=?",
+                    (contact_id, tenant_id),
+                ).fetchone()
+                if exists is None:
+                    raise NotFoundError("contact not found")
+            row = db.execute(
+                "SELECT id,tenant_id,display_name,phone,email,created_at FROM contacts WHERE id=? AND tenant_id=?",
+                (contact_id, tenant_id),
+            ).fetchone()
+        return dict(row)
+
     def get_call(self, tenant_id: str, call_id: str) -> dict[str, Any]:
         with self._connect() as db:
             row = db.execute(
