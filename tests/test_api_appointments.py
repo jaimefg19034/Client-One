@@ -617,3 +617,29 @@ def test_reschedule_keeps_resource_assignment_and_allows_other_resource(api):
     )
     assert moved.status_code == 200
     assert moved.json()["item"]["resource_id"] == assigned
+
+
+
+def test_concurrent_bookings_allocate_distinct_resources_without_double_booking(api):
+    client, store = api
+    tenant, headers, service, resources, first_resource, second_resource = _resource_booking_setup(
+        client, store, "resource-concurrency@example.com"
+    )
+    start, end = interval()
+
+    def create_booking(_):
+        try:
+            return store.create_appointment(
+                tenant, service_id=service["id"],
+                starts_at=start, ends_at=end,
+            )
+        except ConflictError:
+            return None
+
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        results = list(pool.map(create_booking, range(3)))
+    successful = [item for item in results if item is not None]
+    assert len(successful) == 2
+    assert {item["resource_id"] for item in successful} == {
+        first_resource["id"], second_resource["id"]
+    }
