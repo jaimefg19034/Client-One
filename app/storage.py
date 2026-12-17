@@ -807,6 +807,107 @@ class ClientOneStore:
         item["agent_results"] = json.loads(raw_results) if raw_results else None
         return item
 
+    def create_livekit_contact(
+        self,
+        room_name: str,
+        *,
+        display_name: str,
+        phone: str,
+        email: str | None = None,
+    ) -> dict[str, Any]:
+        """Create a caller contact for the active room, safely deduplicating retries."""
+        clean_name, clean_phone, clean_email = self._normalize_contact_fields(
+            display_name=display_name, phone=phone, email=email
+        )
+        if not clean_name or not clean_phone:
+            raise ValueError("display_name and phone are required")
+        digits = "".join(char for char in clean_phone if char.isdigit())
+        if not 7 <= len(digits) <= 20:
+            raise ValueError("phone must contain between 7 and 20 digits")
+        clean_room = room_name.strip()
+        if not clean_room or len(clean_room) > 128:
+            raise ValueError("invalid room name")
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            binding = db.execute(
+                """SELECT b.tenant_id,b.call_id,c.outcome,c.contact_id
+                   FROM livekit_room_bindings b
+                   JOIN calls c ON c.id=b.call_id AND c.tenant_id=b.tenant_id
+                   WHERE b.room_name=?""",
+                (clean_room,),
+            ).fetchone()
+            if binding is None:
+                raise NotFoundError("LiveKit room is not mapped")
+            if binding["outcome"] != "in_progress":
+                raise ConflictError("call is no longer active")
+            if binding["contact_id"] is not None:
+                current = db.execute(
+                    """SELECT id,display_name,phone,email FROM contacts
+                       WHERE id=? AND tenant_id=?""",
+                    (binding["contact_id"], binding["tenant_id"]),
+                ).fetchone()
+                if current is None:
+                    raise ConflictError("call contact link is inconsistent")
+                current_digits = "".join(
+                    char for char in str(current["phone"] or "") if char.isdigit()
+                )
+                if current_digits != digits:
+                    raise ConflictError("call is already linked to another contact")
+                db.execute(
+                    """UPDATE contacts SET display_name=?,phone=?,email=COALESCE(?,email)
+                       WHERE id=? AND tenant_id=?""",
+                    (clean_name, clean_phone, clean_email, current["id"], binding["tenant_id"]),
+                )
+                updated = db.execute(
+                    "SELECT id,display_name,phone,email FROM contacts WHERE id=? AND tenant_id=?",
+                    (current["id"], binding["tenant_id"]),
+                ).fetchone()
+                return {"created": False, "linked": True, **dict(updated)}
+
+            rows = db.execute(
+                "SELECT id,display_name,phone,email FROM contacts WHERE tenant_id=? AND phone IS NOT NULL",
+                (binding["tenant_id"],),
+            ).fetchall()
+            matches = [
+                row for row in rows
+                if "".join(char for char in str(row["phone"]) if char.isdigit()) == digits
+            ]
+            if len(matches) == 1:
+                return {
+                    "created": False,
+                    "linked": False,
+                    "requires_confirmation": True,
+                    **dict(matches[0]),
+                }
+            if len(matches) > 1:
+                return {"created": False, "linked": False, "ambiguous": True}
+
+            contact_id, created_at = _id(), _now()
+            db.execute(
+                """INSERT INTO contacts(id,tenant_id,display_name,phone,email,created_at,source)
+                   VALUES(?,?,?,?,?,?, 'voice_call')""",
+                (contact_id, binding["tenant_id"], clean_name, clean_phone, clean_email, created_at),
+            )
+            db.execute(
+                "UPDATE calls SET contact_id=? WHERE id=? AND tenant_id=?",
+                (contact_id, binding["call_id"], binding["tenant_id"]),
+            )
+            db.execute(
+                """UPDATE service_requests SET contact_id=?
+                   WHERE tenant_id=? AND call_id=? AND contact_id IS NULL""",
+                (contact_id, binding["tenant_id"], binding["call_id"]),
+            )
+            db.execute(
+                """UPDATE appointments SET contact_id=?
+                   WHERE tenant_id=? AND call_id=? AND contact_id IS NULL""",
+                (contact_id, binding["tenant_id"], binding["call_id"]),
+            )
+            row = db.execute(
+                "SELECT id,display_name,phone,email FROM contacts WHERE id=? AND tenant_id=?",
+                (contact_id, binding["tenant_id"]),
+            ).fetchone()
+        return {"created": True, "linked": True, **dict(row)}
+
     def link_livekit_call_contact(
         self, room_name: str, contact_id: str
     ) -> dict[str, Any]:
