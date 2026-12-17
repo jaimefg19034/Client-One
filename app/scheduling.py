@@ -99,8 +99,8 @@ def generate_available_slots(
         weekday = WEEKDAYS[current_day.weekday()]
         intervals = exception_intervals[current_day] if current_day in exception_intervals else _normalize_intervals(normalized_hours[weekday])
         for interval_start, interval_end in intervals:
-            candidate_minute = interval_start
-            while candidate_minute + duration_minutes + buffer_after_minutes <= interval_end and candidate_minute - buffer_before_minutes >= interval_start and len(results) < max_slots:
+            candidate_minute = interval_start + ((buffer_before_minutes + slot_step_minutes - 1) // slot_step_minutes) * slot_step_minutes
+            while candidate_minute + duration_minutes + buffer_after_minutes <= interval_end and len(results) < max_slots:
                 local_start = datetime.combine(current_day, time(candidate_minute // 60, candidate_minute % 60))
                 local_end = local_start + duration
                 local_reserved_start = local_start - timedelta(minutes=buffer_before_minutes)
