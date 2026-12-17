@@ -91,7 +91,6 @@ export default function VoiceTest({ config, tenantId, connected, onFinished }: P
       setMicEnabled(false);
       setStatus('error');
       setError(cause instanceof Error ? cause.message : 'No se pudo iniciar la llamada de prueba.');
-      onFinished();
     }
   };
 
@@ -109,7 +108,6 @@ export default function VoiceTest({ config, tenantId, connected, onFinished }: P
     setAgentConnected(false);
     setMicEnabled(false);
     setStatus('idle');
-    onFinished();
   };
 
   const toggleMicrophone = async () => {
