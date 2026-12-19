@@ -587,10 +587,14 @@ async def get_agent_business_context(
 ) -> dict[str, Any]:
     """Return tenant context resolved exclusively from a trusted room binding."""
     try:
-        return AgentOperations(
+        result = AgentOperations(
             request.app.state.store, room_name=room_name,
             service_catalog=request.app.state.services,
         ).get_business_context()
+        request.app.state.store.record_livekit_tool_event(
+            room_name, tool_name="business_context", outcome="success"
+        )
+        return result
     except NotFoundError as exc:
         raise HTTPException(status_code=404, detail="room not found") from exc
     except ConflictError as exc:
@@ -651,11 +655,20 @@ async def create_builder_contact(
     """Capture a caller who has agreed to leave contact details for follow-up."""
     room_name = await verify_agent_builder_request(request)
     try:
-        return AgentOperations(
+        result = AgentOperations(
             request.app.state.store,
             room_name=room_name,
             service_catalog=request.app.state.services,
         ).create_contact(**payload.model_dump())
+        request.app.state.store.record_livekit_tool_event(
+            room_name, tool_name="contact_capture",
+            outcome="success" if result.get("created") or result.get("linked") else (
+                "ambiguous" if result.get("ambiguous") else "not_found"
+            ),
+            summary={"contact_created": bool(result.get("created")),
+                     "contact_linked": bool(result.get("linked"))},
+        )
+        return result
     except NotFoundError as exc:
         raise HTTPException(status_code=404, detail="room not found") from exc
     except ConflictError as exc:
@@ -681,6 +694,10 @@ async def confirm_builder_contact(
             room_name=room_name,
             service_catalog=request.app.state.services,
         ).confirm_contact(contact_id=payload.contact_id)
+        request.app.state.store.record_livekit_tool_event(
+            room_name, tool_name="contact_confirmation", outcome="success",
+            summary={"contact_linked": bool(result.get("linked"))},
+        )
     except NotFoundError as exc:
         raise HTTPException(status_code=404, detail="room or contact not found") from exc
     except ConflictError as exc:
@@ -707,6 +724,12 @@ async def lookup_builder_contact(
             room_name=room_name,
             service_catalog=request.app.state.services,
         ).lookup_contact(phone=payload.phone)
+        request.app.state.store.record_livekit_tool_event(
+            room_name, tool_name="contact_lookup",
+            outcome="ambiguous" if result.get("ambiguous") else (
+                "success" if result.get("found") else "not_found"
+            ),
+        )
     except NotFoundError as exc:
         raise HTTPException(status_code=404, detail="room not found") from exc
     except ConflictError as exc:
@@ -1778,6 +1801,11 @@ async def get_builder_availability(
         raise HTTPException(status_code=409, detail="call is no longer active") from exc
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    request.app.state.store.record_livekit_tool_event(
+        room_name, tool_name="availability_lookup",
+        outcome="success" if slots else "no_availability",
+        summary={"service_id": service["id"], "slots_returned": len(slots)},
+    )
     return {
         "available_slots": slots,
         "timezone": agent_context["timezone"],
