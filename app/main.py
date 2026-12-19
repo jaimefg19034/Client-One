@@ -1180,10 +1180,7 @@ async def supabase_identity(
     except SupabaseAuthError as exc:
         code = exc.status_code if exc.status_code in {401, 429} else 502
         raise HTTPException(status_code=code, detail=str(exc)) from exc
-    return {
-        "user": {"id": user["id"], "email": user["email"]},
-        "organizations": organizations,
-    }
+    return {"user": {"id": user["id"], "email": user["email"]}}
 
 
 @app.post("/api/v2/auth/signup", tags=["supabase-auth"], status_code=status.HTTP_202_ACCEPTED)
