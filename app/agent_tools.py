@@ -63,7 +63,7 @@ class AgentOperations:
         self._room_name = clean_room
         self._service_catalog = service_catalog
 
-    def get_business_context(self) -> dict[str, Any]:
+    def get_business_context(self, *, persist_snapshot: bool = True) -> dict[str, Any]:
         """Return only the company context needed to handle this call."""
         context = self._store.get_livekit_call_context(self._room_name)
         if context["outcome"] != "in_progress":
@@ -109,15 +109,17 @@ class AgentOperations:
             ),
             "services": services,
         }
-        # The snapshot is observability, not a prerequisite for reception.
-        # A storage/telemetry failure must never suppress valid business context.
-        try:
-            self._store.save_livekit_context_snapshot(self._room_name, agent_context)
-        except Exception as exc:
-            logger.warning(
-                "Could not persist LiveKit context snapshot (%s)",
-                type(exc).__name__,
-            )
+        # Persist only when this context is actually returned to the agent.
+        # Internal consumers (for example availability calculation) must not
+        # overwrite the operator's record of the last model-facing context.
+        if persist_snapshot:
+            try:
+                self._store.save_livekit_context_snapshot(self._room_name, agent_context)
+            except Exception as exc:
+                logger.warning(
+                    "Could not persist LiveKit context snapshot (%s)",
+                    type(exc).__name__,
+                )
         return agent_context
 
     def lookup_contact(self, *, phone: str) -> dict[str, Any]:
