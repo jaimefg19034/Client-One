@@ -1,6 +1,6 @@
 # API surface (development)
 
-The API is an early development surface, not a production-ready public service. Run it locally with `uvicorn app.main:app --reload` and inspect the generated OpenAPI document at `/docs`. Responses include browser security headers. Private `/api/v1/*`, internal agent and webhook responses are marked `Cache-Control: no-store, private` so authenticated business data is not retained by browser or intermediary caches.
+The API is an early development surface, not a production-ready public service. Run it locally with `uvicorn app.main:app --reload` and inspect the generated OpenAPI document at `/docs`. Responses include browser security headers. Authenticated `/api/v1/*`, `/api/v2/*`, internal agent and webhook responses are marked `Cache-Control: no-store, private`.
 
 ## Supabase Auth and onboarding (v2)
 
@@ -13,12 +13,33 @@ These routes use `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`. Supabase Auth ve
 | POST | `/api/v2/auth/refresh` | Rotate a Supabase session |
 | POST | `/api/v2/auth/logout` | Revoke the current Supabase session |
 | POST | `/api/v2/auth/recover` | Request password recovery without disclosing whether an email exists |
-| PUT | `/api/v2/auth/password` | Change password for a verified bearer session |
+| PUT | `/api/v2/auth/password` | Change password after re-authenticating with the current password; rotates the session |
+| PUT | `/api/v2/auth/password/recovery` | Set a new password from a valid recovery session |
 | GET | `/api/v2/me` | Verify the Supabase user and return their organizations |
 | GET | `/api/v2/organizations` | List organizations from an RLS-protected PostgreSQL RPC |
 | POST | `/api/v2/organizations` | Atomically create organization, owner membership and business profile using an invoker-rights RPC |
 
-The v2 identity endpoints are a separate Supabase-backed foundation. Existing `/api/v1/*` business endpoints still use the SQLite development store and legacy session tokens. **Do not pass a Supabase token to `/api/v1/*` or treat a v2 organization as usable in the v1 dashboard yet.** The next migration step is the tenant-scoped PostgreSQL repository and business API cutover; no dual-write/shadow tenant is used.
+The dashboard's core business modules now use the Supabase-backed v2 routes below. All routes verify the bearer with Supabase Auth, verify tenant membership, and forward the user's JWT to PostgREST so RLS remains active. Writes to requests and appointments use transaction-safe PostgreSQL RPCs.
+
+| Method | Path | Access / behavior |
+| --- | --- | --- |
+| GET/PATCH | `/api/v2/organizations/{tenant_id}/profile` | Tenant member read; owner/admin update |
+| GET/POST | `/api/v2/organizations/{tenant_id}/contacts` | Member read; owner/admin/operator create |
+| PATCH/DELETE | `/api/v2/organizations/{tenant_id}/contacts/{contact_id}` | Ops update; owner/admin anonymize |
+| GET | `/api/v2/organizations/{tenant_id}/calls` | Tenant members; safe fields only, no raw agent context/results |
+| GET | `/api/v2/organizations/{tenant_id}/requests` | Tenant members |
+| POST | `/api/v2/organizations/{tenant_id}/requests` | Owner/admin/operator; idempotent transactional RPC + outbox |
+| PATCH | `/api/v2/organizations/{tenant_id}/requests/{request_id}/status` | Owner/admin/operator; validated transitions + outbox |
+| GET/POST | `/api/v2/organizations/{tenant_id}/services` | Member read; owner/admin writes |
+| PATCH | `/api/v2/organizations/{tenant_id}/services/{service_id}` | Owner/admin |
+| GET/POST | `/api/v2/organizations/{tenant_id}/appointments` | Member read; owner/admin/operator create with atomic resource assignment |
+| PATCH | `/api/v2/organizations/{tenant_id}/appointments/{appointment_id}` | Owner/admin/operator; reschedule preserving duration |
+| POST | `/api/v2/organizations/{tenant_id}/appointments/{appointment_id}/cancel` | Owner/admin/operator |
+| GET | `/api/v2/organizations/{tenant_id}/integrations/livekit` | Returns unverified/not-ready until LiveKit persistence is migrated |
+
+Direct authenticated table writes to `service_requests` and `appointments` are revoked; only the role-checked RPCs can create/change them. Appointment overlap is protected by PostgreSQL exclusion constraints, including service buffers. The Supabase outbox is written transactionally but is not yet consumed by the SQLite worker.
+
+The legacy `/api/v1/*` routes remain for older local/development workflows and use SQLite sessions. **Do not mix their tokens with Supabase sessions.** The dashboard now uses the v2 route builder. LiveKit room sessions/webhooks and the automation worker still require migration before full production cutover.
 
 ## Public system routes
 
