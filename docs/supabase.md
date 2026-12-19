@@ -13,7 +13,7 @@
 
 Supabase es el proveedor de identidad y la base de datos principal de las operaciones que ya se han migrado a la API v2. Supabase Auth verifica credenciales y sesiones. `memberships` es la fuente de autorización por empresa; nunca se toman roles de `user_metadata`.
 
-El backend FastAPI utiliza la publishable key únicamente para identificar el proyecto y reenvía el JWT del usuario a Auth/PostgREST. PostgreSQL aplica RLS. El gateway no acepta ni almacena claves `service_role` o `sb_secret_`.
+El backend FastAPI utiliza la publishable key para Auth/PostgREST y reenvía el JWT del usuario para que PostgreSQL aplique RLS. Para operaciones internas de LiveKit y el worker de outbox existe un canal separado con `SUPABASE_SECRET_KEY` (`sb_secret_...`), enviado exclusivamente en el header `apikey`, nunca como Bearer ni al navegador. Este canal solo invoca RPCs de servidor restringidas al rol `service_role`.
 
 El dashboard ya utiliza `/api/v2/*` para:
 - Perfil y configuración de empresa.
@@ -71,7 +71,7 @@ CLIENT_ONE_CORS_ORIGINS=https://jaimefg19034.github.io
 SUPABASE_SECRET_KEY=sb_secret_...
 ```
 
-La publishable key no es una clave secreta y se mantiene solo en el backend para este flujo. La secret key es opcional para la API normal; solo la necesita el worker de outbox. Nunca configurar `SUPABASE_SECRET_KEY` en el frontend ni en variables `NEXT_PUBLIC_*`.
+La publishable key no es una clave secreta. La secret key es obligatoria para sesiones LiveKit persistidas en Supabase, webhooks, herramientas Builder, informes de llamada y el worker outbox. Nunca configurar `SUPABASE_SECRET_KEY` en el frontend ni en variables `NEXT_PUBLIC_*`.
 
 ## Autenticación v2
 
