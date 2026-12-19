@@ -1200,10 +1200,200 @@ def _supabase_gateway(request: Request) -> SupabaseGateway:
     return gateway
 
 
+class LegacyLiveKitAdapter:
+    """SQLite-only local-development adapter; never selected when Supabase is configured."""
+
+    service_rpc_ready = True
+
+    def __init__(self, request: Request):
+        self.request = request
+        self.store = request.app.state.store
+
+    def _operations(self, room_name: str) -> AgentOperations:
+        return AgentOperations(
+            self.store, room_name=room_name,
+            service_catalog=self.request.app.state.services,
+        )
+
+    async def service_rpc(self, function_name: str, arguments: dict[str, Any]) -> Any:
+        room_name = str(arguments.get("p_room_name") or "")
+        if function_name == "client_one_livekit_get_context":
+            context = self.store.get_livekit_call_context(room_name)
+            context["services"] = self.request.app.state.services.list(
+                context["tenant_id"], active_only=True
+            )
+            return context
+        if function_name == "client_one_livekit_save_context":
+            return self.store.save_livekit_context_snapshot(room_name, arguments.get("p_context") or {})
+        if function_name == "client_one_livekit_record_tool_event":
+            return self.store.record_livekit_tool_event(
+                room_name, tool_name=arguments["p_tool_name"],
+                outcome=arguments["p_outcome"], summary=arguments.get("p_summary") or {},
+            )
+        if function_name == "client_one_livekit_lookup_contact":
+            return self._operations(room_name).lookup_contact(phone=arguments["p_phone"])
+        if function_name == "client_one_livekit_create_contact":
+            if arguments.get("p_caller_consented") is not True:
+                raise HTTPException(status_code=403, detail="caller consent is required")
+            return self._operations(room_name).create_contact(
+                display_name=arguments["p_display_name"], phone=arguments["p_phone"],
+                email=arguments.get("p_email"),
+            )
+        if function_name == "client_one_livekit_confirm_contact":
+            if arguments.get("p_caller_confirmed") is not True:
+                raise HTTPException(status_code=403, detail="caller confirmation is required")
+            return self._operations(room_name).confirm_contact(
+                contact_id=str(arguments["p_contact_id"])
+            )
+        if function_name == "client_one_livekit_create_request":
+            if arguments.get("p_caller_authorized") is not True:
+                raise HTTPException(status_code=403, detail="caller authorization is required")
+            return self._operations(room_name).create_service_request(
+                operation_id=arguments["p_idempotency_key"],
+                category=arguments["p_category"], description=arguments["p_description"],
+                urgency=arguments.get("p_urgency") or "normal",
+                preferred_contact_time=arguments.get("p_preferred_contact_time"),
+            )
+        if function_name == "client_one_livekit_create_appointment":
+            if arguments.get("p_caller_confirmed") is not True:
+                raise HTTPException(status_code=403, detail="caller confirmation is required")
+            context = self.store.get_livekit_call_context(room_name)
+            service = self.request.app.state.services.get(
+                context["tenant_id"], str(arguments["p_service_id"]), active_only=True
+            )
+            starts_at = datetime.fromisoformat(str(arguments["p_starts_at"]).replace("Z", "+00:00"))
+            ends_at = starts_at + timedelta(minutes=int(service["duration_minutes"]))
+            key = str(arguments["p_idempotency_key"])
+            existing = self.store.get_appointment_by_idempotency(context["tenant_id"], key)
+            if existing is not None:
+                item, created = existing, False
+            else:
+                item = self.store.create_appointment(
+                    context["tenant_id"], service_name=service["name"],
+                    service_id=service["id"], starts_at=starts_at, ends_at=ends_at,
+                    contact_id=context.get("contact_id"), call_id=context["call_id"],
+                    notes=arguments.get("p_notes"), idempotency_key=key,
+                )
+                created = not bool(item.get("_idempotent_replay"))
+            return {
+                "created": created, "already_exists": not created,
+                "appointment_id": item["id"], "status": item["status"],
+                "service_name": item["service_name"], "starts_at": item["starts_at"],
+                "ends_at": item["ends_at"], "resource_id": item.get("resource_id"),
+            }
+        if function_name == "client_one_livekit_record_report":
+            item = self.store.record_livekit_call_report(
+                room_name, job_id=arguments["p_job_id"],
+                summary=arguments.get("p_summary"), results=arguments.get("p_results"),
+                started_at=arguments.get("p_started_at"), ended_at=arguments.get("p_ended_at"),
+            )
+            return {
+                "call_id": item["id"],
+                "summary_saved": bool(item.get("summary")),
+                "structured_results_saved": item.get("agent_results") is not None,
+            }
+        if function_name == "client_one_livekit_process_webhook":
+            return self.store.process_livekit_webhook(
+                event_id=arguments["p_event_id"], event_type=arguments["p_event_type"],
+                room_name=room_name or None, job_id=arguments.get("p_job_id"),
+                job_status=arguments.get("p_job_status"),
+                job_state_updated_at=arguments.get("p_job_state_updated_at"),
+            )
+        if function_name == "client_one_livekit_finish_call":
+            context = self.store.get_livekit_call_context(room_name)
+            return self.store.finish_call(
+                context["tenant_id"], context["call_id"],
+                outcome=arguments["p_outcome"], summary=arguments.get("p_summary"),
+            )
+        if function_name == "client_one_livekit_create_call":
+            return self.store.create_livekit_call(
+                str(arguments["p_tenant_id"]), room_name=room_name
+            )
+        raise HTTPException(status_code=501, detail="local development adapter does not support this operation")
+
+    async def service_select(self, table_name: str, params: dict[str, str]) -> list[dict[str, Any]]:
+        tenant_filter = params.get("tenant_id", "")
+        tenant_id = tenant_filter[3:] if tenant_filter.startswith("eq.") else ""
+        if not tenant_id:
+            return []
+        if table_name == "service_catalog":
+            return self.request.app.state.services.list(
+                tenant_id, active_only=params.get("active") == "eq.true"
+            )
+        if table_name == "schedulable_resources":
+            kind = params.get("kind", "")
+            return self.request.app.state.resources.list(
+                tenant_id, kind=kind[3:] if kind.startswith("eq.") else None,
+                active_only=params.get("active") == "eq.true",
+            )
+        if table_name == "service_resource_eligibility":
+            service_filter = params.get("service_id", "")
+            service_id = service_filter[3:] if service_filter.startswith("eq.") else ""
+            if not service_id:
+                return []
+            eligible = self.request.app.state.resources.eligible_for_service(
+                tenant_id, service_id, active_only=True
+            )
+            return [{"resource_id": item["id"]} for item in eligible]
+        if table_name == "calendar_exceptions":
+            filter_text = params.get("and", "")
+            dates = re.findall(r"exception_date\.(?:gte|lte)\.(\d{4}-\d{2}-\d{2})", filter_text)
+            if len(dates) != 2:
+                return []
+            return [
+                {"exception_date": item["date"], "intervals": item["intervals"]}
+                for item in self.request.app.state.calendar.list_for_range(tenant_id, dates[0], dates[1])
+            ]
+        if table_name == "appointments":
+            start_text = params.get("occupied_start", "").removeprefix("lt.")
+            end_text = params.get("occupied_end", "").removeprefix("gt.")
+            if not start_text or not end_text:
+                return []
+            range_start = datetime.fromisoformat(start_text.replace("Z", "+00:00"))
+            range_end = datetime.fromisoformat(end_text.replace("Z", "+00:00"))
+            items = self.store.list_appointments(tenant_id, status="scheduled", limit=100)
+            result = []
+            for item in items:
+                starts = datetime.fromisoformat(str(item["starts_at"]).replace("Z", "+00:00"))
+                ends = datetime.fromisoformat(str(item["ends_at"]).replace("Z", "+00:00"))
+                before = int(item.get("buffer_before_minutes") or 0)
+                after = int(item.get("buffer_after_minutes") or 0)
+                occupied_start = starts - timedelta(minutes=before)
+                occupied_end = ends + timedelta(minutes=after)
+                if occupied_start < range_end and occupied_end > range_start:
+                    result.append({
+                        "resource_id": item.get("resource_id"),
+                        "occupied_start": occupied_start.isoformat(),
+                        "occupied_end": occupied_end.isoformat(),
+                    })
+            return result
+        raise HTTPException(status_code=501, detail="local development adapter does not support this table")
+
+
+def _livekit_gateway(request: Request) -> Any:
+    gateway = getattr(request.app.state, "supabase", None)
+    if gateway is not None:
+        if not gateway.service_rpc_ready:
+            raise HTTPException(status_code=503, detail="LiveKit PostgreSQL integration is not configured")
+        return gateway
+    return LegacyLiveKitAdapter(request)
+
+
 async def _livekit_admin_rpc(
     request: Request, function_name: str, arguments: dict[str, Any]
 ) -> Any:
-    gateway = _supabase_gateway(request)
+    gateway = getattr(request.app.state, "supabase", None)
+    if gateway is None:
+        try:
+            return await LegacyLiveKitAdapter(request).service_rpc(function_name, arguments)
+        except HTTPException:
+            raise
+        except NotFoundError as exc:
+            raise HTTPException(status_code=404, detail="room or record not found") from exc
+        except ConflictError as exc:
+            raise HTTPException(status_code=409, detail="operation conflicts with current state") from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail="invalid LiveKit tool input") from exc
     if not gateway.service_rpc_ready:
         raise HTTPException(status_code=503, detail="LiveKit PostgreSQL integration is not configured")
     try:
@@ -2935,7 +3125,7 @@ async def get_builder_availability(
         raise HTTPException(status_code=409, detail="weekly opening hours are not configured")
     tenant_id = str(raw["tenant_id"])
     timezone_name = str(raw.get("timezone") or "Europe/Madrid")
-    gateway = _supabase_gateway(request)
+    gateway = _livekit_gateway(request)
     try:
         service_rows = await gateway.service_select("service_catalog", {
             "select": "id,name,duration_minutes,buffer_before_minutes,buffer_after_minutes",
