@@ -417,8 +417,8 @@ img,svg,video,canvas{max-width:100%}
 html{scroll-padding-top:118px}
 .landing-shell main section[id],.landing-shell footer[id]{scroll-margin-top:118px}
 @media(max-width:640px){
-  html{scroll-padding-top:126px}
-  .landing-shell main section[id],.landing-shell footer[id]{scroll-margin-top:126px}
+  html{scroll-padding-top:calc(env(safe-area-inset-top) + 126px)}
+  .landing-shell main section[id],.landing-shell footer[id]{scroll-margin-top:calc(env(safe-area-inset-top) + 126px)}
   .landing-nav-wrap{z-index:60}
   .landing-nav{position:relative}
   .landing-nav-wrap>.landing-nav{isolation:isolate}
