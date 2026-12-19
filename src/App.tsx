@@ -177,6 +177,7 @@ function App() {
   const [contacts, setContacts] = useState<RecordItem[]>(demoContacts);
   const [services, setServices] = useState<RecordItem[]>(demoServices);
   const [appointments, setAppointments] = useState<RecordItem[]>(demoAppointments);
+  const [calendarExceptions, setCalendarExceptions] = useState<RecordItem[]>([]);
   const [resources, setResources] = useState<RecordItem[]>([]);
   const [currentRole, setCurrentRole] = useState('viewer');
   const [automationEvents, setAutomationEvents] = useState<RecordItem[]>([]);
@@ -233,7 +234,7 @@ function App() {
     if (!silent) { setLoading(true); setError(''); }
     try {
       const requestOptions = { signal: controller.signal };
-      const [me, p, c, r, co, s, a, resourceRows, automation, livekit] = await Promise.all([
+      const [me, p, c, r, co, s, a, exceptionRows, resourceRows, automation, livekit] = await Promise.all([
         api<any>(config, '/api/v2/me', requestOptions),
         api<any>(config, path('/profile'), requestOptions),
         api<any>(config, path('/calls'), requestOptions),
@@ -241,6 +242,7 @@ function App() {
         api<any>(config, path('/contacts'), requestOptions),
         api<any>(config, path('/services?active_only=false'), requestOptions),
         api<any>(config, path('/appointments'), requestOptions),
+        api<any>(config, path('/calendar/exceptions'), requestOptions),
         api<any>(config, path('/resources'), requestOptions),
         api<any>(config, path('/automation-events?limit=50'), requestOptions),
         api<any>(config, path('/integrations/livekit'), requestOptions)
@@ -248,7 +250,7 @@ function App() {
       if (controller.signal.aborted) return false;
       setProfile(p?.profile ?? p ?? {});
       setLivekitStatus(livekit ?? {});
-      setCalls(rows(c)); setRequests(rows(r)); setContacts(rows(co)); setServices(rows(s)); setAppointments(rows(a)); setResources(rows(resourceRows)); setAutomationEvents(rows(automation));
+      setCalls(rows(c)); setRequests(rows(r)); setContacts(rows(co)); setServices(rows(s)); setAppointments(rows(a)); setCalendarExceptions(rows(exceptionRows)); setResources(rows(resourceRows)); setAutomationEvents(rows(automation));
       const activeMembership = Array.isArray(me?.organizations) ? me.organizations.find((item: RecordItem) => String(item.id) === config.tenantId) : null;
       setCurrentRole(String(activeMembership?.role || 'viewer'));
       setConnected(true);
@@ -318,7 +320,7 @@ function App() {
     setConfig({ ...config, token: '', tenantId: '' });
     setConnected(false); setLoading(false); setError(''); setProfile({});
     setCalls(demoCalls); setRequests(demoRequests); setContacts(demoContacts);
-    setServices(demoServices); setAppointments(demoAppointments); setResources([]); setAutomationEvents([]); setCurrentRole('viewer');
+    setServices(demoServices); setAppointments(demoAppointments); setCalendarExceptions([]); setResources([]); setAutomationEvents([]); setCurrentRole('viewer');
     setPage('overview'); setQuery(''); setModal(null); setDraft({});
     notify('Sesión desconectada. Los datos de la empresa se han retirado de esta vista.');
   };
@@ -399,6 +401,36 @@ function App() {
       await api(config, path('/requests/' + encodeURIComponent(getId(item)) + '/status'), { method: 'PATCH', body: JSON.stringify({ status }) });
       await loadData(); notify('Estado actualizado.');
     } catch (e) { notify(e instanceof Error ? e.message : 'No se pudo actualizar.', 'error'); }
+  };
+
+  const addCalendarClosure = async (exceptionDate: string, label: string) => {
+    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(exceptionDate)) { notify('Selecciona una fecha válida.', 'error'); return; }
+    if (calendarExceptions.some(item => String(item.exception_date) === exceptionDate)) { notify('Ya existe una excepción para esa fecha.', 'error'); return; }
+    try {
+      if (!connected) {
+        setCalendarExceptions(current => [...current, { exception_date: exceptionDate, intervals: [], label: label.trim() || 'Cerrado' }].sort((a,b)=>String(a.exception_date).localeCompare(String(b.exception_date))));
+        notify('Cierre añadido a la vista previa. No se ha enviado al servidor.');
+        return;
+      }
+      await api(config, path('/calendar/exceptions'), { method: 'POST', body: JSON.stringify({ exception_date: exceptionDate, label: label.trim() || null }) });
+      await loadData();
+      notify('Día de cierre guardado.');
+    } catch (e) { notify(e instanceof Error ? e.message : 'No se pudo guardar el cierre.', 'error'); }
+  };
+
+  const removeCalendarClosure = async (item: RecordItem) => {
+    const exceptionDate = String(item.exception_date || '');
+    if (!exceptionDate) return;
+    try {
+      if (!connected) {
+        setCalendarExceptions(current => current.filter(entry => String(entry.exception_date) !== exceptionDate));
+        notify('Cierre retirado de la vista previa.');
+        return;
+      }
+      await api(config, path('/calendar/exceptions/' + encodeURIComponent(exceptionDate)), { method: 'DELETE' });
+      await loadData();
+      notify('Día de cierre eliminado.');
+    } catch (e) { notify(e instanceof Error ? e.message : 'No se pudo eliminar el cierre.', 'error'); }
   };
 
   const toggleResource = async (item: RecordItem) => {
@@ -489,7 +521,7 @@ function App() {
         {page === 'overview' && <Overview calls={calls} requests={requests} activeRequests={activeRequests} todayCalls={todayCalls} pendingAppointments={pendingAppointments} companyName={companyName} connected={connected} onNavigate={changePage} onCreate={() => setModal('request')}/>}
         {page === 'calls' && <Calls calls={calls} query={query} setQuery={setQuery} connected={connected}/>}
         {page === 'requests' && <Requests items={filteredRequests} filter={requestFilter} setFilter={setRequestFilter} query={query} setQuery={setQuery} onCreate={() => {setDraft({urgency:'normal'});setModal('request')}} onUpdate={updateRequest}/>}
-        {page === 'calendar' && <Calendar appointments={appointments} onCreate={() => {setDraft({duration_minutes:60});setModal('appointment')}} onCancel={async (item) => {
+        {page === 'calendar' && <Calendar appointments={appointments} exceptions={calendarExceptions} canManage={!connected || currentRole === 'owner' || currentRole === 'admin'} onAddClosure={addCalendarClosure} onRemoveClosure={removeCalendarClosure} onCreate={() => {setDraft({duration_minutes:60});setModal('appointment')}} onCancel={async (item) => {
           if (!window.confirm('¿Cancelar la cita de '+(item.service_name || 'este servicio')+'?')) return;
           if (!connected) { setAppointments(current => current.map(appointment => getId(appointment) === getId(item) ? {...appointment,status:'cancelled'} : appointment)); notify('Cita cancelada solo en esta vista previa.'); return; }
           try { await api(config,path('/appointments/'+encodeURIComponent(getId(item))+'/cancel'),{method:'POST'}); await loadData(); notify('Cita cancelada.'); }
