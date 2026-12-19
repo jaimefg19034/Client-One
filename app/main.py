@@ -4,6 +4,7 @@ import sqlite3
 import hashlib
 import json
 import hmac
+import logging
 import re
 import time
 from datetime import date, datetime, timedelta, timezone
@@ -27,6 +28,20 @@ from app.service_catalog import ServiceCatalogStore
 from app.resource_catalog import ResourceCatalogStore
 
 bearer_scheme = HTTPBearer(auto_error=False)
+logger = logging.getLogger("client_one.api")
+
+
+def _record_agent_tool_audit(
+    store: ClientOneStore, room_name: str, *, tool_name: str,
+    outcome: str, summary: dict[str, Any] | None = None,
+) -> None:
+    """Best-effort telemetry must never break a working receptionist operation."""
+    try:
+        store.record_livekit_tool_event(
+            room_name, tool_name=tool_name, outcome=outcome, summary=summary
+        )
+    except Exception:
+        logger.exception("Could not persist LiveKit tool audit event (%s)", tool_name)
 
 
 class AgentServiceRequestCreate(BaseModel):
@@ -591,8 +606,9 @@ async def get_agent_business_context(
             request.app.state.store, room_name=room_name,
             service_catalog=request.app.state.services,
         ).get_business_context()
-        request.app.state.store.record_livekit_tool_event(
-            room_name, tool_name="business_context", outcome="success"
+        _record_agent_tool_audit(
+            request.app.state.store, room_name,
+            tool_name="business_context", outcome="success"
         )
         return result
     except NotFoundError as exc:
@@ -660,8 +676,8 @@ async def create_builder_contact(
             room_name=room_name,
             service_catalog=request.app.state.services,
         ).create_contact(**payload.model_dump())
-        request.app.state.store.record_livekit_tool_event(
-            room_name, tool_name="contact_capture",
+        _record_agent_tool_audit(
+            request.app.state.store, room_name, tool_name="contact_capture",
             outcome="success" if result.get("created") or result.get("linked") else (
                 "ambiguous" if result.get("ambiguous") else "not_found"
             ),
@@ -694,8 +710,9 @@ async def confirm_builder_contact(
             room_name=room_name,
             service_catalog=request.app.state.services,
         ).confirm_contact(contact_id=payload.contact_id)
-        request.app.state.store.record_livekit_tool_event(
-            room_name, tool_name="contact_confirmation", outcome="success",
+        _record_agent_tool_audit(
+            request.app.state.store, room_name, tool_name="contact_confirmation",
+            outcome="success",
             summary={"contact_linked": bool(result.get("linked"))},
         )
     except NotFoundError as exc:
@@ -724,8 +741,8 @@ async def lookup_builder_contact(
             room_name=room_name,
             service_catalog=request.app.state.services,
         ).lookup_contact(phone=payload.phone)
-        request.app.state.store.record_livekit_tool_event(
-            room_name, tool_name="contact_lookup",
+        _record_agent_tool_audit(
+            request.app.state.store, room_name, tool_name="contact_lookup",
             outcome="ambiguous" if result.get("ambiguous") else (
                 "success" if result.get("found") else "not_found"
             ),
@@ -1801,8 +1818,8 @@ async def get_builder_availability(
         raise HTTPException(status_code=409, detail="call is no longer active") from exc
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    request.app.state.store.record_livekit_tool_event(
-        room_name, tool_name="availability_lookup",
+    _record_agent_tool_audit(
+        request.app.state.store, room_name, tool_name="availability_lookup",
         outcome="success" if slots else "no_availability",
         summary={"service_id": service["id"], "slots_returned": len(slots)},
     )
