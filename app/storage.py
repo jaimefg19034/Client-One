@@ -409,10 +409,29 @@ class ClientOneStore:
     def register_owner(
         self, *, company_name: str, slug: str, email: str, password: str
     ) -> dict[str, Any]:
-        clean_name, clean_slug = company_name.strip(), slug.strip().lower()
+        if not all(isinstance(value, str) for value in (company_name, slug, email)):
+            raise ValueError("company name, slug and email must be text")
+        clean_name = company_name.strip()
+        clean_slug = slug.strip().lower()
         clean_email = email.strip().casefold()
-        if not clean_name or not clean_slug or "@" not in clean_email:
-            raise ValueError("valid company name, slug and email are required")
+
+        # Keep values inside the database's declared limits and reject ambiguous
+        # identifiers before hashing a password or opening a write transaction.
+        if not 1 <= len(clean_name) <= 160:
+            raise ValueError("company name must contain between 1 and 160 characters")
+        if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", clean_slug) or len(clean_slug) > 80:
+            raise ValueError("slug must use lowercase letters, numbers and single hyphens")
+        email_pattern = (
+            r"[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@"
+            r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
+            r"(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+"
+        )
+        if (
+            len(clean_email) > 320
+            or not re.fullmatch(email_pattern, clean_email)
+            or ".." in clean_email
+        ):
+            raise ValueError("a valid email address is required")
         password_hash = self._hash_password(password)
         tenant_id, user_id, session_id = _id(), _id(), _id()
         now = datetime.now(timezone.utc)
