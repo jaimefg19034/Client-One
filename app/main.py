@@ -26,6 +26,7 @@ from app.scheduling import generate_available_slots, generate_resource_available
 from app.calendar import CalendarExceptionStore, validate_daily_intervals
 from app.service_catalog import ServiceCatalogStore
 from app.resource_catalog import ResourceCatalogStore
+from app.supabase_gateway import SupabaseAuthError, SupabaseGateway, SupabaseNotConfigured, SupabaseSettings, valid_email
 
 bearer_scheme = HTTPBearer(auto_error=False)
 logger = logging.getLogger("client_one.api")
@@ -155,6 +156,81 @@ class PasswordChange(BaseModel):
     model_config = ConfigDict(extra="forbid")
     current_password: str = Field(min_length=1, max_length=1024)
     new_password: str = Field(min_length=12, max_length=1024)
+
+
+class SupabaseSignup(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    email: str = Field(min_length=3, max_length=320)
+    password: str = Field(min_length=12, max_length=1024)
+
+    @field_validator("email")
+    @classmethod
+    def validate_email(cls, value: str) -> str:
+        value = value.strip().casefold()
+        if not valid_email(value):
+            raise ValueError("a valid email address is required")
+        return value
+
+
+class SupabaseLogin(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    email: str = Field(min_length=3, max_length=320)
+    password: str = Field(min_length=1, max_length=1024)
+
+    @field_validator("email")
+    @classmethod
+    def validate_email(cls, value: str) -> str:
+        value = value.strip().casefold()
+        if not valid_email(value):
+            raise ValueError("a valid email address is required")
+        return value
+
+
+class SupabaseRefresh(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    refresh_token: str = Field(min_length=20, max_length=4096)
+
+
+class SupabaseRecover(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    email: str = Field(min_length=3, max_length=320)
+
+    @field_validator("email")
+    @classmethod
+    def validate_email(cls, value: str) -> str:
+        value = value.strip().casefold()
+        if not valid_email(value):
+            raise ValueError("a valid email address is required")
+        return value
+
+
+class SupabasePasswordUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    new_password: str = Field(min_length=12, max_length=1024)
+
+
+class OrganizationCreateV2(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: str = Field(min_length=1, max_length=160)
+    slug: str = Field(min_length=1, max_length=80)
+    sector: str = Field(default="general", min_length=1, max_length=80)
+    timezone: str = Field(default="Europe/Madrid", min_length=1, max_length=80)
+
+    @field_validator("name", "sector", "timezone")
+    @classmethod
+    def normalize_text(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("field cannot be blank")
+        return value
+
+    @field_validator("slug")
+    @classmethod
+    def normalize_slug(cls, value: str) -> str:
+        value = value.strip().lower()
+        if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", value):
+            raise ValueError("slug must use lowercase letters, numbers and single hyphens")
+        return value
 
 
 class AgentBuilderCallReport(BaseModel):
@@ -420,11 +496,24 @@ async def lifespan(app: FastAPI):
     app.state.calendar = CalendarExceptionStore(database_path)
     app.state.services = ServiceCatalogStore(database_path)
     app.state.resources = ResourceCatalogStore(database_path)
+    app.state.supabase = None
+    try:
+        supabase_settings = SupabaseSettings.from_env()
+        if supabase_settings is not None:
+            app.state.supabase = SupabaseGateway(supabase_settings)
+    except SupabaseNotConfigured:
+        # Fail startup rather than silently running with a partially configured
+        # identity provider.
+        raise
     app.state.store.cleanup_expired_sessions()
     app.state.store.cleanup_expired_account_tokens()
     app.state.store.cleanup_auth_rate_limits()
     app.state.store.cleanup_expired_integration_records()
-    yield
+    try:
+        yield
+    finally:
+        if app.state.supabase is not None:
+            await app.state.supabase.close()
 
 
 app = FastAPI(
@@ -1052,6 +1141,194 @@ async def change_password(
 async def get_me(identity: dict[str, Any] = Depends(current_identity)) -> dict[str, Any]:
     """Return the authenticated user and only their actual memberships."""
     return identity
+
+
+def _supabase_gateway(request: Request) -> SupabaseGateway:
+    gateway = getattr(request.app.state, "supabase", None)
+    if gateway is None:
+        raise HTTPException(status_code=503, detail="Supabase authentication is not configured")
+    return gateway
+
+
+def _auth_rate_limit(request: Request, key: str, *, limit: int, window: int, block: int) -> None:
+    result = request.app.state.store.consume_auth_rate_limit(
+        key, limit=limit, window_seconds=window, block_seconds=block
+    )
+    if not result["allowed"]:
+        raise HTTPException(
+            status_code=429,
+            detail="demasiados intentos; inténtalo más tarde",
+            headers={"Retry-After": str(result["retry_after_seconds"])},
+        )
+
+
+def _auth_ip(request: Request) -> str:
+    # Do not trust X-Forwarded-For unless the deployment has a configured,
+    # trusted proxy layer. request.client is the transport peer.
+    return request.client.host if request.client else "unknown"
+
+
+async def supabase_identity(
+    request: Request,
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+) -> dict[str, Any]:
+    if credentials is None or credentials.scheme.lower() != "bearer":
+        raise HTTPException(status_code=401, detail="authentication required", headers={"WWW-Authenticate": "Bearer"})
+    gateway = _supabase_gateway(request)
+    try:
+        user = await gateway.get_user(credentials.credentials)
+        organizations = await gateway.list_organizations(credentials.credentials)
+    except SupabaseAuthError as exc:
+        code = exc.status_code if exc.status_code in {401, 429} else 502
+        raise HTTPException(status_code=code, detail=str(exc)) from exc
+    return {
+        "user": {"id": user["id"], "email": user["email"]},
+        "organizations": organizations,
+    }
+
+
+@app.post("/api/v2/auth/signup", tags=["supabase-auth"], status_code=status.HTTP_202_ACCEPTED)
+async def supabase_signup(payload: SupabaseSignup, request: Request) -> dict[str, str]:
+    if os.getenv("CLIENT_ONE_PUBLIC_SIGNUP_ENABLED", "false").strip().lower() not in {"1", "true", "yes"}:
+        raise HTTPException(status_code=403, detail="el registro público todavía no está habilitado")
+    email_hash = hashlib.sha256(payload.email.encode()).hexdigest()[:32]
+    ip = _auth_ip(request)
+    _auth_rate_limit(request, f"supabase-signup:email:{email_hash}", limit=3, window=3600, block=3600)
+    _auth_rate_limit(request, f"supabase-signup:ip:{ip}", limit=10, window=3600, block=3600)
+    try:
+        result = await _supabase_gateway(request).sign_up(payload.email, payload.password)
+    except SupabaseAuthError as exc:
+        code = exc.status_code if exc.status_code in {400, 409, 429} else 502
+        raise HTTPException(status_code=code, detail=str(exc)) from exc
+    # Signup deliberately never creates a tenant or returns a session before
+    # email confirmation. Organization creation is a separate authenticated step.
+    return {"status": "confirmation_required", "message": "Si la dirección puede registrarse, recibirás un correo para confirmar la cuenta."}
+
+
+@app.post("/api/v2/auth/login", tags=["supabase-auth"])
+async def supabase_login(payload: SupabaseLogin, request: Request) -> dict[str, Any]:
+    email_hash = hashlib.sha256(payload.email.encode()).hexdigest()[:32]
+    ip = _auth_ip(request)
+    _auth_rate_limit(request, f"supabase-login:email:{email_hash}", limit=8, window=900, block=900)
+    _auth_rate_limit(request, f"supabase-login:ip:{ip}", limit=30, window=900, block=900)
+    try:
+        result = await _supabase_gateway(request).sign_in(payload.email, payload.password)
+    except SupabaseAuthError as exc:
+        code = exc.status_code if exc.status_code in {400, 401, 429} else 502
+        raise HTTPException(status_code=code, detail="correo o contraseña incorrectos" if code == 401 or code == 400 else str(exc)) from exc
+    user = result.get("user") or {}
+    return {
+        "access_token": result["access_token"],
+        "refresh_token": result["refresh_token"],
+        "expires_in": result.get("expires_in"),
+        "token_type": result.get("token_type", "bearer"),
+        "user": {"id": user.get("id"), "email": user.get("email")},
+    }
+
+
+@app.post("/api/v2/auth/refresh", tags=["supabase-auth"])
+async def supabase_refresh(payload: SupabaseRefresh, request: Request) -> dict[str, Any]:
+    _auth_rate_limit(request, f"supabase-refresh:ip:{_auth_ip(request)}", limit=60, window=900, block=900)
+    try:
+        result = await _supabase_gateway(request).refresh(payload.refresh_token)
+    except SupabaseAuthError as exc:
+        code = exc.status_code if exc.status_code in {400, 401, 429} else 502
+        raise HTTPException(status_code=code, detail="la sesión ha caducado; inicia sesión de nuevo" if code in {400, 401} else str(exc)) from exc
+    user = result.get("user") or {}
+    return {
+        "access_token": result["access_token"],
+        "refresh_token": result["refresh_token"],
+        "expires_in": result.get("expires_in"),
+        "token_type": result.get("token_type", "bearer"),
+        "user": {"id": user.get("id"), "email": user.get("email")},
+    }
+
+
+@app.post("/api/v2/auth/logout", tags=["supabase-auth"])
+async def supabase_logout(
+    request: Request,
+    identity: dict[str, Any] = Depends(supabase_identity),
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+) -> dict[str, str]:
+    if credentials is None:
+        raise HTTPException(status_code=401, detail="authentication required")
+    try:
+        await _supabase_gateway(request).sign_out(credentials.credentials)
+    except SupabaseAuthError as exc:
+        # The token was verified by supabase_identity; remote sign-out failures
+        # are not hidden because the caller needs to know the session may remain.
+        raise HTTPException(status_code=502, detail="no se ha podido cerrar la sesión en Supabase") from exc
+    return {"status": "logged_out"}
+
+
+@app.post("/api/v2/auth/recover", tags=["supabase-auth"], status_code=status.HTTP_202_ACCEPTED)
+async def supabase_recover(payload: SupabaseRecover, request: Request) -> dict[str, str]:
+    email_hash = hashlib.sha256(payload.email.encode()).hexdigest()[:32]
+    ip = _auth_ip(request)
+    _auth_rate_limit(request, f"supabase-recover:email:{email_hash}", limit=3, window=900, block=900)
+    _auth_rate_limit(request, f"supabase-recover:ip:{ip}", limit=10, window=900, block=900)
+    try:
+        await _supabase_gateway(request).recover(payload.email)
+    except SupabaseAuthError as exc:
+        if exc.status_code == 429:
+            raise HTTPException(status_code=429, detail=str(exc)) from exc
+        # Avoid account enumeration: a recover request always has the same response.
+    return {"status": "accepted", "message": "Si la cuenta existe, recibirás instrucciones para recuperar el acceso."}
+
+
+@app.put("/api/v2/auth/password", tags=["supabase-auth"])
+async def supabase_update_password(
+    payload: SupabasePasswordUpdate,
+    request: Request,
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+    identity: dict[str, Any] = Depends(supabase_identity),
+) -> dict[str, str]:
+    if credentials is None:
+        raise HTTPException(status_code=401, detail="authentication required")
+    _auth_rate_limit(request, f"supabase-password:account:{identity['user']['id']}", limit=5, window=900, block=900)
+    _auth_rate_limit(request, f"supabase-password:ip:{_auth_ip(request)}", limit=20, window=900, block=900)
+    try:
+        await _supabase_gateway(request).update_password(credentials.credentials, payload.new_password)
+    except SupabaseAuthError as exc:
+        code = exc.status_code if exc.status_code in {400, 401, 429} else 502
+        raise HTTPException(status_code=code, detail=str(exc)) from exc
+    return {"status": "password_updated"}
+
+
+@app.get("/api/v2/me", tags=["supabase-auth"])
+async def supabase_me(identity: dict[str, Any] = Depends(supabase_identity)) -> dict[str, Any]:
+    return identity
+
+
+@app.post("/api/v2/organizations", tags=["supabase-auth"], status_code=status.HTTP_201_CREATED)
+async def supabase_create_organization(
+    payload: OrganizationCreateV2,
+    request: Request,
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+    identity: dict[str, Any] = Depends(supabase_identity),
+) -> dict[str, Any]:
+    if credentials is None:
+        raise HTTPException(status_code=401, detail="authentication required")
+    _auth_rate_limit(request, f"tenant-create:user:{identity['user']['id']}", limit=5, window=3600, block=3600)
+    try:
+        organization = await _supabase_gateway(request).create_organization(
+            credentials.credentials,
+            name=payload.name,
+            slug=payload.slug,
+            sector=payload.sector,
+            timezone=payload.timezone,
+        )
+    except SupabaseAuthError as exc:
+        code = exc.status_code if exc.status_code in {400, 401, 403, 409, 422, 429} else 502
+        raise HTTPException(status_code=code, detail=str(exc)) from exc
+    return {"organization": organization}
+
+
+@app.get("/api/v2/organizations", tags=["supabase-auth"])
+async def supabase_list_organizations(
+    identity: dict[str, Any] = Depends(supabase_identity),
+) -> dict[str, Any]:
+    return {"items": identity["organizations"], "count": len(identity["organizations"])}
 
 
 @app.get("/api/v1/organizations/{tenant_id}/profile", tags=["organizations"])
