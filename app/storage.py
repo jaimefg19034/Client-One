@@ -1191,12 +1191,16 @@ class ClientOneStore:
         self, room_name: str, *, tool_name: str, outcome: str,
         summary: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
-        """Record a minimal, PII-free audit event for a successful/negative agent tool result."""
+        """Record a minimal, PII-free audit event for agent tool outcomes, including failures."""
         allowed_tools = {
             "business_context", "contact_lookup", "contact_confirmation",
-            "contact_capture", "availability_lookup",
+            "contact_capture", "availability_lookup", "service_request_create",
+            "appointment_create",
         }
-        allowed_outcomes = {"success", "not_found", "ambiguous", "no_availability"}
+        allowed_outcomes = {
+            "success", "not_found", "ambiguous", "no_availability",
+            "error", "conflict", "invalid_input",
+        }
         if tool_name not in allowed_tools or outcome not in allowed_outcomes:
             raise ValueError("unsupported agent tool audit event")
         safe_summary: dict[str, Any] = {}
