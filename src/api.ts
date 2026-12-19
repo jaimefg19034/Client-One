@@ -27,7 +27,7 @@ let refreshInFlight: { key: string; promise: Promise<string | null> } | null = n
 function refreshSupabaseSession(base: string, refreshToken: string): Promise<string | null> {
   // Share only refreshes for the same backend and rotating refresh token.
   // A stale request for another account/API must never be reused.
-  const key = base + "\\n" + refreshToken;
+  const key = base + "\n" + refreshToken;
   if (refreshInFlight?.key === key) return refreshInFlight.promise;
   const promise = (async () => {
     const controller = new AbortController();
