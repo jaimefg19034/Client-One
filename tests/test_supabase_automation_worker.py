@@ -10,7 +10,7 @@ from app.supabase_automation_worker import (
 )
 
 
-SECRET = "sb_secret_" + "s" * 36
+SECRET = "sb_secret_" + "s" * 22 + "_" + "c" * 8
 EVENT = {
     "id": "event-1",
     "tenant_id": "tenant-1",
@@ -32,7 +32,7 @@ def test_outbox_settings_require_https_and_secret_api_key(monkeypatch):
         SupabaseOutboxSettings.from_env()
 
     monkeypatch.setenv("SUPABASE_URL", "https://project.supabase.co")
-    monkeypatch.setenv("SUPABASE_SECRET_KEY", "sb_publishable_" + "p" * 36)
+    monkeypatch.setenv("SUPABASE_SECRET_KEY", "sb_secret_" + "x" * 36)
     with pytest.raises(RuntimeError, match="secret API key"):
         SupabaseOutboxSettings.from_env()
 
