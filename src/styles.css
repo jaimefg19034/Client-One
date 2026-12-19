@@ -111,3 +111,100 @@
 
 .call-activity-mark.is-tool{background:#263044;color:#b9c9e5}
 .call-activity-item:has(.call-activity-mark.is-tool){background:#151c2a;border-color:#303b50}
+
+
+/* Client One navigation and visual refinement */
+:root{
+  --bg:#080d15;
+  --panel:#101a27;
+  --panel2:#142133;
+  --line:#26364a;
+  --muted:#91a0b4;
+  --soft:#b9c7d9;
+  --text:#edf3fb;
+  --blue:#8bbcff;
+  --blue2:#5796ef;
+  --radius:14px;
+}
+html{scroll-behavior:smooth;scroll-padding-top:82px}
+body{color:var(--text);background:#080d15}
+button{ -webkit-tap-highlight-color:transparent }
+.skip-link{position:fixed;z-index:100;top:10px;left:10px;transform:translateY(-160%);padding:10px 14px;border-radius:8px;background:#e8f1ff;color:#10243b;font-size:12px;font-weight:700;box-shadow:0 8px 30px #0008}
+.skip-link:focus{transform:translateY(0)}
+.sidebar{background:linear-gradient(180deg,#0d1623 0%,#0a111c 100%);border-right-color:#263447;padding-top:20px}
+.brand-row{margin-bottom:20px}
+.brand-mark{background:linear-gradient(145deg,#2c5b91,#172d49);border-color:#4779ad}
+.workspace-switch{background:linear-gradient(145deg,#17263a,#111d2c);border-color:#30445d;transition:border-color .18s,background .18s}
+.workspace-switch:hover{border-color:#5279a6;background:#1a2c43}
+.nav-scroll{min-height:0;overscroll-behavior:contain;padding:2px 2px 12px}
+.nav-group{margin-bottom:21px}
+.nav-caption{padding-left:11px;margin-bottom:8px;color:#8192a9;font-size:9px;letter-spacing:1.2px}
+.nav-item{height:43px;margin:2px 0;padding-inline:12px;color:#a1aec0;font-size:12px;border:1px solid transparent;position:relative}
+.nav-item svg{flex:none;color:#8499b4;transition:color .18s,transform .18s}
+.nav-item:hover{background:#162438;color:#edf4ff;border-color:#263a53}
+.nav-item:hover svg{color:#b4d2f7;transform:translateX(1px)}
+.nav-item.active{background:linear-gradient(100deg,#1d3858 0%,#172a40 100%);border-color:#304d6c;color:#e3efff;box-shadow:inset 2px 0 #83b7ff,0 5px 16px #02081238}
+.nav-item.active svg{color:#9fcaff}
+.nav-item:focus-visible{outline-offset:1px}
+.sidebar-bottom{padding-top:12px;border-color:#263447}
+.connection-card{background:#151f2d;border:1px solid #26364a}
+.connection-card.online{background:#11271f;border-color:#24523f}
+.profile-button{border-color:#263447;padding-top:14px}
+.main-area{min-width:0}
+.topbar{height:70px;padding-inline:clamp(18px,3vw,42px);background:rgba(9,15,24,.88);border-bottom-color:#263447}
+.breadcrumbs{font-size:11px;gap:10px}
+.breadcrumbs b{color:#f0f5fc}
+.topbar-actions{gap:15px}
+.content-wrap{padding-top:32px;padding-inline:clamp(18px,3vw,42px)}
+.page-heading{margin-bottom:25px}
+.page-heading h1,.welcome-strip h1{letter-spacing:-1.25px}
+.panel,.metric-card,.request-card,.contact-card,.service-card,.feature-card,.agenda-panel,.table-panel,.attention-panel,.agent-profile-panel,.settings-panel{border-color:#29394d;box-shadow:0 10px 32px rgba(0,0,0,.12)}
+.panel{background:linear-gradient(145deg,#121e2d 0%,#101925 100%)}
+.metric-card{background:linear-gradient(145deg,#152235,#101a27);transition:transform .18s,border-color .18s}
+.metric-card:hover{transform:translateY(-2px);border-color:#3a5473}
+.primary-button{min-height:40px;padding-inline:15px;font-size:11px}
+.secondary-button,.quiet-button{min-height:38px;font-size:11px}
+.primary-button:focus-visible,.secondary-button:focus-visible,.quiet-button:focus-visible,.nav-item:focus-visible{outline:2px solid #9bc8ff;outline-offset:3px}
+.search-box{height:40px;background:#111c2a;border-color:#2b3d53}
+.search-box:focus-within{border-color:#6599d4;box-shadow:0 0 0 3px #548bd222}
+.filter-tabs{background:#101a27;border-color:#29394d}
+.filter-tabs button{font-size:10px;padding:8px 11px}
+.filter-tabs button.selected{background:#284568;color:#e3efff}
+.data-table-wrap{border-radius:0 0 13px 13px;scrollbar-color:#3b506b transparent;scrollbar-width:thin}
+table{min-width:720px}
+th{background:#111c2a;color:#91a4bc;position:sticky;top:0;z-index:1}
+td{font-size:10px}
+tbody tr{transition:background .15s}
+tbody tr:hover{background:#1b2b3f}
+.request-card,.contact-card,.service-card,.feature-card{background:linear-gradient(150deg,#142133,#101a27);transition:border-color .18s,transform .18s}
+.request-card:hover,.contact-card:hover,.service-card:hover,.feature-card:hover{border-color:#3a526f;transform:translateY(-1px)}
+.inline-note{border-color:#344b68;background:linear-gradient(110deg,#17283c,#132032);color:#b3c5db}
+.alert-banner{border-color:#69454b}
+.form-stack{gap:16px}
+.field{font-size:10px}
+.field input,.field textarea,.field select{min-height:40px;font-size:11px}
+.page-footer{padding-top:30px;color:#73839a}
+.mobile-bottom-nav{display:none}
+@media(max-width:850px){
+  .sidebar{z-index:42;box-shadow:22px 0 70px #0008}
+  .mobile-scrim{z-index:40;backdrop-filter:blur(2px)}
+  .topbar{z-index:30}
+  .mobile-bottom-nav{position:fixed;z-index:35;left:10px;right:10px;bottom:max(9px,env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px;padding:7px 6px calc(7px + env(safe-area-inset-bottom));border:1px solid #30445b;border-radius:16px;background:rgba(13,22,34,.96);box-shadow:0 12px 40px #0009;backdrop-filter:blur(18px)}
+  .mobile-bottom-nav button{min-width:0;min-height:48px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border:1px solid transparent;border-radius:10px;background:transparent;color:#91a2b9;font-size:9px;font-weight:600}
+  .mobile-bottom-nav button svg{color:#8299b6}
+  .mobile-bottom-nav button.active{background:#1c3551;border-color:#355477;color:#e5f1ff}
+  .mobile-bottom-nav button.active svg{color:#a7ceff}
+  .content-wrap{padding-bottom:calc(104px + env(safe-area-inset-bottom))}
+  .page-footer{padding-bottom:5px}
+}
+@media(max-width:600px){
+  .topbar{height:58px}
+  .content-wrap{padding-top:22px}
+  .page-heading h1{font-size:24px}
+  .panel,.metric-card,.request-card,.contact-card,.service-card{border-radius:12px}
+  .mobile-bottom-nav{left:8px;right:8px}
+}
+@media(prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+}
