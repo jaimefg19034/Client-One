@@ -29,7 +29,7 @@ All tools use the two shared headers.
 - Method: GET
 - URL: `https://YOUR_PUBLIC_API/internal/v1/livekit/builder/context`
 - Parameters: none
-- Call at the start of each call. Returns business name, public phone, sector, language, timezone, tone, assistant name, greeting, special instructions, after-hours message, opening hours, current open/closed state and active services with IDs, descriptions, durations and buffers.
+- Call at the start of each call. Returns business name, public phone, public address, public email, website, service area, sector, language, timezone, tone, assistant name, greeting, special instructions, after-hours message, opening hours, current open/closed state and active services with IDs, descriptions, durations and buffers. Treat address, website and service area as authoritative only when populated; never invent missing company details.
 
 ### lookup_contact
 - Method: POST
