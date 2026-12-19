@@ -1735,13 +1735,14 @@ async def get_builder_availability(
     """Return bounded availability to an active call, scoped by trusted room metadata."""
     room_name = await verify_agent_builder_request(request)
     try:
-        # This checks both the server-side room binding and that the call is active.
-        agent_context = AgentOperations(
-            request.app.state.store, room_name=room_name,
-            service_catalog=request.app.state.services,
-        ).get_business_context(persist_snapshot=False)
+        # Resolve the active call directly. Availability is an internal backend
+        # calculation, not a context delivery to the model.
         room_context = request.app.state.store.get_livekit_call_context(room_name)
+        if room_context["outcome"] != "in_progress":
+            raise ConflictError("call is no longer active")
         tenant_id = room_context["tenant_id"]
+        opening_hours = room_context["opening_hours"]
+        timezone_name = room_context["timezone"]
         if date_to < date_from or (date_to - date_from).days > 30:
             raise HTTPException(
                 status_code=422,
@@ -1751,13 +1752,13 @@ async def get_builder_availability(
         duration_minutes = service["duration_minutes"]
         buffer_before = service["buffer_before_minutes"]
         buffer_after = service["buffer_after_minutes"]
-        if not agent_context["opening_hours"] or set(agent_context["opening_hours"]) != set(
+        if not opening_hours or set(opening_hours) != set(
             ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
         ):
             raise HTTPException(
                 status_code=409, detail="weekly opening hours are not configured"
             )
-        zone = ZoneInfo(agent_context["timezone"])
+        zone = ZoneInfo(timezone_name)
         range_start = datetime.combine(date_from, datetime.min.time(), tzinfo=zone)
         range_end = datetime.combine(
             date_to + timedelta(days=1), datetime.min.time(), tzinfo=zone
@@ -1785,8 +1786,8 @@ async def get_builder_availability(
             slots = generate_resource_available_slots(
                 resources=eligible_resources,
                 occupied_intervals_by_resource=occupied_by_resource,
-                opening_hours=agent_context["opening_hours"],
-                timezone_name=agent_context["timezone"],
+                opening_hours=opening_hours,
+                timezone_name=timezone_name,
                 date_from=date_from,
                 date_to=date_to,
                 duration_minutes=duration_minutes,
@@ -1830,7 +1831,7 @@ async def get_builder_availability(
     )
     return {
         "available_slots": slots,
-        "timezone": agent_context["timezone"],
+        "timezone": timezone_name,
         "duration_minutes": duration_minutes,
         "service": {"id": service["id"], "name": service["name"]},
         "buffer_before_minutes": buffer_before,
