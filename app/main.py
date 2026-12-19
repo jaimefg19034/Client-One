@@ -1211,6 +1211,8 @@ def _supabase_gateway(request: Request) -> SupabaseGateway:
 _AGENT_REPORT_PRIVATE_KEYS = {
     "caller", "contact", "customer", "person", "personal_data", "phone", "mobile",
     "email", "address", "full_name", "first_name", "last_name", "dni", "document_number",
+    "phone_number", "contact_phone", "contact_email", "contact_name",
+    "customer_name", "customer_phone", "customer_email", "callback_number", "personal_email",
 }
 
 
@@ -1234,7 +1236,7 @@ def _sanitize_agent_report_results(value: Any, *, depth: int = 0) -> Any:
             if (safe := _sanitize_agent_report_results(item, depth=depth + 1)) is not None
         ]
     if isinstance(value, str):
-        return value[:1000]
+        return (_redact_agent_report_summary(value) or "")[:1000]
     if value is None or isinstance(value, (bool, int, float)):
         return value
     return None
