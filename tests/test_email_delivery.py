@@ -28,6 +28,7 @@ def test_email_settings_require_explicit_complete_configuration():
 
 @pytest.mark.parametrize("url", [
     "http://app.example.test",
+    "ftp://localhost:5173",
     "https://user:pass@app.example.test",
     "https://app.example.test?next=evil",
     "https://app.example.test#fragment",
