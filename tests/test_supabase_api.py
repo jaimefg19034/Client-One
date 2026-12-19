@@ -4,6 +4,9 @@ from app.main import app
 
 
 class FakeSupabase:
+    async def close(self):
+        return None
+
     async def sign_up(self, email, password):
         return {"id": "user-1", "email": email}
 
