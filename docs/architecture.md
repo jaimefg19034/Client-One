@@ -43,19 +43,19 @@ These are backend capabilities, not a completed voice integration. The Alex agen
 
 ## Authentication foundation and production gate
 
-The current code now includes an account/owner registration service, scrypt password hashes, opaque random bearer sessions stored only as SHA-256 hashes, 12-hour expiry, server-side session revocation, and an authenticated password-change endpoint that rotates all sessions atomically. Registration creates the company, owner membership and first session in one database transaction. The API supports explicit logout and prunes sessions expired or revoked for more than 30 days at startup, while preserving active sessions.
-
-These are service-layer foundations plus a private password-change operation. There are deliberately no public signup/login routes yet. The first private profile routes now use the session service and check tenant membership/role on every request. Before exposing public signup/login, add email verification, rate limiting and abuse controls, secure cookie/CSRF strategy for browser sessions, session rotation and recovery flows, and audit events. Extend the same authorization pattern to every new endpoint.
+The code in this section describes the legacy SQLite v1 identity/session service only. It retains scrypt password hashes, opaque bearer sessions stored as SHA-256 hashes, 12-hour expiry and server-side revocation for local compatibility. The dashboard's current sign-in flow is Supabase Auth v2, documented below; do not mix the two token formats.
 
 The API response middleware also applies `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, a strict referrer policy, a conservative permissions policy and `Cross-Origin-Opener-Policy`. Private API, internal agent and webhook responses are explicitly non-cacheable. These are defence-in-depth controls, not a substitute for HTTPS, deployment-level security headers, authorization or rate limiting.
 
-Before exposing customer data:
-1. Continue resolving tenant scope from the authenticated identity and selected membership, never from an arbitrary client-supplied tenant ID.
-2. Enforce and test role-based authorization for every read and write; the initial profile endpoints are only the first implementation.
-3. Move production data to PostgreSQL with versioned migrations and tenant isolation tests.
-4. Configure secrets, webhook signatures, rate limits, audit logs, backups and restore drills.
-5. Add retention and deletion controls for personal data, plus GDPR/LOPDGDD review.
-6. Run end-to-end tests for voice intake, persistence, retries and failure messaging.
+Before production:
+1. Test RLS and role enforcement with real users from at least two separate companies.
+2. Move LiveKit room bindings, webhooks, dispatch and call reports to PostgreSQL.
+3. Implement a Supabase-aware automation worker for the PostgreSQL outbox.
+4. Configure Auth redirect allow-lists and reliable SMTP before enabling public signup.
+5. Move browser tokens to HttpOnly/Secure/SameSite cookies with CSRF protection.
+6. Configure distributed rate limiting, audit logs, backups and restore drills.
+7. Add retention/deletion controls and GDPR/LOPDGDD review.
+8. Run end-to-end voice, concurrency, retry and failure-message tests.
 
 ## Account verification and recovery tokens
 
