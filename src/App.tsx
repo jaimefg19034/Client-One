@@ -308,7 +308,9 @@ function App() {
         } else if (modal === 'service') {
           const duration = Number(draft.duration_minutes);
           if (!String(draft.name || '').trim() || !Number.isFinite(duration) || duration < 5) throw new Error('Indica un servicio y una duración válida de al menos 5 minutos.');
-          setServices(current => [{ id: demoId('SV'), name: String(draft.name).trim(), description: draft.description || '', duration_minutes: duration, buffer_before_minutes: Number(draft.buffer_before_minutes || 0), buffer_after_minutes: Number(draft.buffer_after_minutes || 0), active: true }, ...current]);
+          const values = { name: String(draft.name).trim(), description: draft.description || '', duration_minutes: duration, buffer_before_minutes: Number(draft.buffer_before_minutes || 0), buffer_after_minutes: Number(draft.buffer_after_minutes || 0) };
+          if (draft.id) setServices(current => current.map(item => getId(item) === String(draft.id) ? { ...item, ...values } : item));
+          else setServices(current => [{ id: demoId('SV'), ...values, active: true }, ...current]);
         } else if (modal === 'appointment') {
           const start = new Date(draft.starts_at);
           const duration = Number(draft.duration_minutes || 60);
@@ -325,7 +327,9 @@ function App() {
       } else if (modal === 'contact') {
         await api(config, path('/contacts'), { method: 'POST', body: JSON.stringify({ display_name: draft.display_name, phone: draft.phone || null, email: draft.email || null }) });
       } else if (modal === 'service') {
-        await api(config, path('/services'), { method: 'POST', body: JSON.stringify({ name: draft.name, description: draft.description || null, duration_minutes: Number(draft.duration_minutes), buffer_before_minutes: Number(draft.buffer_before_minutes || 0), buffer_after_minutes: Number(draft.buffer_after_minutes || 0) }) });
+        const payload = { name: String(draft.name).trim(), description: draft.description || null, duration_minutes: Number(draft.duration_minutes), buffer_before_minutes: Number(draft.buffer_before_minutes || 0), buffer_after_minutes: Number(draft.buffer_after_minutes || 0) };
+        if (draft.id) await api(config, path('/services/' + encodeURIComponent(String(draft.id))), { method: 'PATCH', body: JSON.stringify(payload) });
+        else await api(config, path('/services'), { method: 'POST', body: JSON.stringify(payload) });
       } else if (modal === 'appointment') {
         const start = new Date(draft.starts_at);
         const end = new Date(start.getTime() + Number(draft.duration_minutes || 60) * 60000);
@@ -428,7 +432,12 @@ function App() {
           try { await api(config, path('/profile'), {method:'PATCH', body:JSON.stringify(values)}); await loadData(); notify('Perfil de empresa actualizado.'); }
           catch(e) { notify(e instanceof Error ? e.message : 'No se pudo guardar.'); }
         }}/>}
-        {page === 'services' && <Services items={services} onCreate={() => {setDraft({duration_minutes:60,buffer_before_minutes:0,buffer_after_minutes:0});setModal('service')}} connected={connected}/>}
+        {page === 'services' && <Services items={services} onCreate={() => {setDraft({duration_minutes:60,buffer_before_minutes:0,buffer_after_minutes:0});setModal('service')}} onEdit={(item) => {setDraft({id:getId(item),name:item.name,description:item.description || '',duration_minutes:item.duration_minutes,buffer_before_minutes:item.buffer_before_minutes || 0,buffer_after_minutes:item.buffer_after_minutes || 0});setModal('service')}} onToggle={async (item) => {
+          const active = item.active === false;
+          if (!connected) { setServices(current => current.map(service => getId(service) === getId(item) ? {...service,active} : service)); notify('Estado actualizado solo en esta vista previa.'); return; }
+          try { await api(config,path('/services/'+encodeURIComponent(getId(item))),{method:'PATCH',body:JSON.stringify({active})}); await loadData(); notify(active?'Servicio activado.':'Servicio desactivado.'); }
+          catch(e) { notify(e instanceof Error ? e.message : 'No se pudo actualizar el servicio.'); }
+        }} connected={connected}/>} 
         {page === 'team' && <Team connected={connected}/>}
         {page === 'automations' && <Automations connected={connected}/>}
         {page === 'settings' && <Settings profile={profile} connected={connected} config={config} onConnect={() => setModal('connect')} onDisconnect={signOut} onSave={async (values) => {
@@ -440,7 +449,7 @@ function App() {
       </div>
     </main>
 
-    {modal && <Modal title={modal === 'connect' ? 'Conectar espacio de trabajo' : modal === 'request' ? 'Nueva solicitud' : modal === 'contact' ? 'Nuevo contacto' : modal === 'service' ? 'Crear servicio' : 'Programar cita'} onClose={() => {setModal(null);setDraft({})}}>
+    {modal && <Modal title={modal === 'connect' ? 'Conectar espacio de trabajo' : modal === 'request' ? 'Nueva solicitud' : modal === 'contact' ? 'Nuevo contacto' : modal === 'service' ? (draft.id ? 'Editar servicio' : 'Crear servicio') : 'Programar cita'} onClose={() => {setModal(null);setDraft({})}}>
       {modal === 'connect' ? <div className="form-stack">
         <div className="modal-intro"><div className="modal-icon"><ShieldCheck size={20}/></div><p>Conecta tu espacio con una instancia de Client One API. El token se guarda únicamente en la sesión de este navegador.</p></div>
         <Field label="URL de la API"><input value={config.baseUrl} onChange={e => setConfig({...config,baseUrl:e.target.value})} placeholder="http://127.0.0.1:8000"/></Field>
@@ -585,8 +594,8 @@ function Assistant({profile,connected,livekitStatus,config,tenantId,onFinished,o
 <Button onClick={()=>void onSave({sector,tone,language,assistant_name:assistantName.trim(),greeting,special_instructions:specialInstructions,after_hours_message:afterHoursMessage,public_phone:phone||null,...(scheduleConfigured?{opening_hours:openingHours}:{})})}>Guardar configuración <Check size={15}/></Button>{!connected&&<small className="muted-copy">Conecta una sesión válida para guardar cambios.</small>}</div></div></div></>;
 }
 
-function Services({items,onCreate,connected}:{items:RecordItem[];onCreate:()=>void;connected:boolean}) {
-  return <><PageHeading eyebrow="CONFIGURACIÓN / CATÁLOGO" title="Servicios" description="Define qué ofrece tu empresa y cuánto tiempo necesita cada trabajo." action={<Button onClick={onCreate}><Plus size={16}/> Nuevo servicio</Button>}/><div className="service-grid">{items.map(x=><div className="service-card" key={getId(x)}><div className="service-icon"><Wrench size={19}/></div><div className="service-card-top"><span className="service-code">{getId(x)}</span><Status value={x.active===false?'inactive':'active'}/></div><h3>{x.name}</h3><p>{x.description || 'Sin descripción adicional.'}</p><div className="service-stats"><div><Clock3 size={14}/><b>{x.duration_minutes} min</b><small>Duración</small></div><div><ArrowDownRight size={14}/><b>{x.buffer_before_minutes || 0} min</b><small>Preparación</small></div><div><ArrowUpRight size={14}/><b>{x.buffer_after_minutes || 0} min</b><small>Cierre</small></div></div></div>)}</div>{!items.length&&<Empty icon={Wrench} title="Tu catálogo está vacío" description="Crea servicios para que el agente pueda informar y consultar disponibilidad." action={<Button onClick={onCreate}><Plus size={15}/> Crear primer servicio</Button>}/>}<div className="inline-note"><ShieldCheck size={15}/> La duración y los márgenes se aplican en el cálculo de disponibilidad del backend. {connected?'Catálogo sincronizado.':'Conecta la API para gestionar servicios reales.'}</div></>;
+function Services({items,onCreate,onEdit,onToggle,connected}:{items:RecordItem[];onCreate:()=>void;onEdit:(item:RecordItem)=>void;onToggle:(item:RecordItem)=>void;connected:boolean}) {
+  return <><PageHeading eyebrow="CONFIGURACIÓN / CATÁLOGO" title="Servicios" description="Define qué ofrece tu empresa y cuánto tiempo necesita cada trabajo." action={<Button onClick={onCreate}><Plus size={16}/> Nuevo servicio</Button>}/><div className="service-grid">{items.map(x=><div className="service-card" key={getId(x)}><div className="service-icon"><Wrench size={19}/></div><div className="service-card-top"><span className="service-code">{getId(x)}</span><Status value={x.active===false?'inactive':'active'}/></div><h3>{x.name}</h3><p>{x.description || 'Sin descripción adicional.'}</p><div className="service-stats"><div><Clock3 size={14}/><b>{x.duration_minutes} min</b><small>Duración</small></div><div><ArrowDownRight size={14}/><b>{x.buffer_before_minutes || 0} min</b><small>Preparación</small></div><div><ArrowUpRight size={14}/><b>{x.buffer_after_minutes || 0} min</b><small>Cierre</small></div></div><div className="service-actions"><button type="button" className="secondary-button" onClick={()=>onEdit(x)} aria-label={'Editar '+x.name}>Editar</button><button type="button" className="quiet-button" onClick={()=>onToggle(x)}>{x.active===false?'Activar':'Desactivar'}</button></div></div>)}</div>{!items.length&&<Empty icon={Wrench} title="Tu catálogo está vacío" description="Crea servicios para que el agente pueda informar y consultar disponibilidad." action={<Button onClick={onCreate}><Plus size={15}/> Crear primer servicio</Button>}/>}<div className="inline-note"><ShieldCheck size={15}/> La duración y los márgenes se aplican en el cálculo de disponibilidad del backend. {connected?'Catálogo sincronizado.':'Conecta la API para gestionar servicios reales.'}</div></>;
 }
 
 function Team({connected}:{connected:boolean}) {
