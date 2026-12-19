@@ -11,13 +11,23 @@ class FakeSupabase:
         return {"id": "user-1", "email": email}
 
     async def sign_in(self, email, password):
-        return {
-            "access_token": "supabase-access-token",
-            "refresh_token": "supabase-refresh-token",
-            "expires_in": 3600,
-            "token_type": "bearer",
-            "user": {"id": "user-1", "email": email},
-        }
+        if password == "current-password":
+            return {
+                "access_token": "new-access-token",
+                "refresh_token": "new-refresh-token",
+                "expires_in": 3600,
+                "user": {"id": "user-1", "email": email},
+            }
+        if password == "correct-horse-battery-123":
+            return {
+                "access_token": "supabase-access-token",
+                "refresh_token": "supabase-refresh-token",
+                "expires_in": 3600,
+                "token_type": "bearer",
+                "user": {"id": "user-1", "email": email},
+            }
+        from app.supabase_gateway import SupabaseAuthError
+        raise SupabaseAuthError("invalid or expired authentication", 401)
 
     async def refresh(self, refresh_token):
         return {
@@ -34,16 +44,6 @@ class FakeSupabase:
     async def update_password(self, access_token, password):
         self.updated_password = password
 
-    async def sign_in(self, email, password):
-        if password != "current-password":
-            from app.supabase_gateway import SupabaseAuthError
-            raise SupabaseAuthError("invalid or expired authentication", 401)
-        return {
-            "access_token": "new-access-token",
-            "refresh_token": "new-refresh-token",
-            "expires_in": 3600,
-            "user": {"id": "user-1", "email": email},
-        }
 
     async def recover(self, email):
         self.recovered = email
