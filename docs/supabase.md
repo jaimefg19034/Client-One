@@ -11,7 +11,7 @@
 ## Arquitectura
 Supabase es la base PostgreSQL y el proveedor de identidad previsto para producción. Supabase Auth gestiona identidades, verificación de correo, restablecimiento y sesiones. `memberships` es la fuente de autorización por empresa; nunca se toman roles desde `user_metadata`. Cada tabla de negocio lleva `tenant_id` y RLS aplica aislamiento por pertenencia y rol.
 
-El frontend nunca recibe una clave secreta. La publishable key puede estar en el navegador cuando se integre el SDK; una secret/service-role key solo podrá existir en el backend como variable de entorno. El backend actual conserva SQLite como adaptador de desarrollo hasta que se complete y verifique la sustitución de persistencia; la creación del esquema Supabase no implica que la API ya esté usando PostgreSQL.
+El frontend nunca recibe una clave secreta. La publishable key puede estar en el navegador cuando se integre el SDK; una secret/service-role key solo podrá existir en el backend como variable de entorno. El backend mantiene SQLite para las rutas de negocio v1 y desarrollo local. Se ha añadido una pasarela v2 que valida usuarios con Supabase Auth y realiza llamadas PostgREST con el JWT del usuario y la publishable key, por lo que PostgreSQL aplica RLS. El dashboard actual aún consume v1; no se ha hecho un cambio parcial ni un shadow-write que pueda desincronizar ambas bases.
 
 ## Esquema creado
 - Identidad/perfiles: `user_profiles` enlazada a `auth.users`.
@@ -45,6 +45,17 @@ La última revisión de Advisors devolvió cero avisos de severidad warning/crit
 
 ## Estado de Advisors tras el endurecimiento
 Se corrigieron los solapamientos de políticas, se añadieron índices para las claves foráneas detectadas y se añadió clave primaria a la outbox. El último hallazgo pendiente era un solapamiento de políticas de inserción en `memberships`; se consolidó en una política única. Repetir Advisors tras esta migración para confirmar el estado final.
+
+## Autenticación v2 implementada
+- Pasarela asíncrona `app/supabase_gateway.py`, sin aceptar claves secret/service-role.
+- Endpoints de registro (opt-in), login, refresh, logout, recuperación y cambio de contraseña.
+- Verificación de identidad con `GET /auth/v1/user`; no se confía en claims de `user_metadata`.
+- Listado de empresas mediante RPC RLS-protegida y creación atómica mediante `SECURITY INVOKER`.
+- Rate limits por IP y por hash de email para endpoints públicos; el limitador actual usa SQLite y debe migrarse a un store compartido antes de escalar.
+- Tests unitarios con transporte HTTP simulado y tests API con cliente Supabase falso.
+- Signup permanece desactivado por defecto. El proyecto aún requiere configuración de Site URL/redirect allow-list y verificación de correo/SMTP en Auth antes de habilitarlo.
+
+**Importante:** `/api/v2/*` ya usa Supabase Auth y Postgres para identidad y onboarding; `/api/v1/*` sigue con sesiones SQLite y datos operativos SQLite. No son intercambiables todavía.
 
 ## Límites pendientes
 1. El backend FastAPI sigue usando SQLite; falta implementar el adaptador PostgreSQL/Supabase y migrar las operaciones transaccionales.
