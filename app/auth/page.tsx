@@ -58,6 +58,8 @@ function slugFromName(value: string) {
 export default function AuthPage() {
   const [mode, setMode] = useState<'login' | 'signup' | 'recover' | 'organization' | 'choose' | 'complete-recovery'>('login');
   const [apiUrl, setApiUrl] = useState('');
+  const [apiCheck, setApiCheck] = useState<'idle' | 'checking' | 'ready' | 'error'>('idle');
+  const [apiCheckMessage, setApiCheckMessage] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -114,6 +116,43 @@ export default function AuthPage() {
   }, []);
 
   const canSubmit = useMemo(() => !busy && apiUrl.trim().length > 0, [busy, apiUrl]);
+
+  async function checkApiConnection() {
+    if (apiCheck === 'checking') return;
+    setApiCheck('checking');
+    setApiCheckMessage('');
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 9000);
+    try {
+      const base = normalizeApiUrl(apiUrl);
+      const response = await fetch(base + '/health/ready', {
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+        cache: 'no-store',
+        signal: controller.signal,
+      });
+      const payload = await response.json().catch(() => null);
+      if (response.ok && payload?.status === 'ready') {
+        setApiCheck('ready');
+        setApiCheckMessage('Conexión correcta. La API y su base de datos están disponibles.');
+      } else if (response.status === 503) {
+        setApiCheck('error');
+        setApiCheckMessage('La API responde, pero todavía no está preparada. Revisa la conexión con la base de datos.');
+      } else {
+        setApiCheck('error');
+        setApiCheckMessage('La dirección responde, pero no es una API Client One lista para utilizar.');
+      }
+    } catch (cause) {
+      setApiCheck('error');
+      setApiCheckMessage(cause instanceof Error && cause.name === 'AbortError'
+        ? 'La comprobación ha agotado el tiempo de espera.'
+        : cause instanceof Error && cause.message.includes('URL válida')
+          ? cause.message
+          : 'No se pudo acceder. Comprueba la URL, que el backend esté activo y que CORS permita este sitio.');
+    } finally {
+      window.clearTimeout(timeout);
+    }
+  }
 
   function chooseOrganization(org: Organization, token = session?.access_token || '', base = apiUrl) {
     if (!token || !org?.id) return;
@@ -228,7 +267,7 @@ export default function AuthPage() {
         </>}
         {error && <div className="auth-alert auth-alert-error" role="alert">{error}</div>}
         {notice && <div className="auth-alert auth-alert-success" role="status"><CheckCircle2 size={16}/>{notice}</div>}
-        <div className="auth-api-config"><label htmlFor="auth-api">Conexión segura con Client One API</label><input id="auth-api" value={apiUrl} onChange={e => setApiUrl(e.target.value)} placeholder="https://api.tu-dominio.com" inputMode="url" autoCapitalize="none" spellCheck={false}/><small>La dirección se guarda en este dispositivo. Las credenciales nunca se guardan en la URL.</small></div>
+        <div className="auth-api-config"><label htmlFor="auth-api">Conexión segura con Client One API</label><input id="auth-api" value={apiUrl} onChange={e => { setApiUrl(e.target.value); setApiCheck('idle'); setApiCheckMessage(''); }} placeholder="https://api.tu-dominio.com" inputMode="url" autoCapitalize="none" spellCheck={false}/><small>Introduce la URL pública del backend, no la de Supabase ni la de esta web. Se guarda solo en este dispositivo.</small><button type="button" className="auth-text-button auth-api-check" onClick={checkApiConnection} disabled={!apiUrl.trim() || apiCheck === 'checking'}>{apiCheck === 'checking' ? <LoaderCircle className="auth-spin" size={14}/> : <ShieldCheck size={14}/>} {apiCheck === 'checking' ? 'Comprobando conexión…' : 'Comprobar API y base de datos'}</button>{apiCheckMessage && <small className={apiCheck === 'ready' ? 'auth-api-status is-ready' : 'auth-api-status is-error'} role="status" aria-live="polite">{apiCheckMessage}</small>}</div>
         <div className="auth-card-footer"><ShieldCheck size={13}/> Sesiones verificadas por Supabase Auth</div>
       </section>
     </div>
