@@ -549,6 +549,44 @@ class ClientOneStore:
             "organizations": [dict(row) for row in memberships],
         }
 
+    def change_password(
+        self, *, user_id: str, current_access_token: str,
+        current_password: str, new_password: str,
+    ) -> dict[str, Any]:
+        """Verify the current password, rotate the current session and revoke all others."""
+        new_hash = self._hash_password(new_password)
+        if not isinstance(current_access_token, str) or not 1 <= len(current_access_token) <= 256:
+            raise AuthenticationError("invalid or expired session")
+        if not isinstance(current_password, str) or not 1 <= len(current_password) <= 1024:
+            raise AuthenticationError("current password is incorrect")
+        current_hash = hashlib.sha256(current_access_token.encode()).hexdigest()
+        new_token = secrets.token_urlsafe(32)
+        new_token_hash = hashlib.sha256(new_token.encode()).hexdigest()
+        now = datetime.now(timezone.utc)
+        now_text = now.isoformat()
+        expires = (now + timedelta(hours=12)).isoformat()
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute(
+                """SELECT u.password_hash,s.id AS session_id
+                   FROM users u JOIN auth_sessions s ON s.user_id=u.id
+                   WHERE u.id=? AND s.token_hash=? AND s.revoked_at IS NULL AND s.expires_at>?""",
+                (user_id, current_hash, now_text),
+            ).fetchone()
+            if row is None or not self._verify_password(current_password, row["password_hash"]):
+                raise AuthenticationError("current password is incorrect")
+            db.execute("UPDATE users SET password_hash=? WHERE id=?", (new_hash, user_id))
+            db.execute(
+                "UPDATE auth_sessions SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL",
+                (now_text, user_id),
+            )
+            db.execute(
+                """INSERT INTO auth_sessions(id,user_id,token_hash,created_at,expires_at)
+                   VALUES(?,?,?,?,?)""",
+                (_id(), user_id, new_token_hash, now_text, expires),
+            )
+        return {"access_token": new_token, "token_type": "bearer", "expires_at": expires}
+
     def issue_email_verification_token(
         self, user_id: str, *, ttl_minutes: int = 30
     ) -> str:
