@@ -282,7 +282,20 @@ class ClientOneStore:
 
                 -- Transactional outbox: integrations consume events only after a
                 -- business transaction has committed. Payloads intentionally avoid PII.
-                CREATE TABLE IF NOT EXISTS automation_events (
+                CREATE TABLE IF NOT EXISTS livekit_tool_events (
+                id TEXT PRIMARY KEY,
+                tenant_id TEXT NOT NULL,
+                call_id TEXT NOT NULL,
+                tool_name TEXT NOT NULL,
+                outcome TEXT NOT NULL,
+                summary_json TEXT NOT NULL DEFAULT '{}',
+                created_at TEXT NOT NULL,
+                FOREIGN KEY (call_id, tenant_id) REFERENCES calls(id, tenant_id)
+                    ON DELETE CASCADE
+            );
+            CREATE INDEX IF NOT EXISTS idx_livekit_tool_events_call
+                ON livekit_tool_events(tenant_id, call_id, created_at);
+            CREATE TABLE IF NOT EXISTS automation_events (
                     id TEXT NOT NULL,
                     tenant_id TEXT NOT NULL,
                     event_type TEXT NOT NULL,
@@ -1174,6 +1187,57 @@ class ClientOneStore:
             ).fetchone()
         return self._decode_call_row(row)
 
+    def record_livekit_tool_event(
+        self, room_name: str, *, tool_name: str, outcome: str,
+        summary: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Record a minimal, PII-free audit event for a successful/negative agent tool result."""
+        allowed_tools = {
+            "business_context", "contact_lookup", "contact_confirmation",
+            "contact_capture", "availability_lookup",
+        }
+        allowed_outcomes = {"success", "not_found", "ambiguous", "no_availability"}
+        if tool_name not in allowed_tools or outcome not in allowed_outcomes:
+            raise ValueError("unsupported agent tool audit event")
+        safe_summary: dict[str, Any] = {}
+        for key, value in (summary or {}).items():
+            if key not in {"service_id", "slots_returned", "contact_linked", "contact_created"}:
+                continue
+            if key == "service_id":
+                if isinstance(value, str) and 0 < len(value) <= 64:
+                    safe_summary[key] = value
+            elif key == "slots_returned":
+                if isinstance(value, int) and not isinstance(value, bool):
+                    safe_summary[key] = max(0, min(value, 20))
+            elif isinstance(value, bool):
+                safe_summary[key] = value
+        encoded = json.dumps(safe_summary, sort_keys=True, separators=(",", ":"))
+        clean_room = room_name.strip()
+        if not clean_room or len(clean_room) > 128:
+            raise ValueError("invalid room name")
+        now = _now()
+        event_id = str(uuid.uuid4())
+        with self._connect() as db:
+            binding = db.execute(
+                """SELECT b.tenant_id,b.call_id,c.outcome AS call_outcome
+                   FROM livekit_room_bindings b
+                   JOIN calls c ON c.id=b.call_id AND c.tenant_id=b.tenant_id
+                   WHERE b.room_name=?""",
+                (clean_room,),
+            ).fetchone()
+            if binding is None:
+                raise NotFoundError("LiveKit room is not mapped")
+            if binding["call_outcome"] != "in_progress":
+                raise ConflictError("call is no longer active")
+            db.execute(
+                """INSERT INTO livekit_tool_events
+                   (id,tenant_id,call_id,tool_name,outcome,summary_json,created_at)
+                   VALUES (?,?,?,?,?,?,?)""",
+                (event_id,binding["tenant_id"],binding["call_id"],tool_name,
+                 outcome,encoded,now),
+            )
+        return {"id": event_id, "tool_name": tool_name, "outcome": outcome, "created_at": now}
+
     @staticmethod
     def _attach_call_activity(
         db: sqlite3.Connection, tenant_id: str, calls: list[dict[str, Any]]
@@ -1191,6 +1255,14 @@ class ClientOneStore:
                 WHERE tenant_id=? AND call_id IN ({placeholders})""",
             (tenant_id, *call_ids),
         ).fetchall()
+        tool_rows = db.execute(
+            f"""SELECT id,call_id,'agent_tool' AS kind,tool_name AS label,
+                       outcome AS status,summary_json AS description,created_at,
+                       NULL AS starts_at,NULL AS ends_at
+                FROM livekit_tool_events
+                WHERE tenant_id=? AND call_id IN ({placeholders})""",
+            (tenant_id, *call_ids),
+        ).fetchall()
         appointment_rows = db.execute(
             f"""SELECT id,call_id,'appointment' AS kind,service_name AS label,
                        notes AS description,status,NULL AS urgency,created_at,
@@ -1200,8 +1272,13 @@ class ClientOneStore:
             (tenant_id, *call_ids),
         ).fetchall()
         grouped: dict[str, list[dict[str, Any]]] = {call_id: [] for call_id in call_ids}
-        for row in (*request_rows, *appointment_rows):
+        for row in (*request_rows, *appointment_rows, *tool_rows):
             item = dict(row)
+            if item.get("kind") == "agent_tool":
+                try:
+                    item["description"] = json.loads(item["description"] or "{}")
+                except (TypeError, ValueError):
+                    item["description"] = {}
             call_id = item.pop("call_id")
             grouped.setdefault(call_id, []).append(item)
         for call in calls:
