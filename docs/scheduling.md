@@ -126,3 +126,8 @@ The allocator prefers the eligible resource with the fewest currently scheduled 
 
 
 Resource assignment is currently one schedulable unit per appointment. A service that simultaneously requires a technician plus a vehicle or room cannot yet reserve that combination as a multi-resource bundle. To model a room or vehicle today, explicitly include it as an eligible alternative for that service; do not treat that as a guarantee that a technician is also reserved. Multi-resource requirements and atomic bundle allocation remain a separate future feature.
+
+
+## Supabase PostgreSQL allocator
+
+The dashboard's v2 appointment API uses the PostgreSQL `create_appointment`, `reschedule_appointment` and `cancel_appointment` RPCs. Creation is transaction-scoped, uses a tenant/resource advisory lock, picks the least-loaded active eligible technician, honors service buffers and relies on GiST exclusion constraints as a final concurrency guard. If no active technician exists, the allocator uses a tenant-wide unassigned capacity mode; if technicians exist but none is free/eligible, it rejects the booking. Rescheduling preserves the original duration and the same resource; conflicting changes are rejected by the exclusion constraint. The current allocator does not yet evaluate individual working hours, holidays, travel time or calendar exceptions.
