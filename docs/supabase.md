@@ -23,7 +23,7 @@ El dashboard ya utiliza `/api/v2/*` para:
 - Catálogo de servicios.
 - Agenda: listar, crear, reprogramar y cancelar citas.
 
-Las rutas antiguas `/api/v1/*` siguen disponibles para compatibilidad/desarrollo local, pero no se deben mezclar sus tokens SQLite con sesiones Supabase. Los webhooks y la integración interna de LiveKit todavía dependen de la persistencia SQLite; no se ha conectado LiveKit Cloud al almacenamiento Supabase.
+Las rutas antiguas `/api/v1/*` siguen disponibles para compatibilidad/desarrollo local, pero no se deben mezclar sus tokens SQLite con sesiones Supabase. La integración interna de LiveKit ya dispone de RPCs PostgreSQL para crear el vínculo de sala, cargar contexto, capturar y confirmar contactos, registrar solicitudes, reservar citas, auditar herramientas, procesar webhooks y guardar informes de fin de llamada. La API v2 de creación de sesiones y los endpoints Builder utilizan ese puente cuando `SUPABASE_SECRET_KEY` está configurada. Sin esa clave, la integración devuelve no disponible en lugar de escribir silenciosamente en SQLite. El canal HMAC legado permanece para compatibilidad con el worker anterior.
 
 ## Esquema
 
@@ -67,7 +67,7 @@ CLIENT_ONE_PUBLIC_SIGNUP_ENABLED=false
 CLIENT_ONE_APP_URL=https://jaimefg19034.github.io/Client-One
 CLIENT_ONE_CORS_ORIGINS=https://jaimefg19034.github.io
 
-# Solo si se ejecuta el worker PostgreSQL, en un entorno backend aislado:
+# Solo en backend/worker; habilita el puente LiveKit y el worker PostgreSQL:
 SUPABASE_SECRET_KEY=sb_secret_...
 ```
 
@@ -107,7 +107,7 @@ Se comprobó por SQL, usando dos identidades sintéticas dentro de una transacci
 
 1. Configurar Supabase Auth Site URL, Redirect URLs y SMTP real.
 2. Habilitar signup solo después de comprobar el flujo de confirmación/recuperación en el dominio final.
-3. Migrar LiveKit webhooks, room bindings, end-of-call reports y sesiones a PostgreSQL.
+3. Configurar `SUPABASE_SECRET_KEY` en el backend para activar el puente LiveKit; desplegar la API y conectar los endpoints HTTP del Agent Builder con el secreto de herramienta y el nombre de sala por metadatos.
 4. Configurar y arrancar el worker Supabase con una secret key y un webhook reales; validar reintentos y entregas con un receptor de pruebas.
 5. Migrar rate limiting a un almacén compartido para varias instancias.
 6. Incorporar API de disponibilidad, excepciones de calendario y gestión de recursos/equipo.
