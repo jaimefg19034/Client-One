@@ -50,6 +50,7 @@ The session provisioning path writes this mapping before dispatching the agent o
 - `room_finished`: finalize a mapped in-progress call as `completed` once and atomically enqueue `call.completed`. A room closing does not prove a booking or customer notification occurred.
 - `agent_job_pending`: marks the mapped call's agent job as pending; `agent_job_started` marks it running; `agent_job_ended` marks that job attempt as ended. The job ID and `job.state.updated_at` are stored, and older/out-of-order updates are ignored. Only the generic lifecycle state is stored; raw job error text, worker identifiers and agent identifiers are not retained.
 - The Calls view displays the latest known agent lifecycle state. This is webhook-driven and will only populate after the relevant agent job webhook events are enabled in LiveKit Cloud and delivered to the configured HTTPS endpoint.
+- Agent Builder tool activity records privacy-minimized success and failure outcomes for context, contact, availability, service-request and appointment operations. Error events contain only a coarse outcome (`error`, `conflict`, or `invalid_input`), never raw exception text or caller-supplied personal/business content. Audit persistence is best-effort and must not change the result of the underlying reception operation.
 - Other verified room/participant events remain recorded for idempotency but do not change business state. Do not infer caller identity from an arbitrary participant.
 
 ## Privacy and retention
