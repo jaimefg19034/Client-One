@@ -64,7 +64,25 @@ export default function LandingPage() {
     };
   }, []);
   return <div className="landing-shell">
-    <header className="landing-nav-wrap"><nav className="landing-nav" aria-label="Navegación principal">
+    <header className="landing-nav-wrap" onClick={event => {
+      const origin = event.target;
+      if (!(origin instanceof Element)) return;
+      const link = origin.closest<HTMLAnchorElement>('a[href^="#"]');
+      if (!link) return;
+      const href = link.getAttribute('href');
+      if (!href || href.length < 2) return;
+      const target = document.getElementById(decodeURIComponent(href.slice(1)));
+      if (!target) return;
+      event.preventDefault();
+      setMenuOpen(false);
+      window.history.pushState(null, '', href);
+      window.requestAnimationFrame(() => {
+        const nav = document.querySelector('.landing-nav');
+        const navBottom = nav?.getBoundingClientRect().bottom ?? 0;
+        const destination = target.getBoundingClientRect().top + window.scrollY - navBottom - 12;
+        window.scrollTo({ top: Math.max(0, destination), behavior: reduce ? 'auto' : 'smooth' });
+      });
+    }}><nav className="landing-nav" aria-label="Navegación principal">
       <a href="#inicio" className="brand-lockup"><span className="brand-symbol"><Command size={17}/></span><span>CLIENT ONE<small>INTELLIGENT FRONT DESK</small></span></a>
       <div className="nav-links"><a href="#plataforma">Plataforma</a><a href="#experiencia">Cómo funciona</a><a href="#casos-de-uso">Ejemplos</a><a href="#gestion">Qué incluye</a><a href="#planes">Precios</a></div>
       <div className="nav-actions"><a className="nav-login" href="./auth/">Acceder</a><MagneticLink className="nav-cta" href="#plataforma">Ver plataforma <ArrowRight size={13}/></MagneticLink><button type="button" className="mobile-menu" onClick={() => setMenuOpen(v => !v)} aria-label={menuOpen ? 'Cerrar menú' : 'Abrir menú'} aria-expanded={menuOpen} aria-controls="mobile-navigation"><span className="sr-only">{menuOpen ? 'Cerrar menú' : 'Abrir menú'}</span>{menuOpen ? <X size={19} strokeWidth={1.8}/> : <Menu size={20} strokeWidth={1.8}/>}</button></div>
