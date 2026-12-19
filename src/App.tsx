@@ -482,7 +482,7 @@ function App() {
           if(result.expires_in) sessionStorage.setItem('co_expires_at', String(Date.now()+result.expires_in*1000));
           setConfig(nextConfig);
           setConnected(true);
-          notify('Contraseña actualizada. Se han cerrado las demás sesiones.');
+          notify('Contraseña actualizada y sesión renovada.');
         }} onSave={async (values) => {
           if (!connected) { notify('Conecta la API para guardar cambios.'); return; }
           try { await api(config, path('/profile'), {method:'PATCH', body:JSON.stringify(values)}); await loadData(); notify('Configuración guardada.'); }
