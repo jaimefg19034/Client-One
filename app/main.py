@@ -1197,11 +1197,29 @@ async def health() -> dict[str, str]:
 
 @app.get("/health/ready", tags=["system"])
 async def readiness(request: Request) -> dict[str, str]:
-    """Readiness check includes the local persistence adapter."""
+    """Readiness check covers local legacy storage and configured Supabase."""
     store = getattr(request.app.state, "store", None)
     if store is None or not store.ping():
         raise HTTPException(status_code=503, detail="service not ready")
-    return {"status": "ready", "database": "connected"}
+    supabase = getattr(request.app.state, "supabase", None)
+    if supabase is not None:
+        try:
+            await supabase.ping()
+        except SupabaseAuthError as exc:
+            logger.warning("Supabase readiness check failed (%s)", type(exc).__name__)
+            raise HTTPException(status_code=503, detail="database not ready") from exc
+        return {
+            "status": "ready",
+            "database": "connected",
+            "database_provider": "supabase",
+            "legacy_storage": "connected",
+        }
+    return {
+        "status": "ready",
+        "database": "connected",
+        "database_provider": "local",
+        "legacy_storage": "connected",
+    }
 
 
 @app.get("/api/v1", tags=["system"])
