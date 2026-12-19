@@ -37,7 +37,7 @@ The dashboard's core business modules now use the Supabase-backed v2 routes belo
 | POST | `/api/v2/organizations/{tenant_id}/appointments/{appointment_id}/cancel` | Owner/admin/operator |
 | GET | `/api/v2/organizations/{tenant_id}/integrations/livekit` | Returns unverified/not-ready until LiveKit persistence is migrated |
 
-Direct authenticated table writes to `service_requests` and `appointments` are revoked; only the role-checked RPCs can create/change them. Appointment overlap is protected by PostgreSQL exclusion constraints, including service buffers. The Supabase outbox is written transactionally but is not yet consumed by the SQLite worker.
+Direct authenticated table writes to `service_requests` and `appointments` are revoked; only the role-checked RPCs can create/change them. Appointment overlap is protected by PostgreSQL exclusion constraints, including service buffers. The Supabase outbox is written transactionally. A separate PostgreSQL worker is implemented (`python -m app.supabase_automation_worker`) but remains stopped until a server-only `SUPABASE_SECRET_KEY` and signed HTTPS webhook are configured; the SQLite worker does not consume Supabase events.
 
 The legacy `/api/v1/*` routes remain for older local/development workflows and use SQLite sessions. **Do not mix their tokens with Supabase sessions.** The dashboard now uses the v2 route builder. LiveKit room sessions/webhooks and the automation worker still require migration before full production cutover.
 
