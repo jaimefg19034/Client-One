@@ -1515,7 +1515,9 @@ class ClientOneStore:
                 }
                 if any(existing[key] != value for key, value in expected.items()):
                     raise ConflictError("operation id was reused with different request data")
-                return dict(existing)
+                replay = dict(existing)
+                replay["_idempotent_replay"] = True
+                return replay
 
             if binding["outcome"] != "in_progress":
                 raise ConflictError("call is no longer active")
@@ -1574,7 +1576,9 @@ class ClientOneStore:
                 "SELECT * FROM service_requests WHERE id=? AND tenant_id=?",
                 (request_id, binding["tenant_id"]),
             ).fetchone()
-        return dict(row)
+        result = dict(row)
+        result["_idempotent_replay"] = False
+        return result
 
     @staticmethod
     def _normalize_appointment_datetime(value: str | datetime, field_name: str) -> str:
