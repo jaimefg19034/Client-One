@@ -96,7 +96,7 @@ export default function LandingPage() {
     <header className="landing-nav-wrap"><nav className="landing-nav" aria-label="Navegación principal">
       <a href="#inicio" className="brand-lockup"><span className="brand-symbol"><Command size={17}/></span><span>CLIENT ONE<small>INTELLIGENT FRONT DESK</small></span></a>
       <div className="nav-links"><a href="#plataforma">Plataforma</a><a href="#experiencia">Experiencia</a><a href="#planes">Soluciones</a></div>
-      <div className="nav-actions"><a className="nav-login" href="./dashboard/">Acceder</a><MagneticLink className="nav-cta" href="#demo">Solicitar demo <ArrowRight size={13}/></MagneticLink><button className="mobile-menu" onClick={() => setMenuOpen(v => !v)} aria-label={menuOpen ? 'Cerrar menú' : 'Abrir menú'} aria-expanded={menuOpen}><Layers3 size={18}/></button></div>
+      <div className="nav-actions"><a className="nav-login" href="./dashboard/">Acceder</a><MagneticLink className="nav-cta" href="#demo">Probar demo <ArrowRight size={13}/></MagneticLink><button className="mobile-menu" onClick={() => setMenuOpen(v => !v)} aria-label={menuOpen ? 'Cerrar menú' : 'Abrir menú'} aria-expanded={menuOpen}><Layers3 size={18}/></button></div>
     </nav>
     {menuOpen && <div className="landing-nav" style={{ marginTop: 8, minHeight: 0, padding: 18, display: 'grid', gap: 16 }}><a href="#plataforma" onClick={() => setMenuOpen(false)}>Plataforma</a><a href="#experiencia" onClick={() => setMenuOpen(false)}>Experiencia</a><a href="#planes" onClick={() => setMenuOpen(false)}>Soluciones</a><a href="./dashboard/">Acceder al espacio</a></div>}
     </header>
@@ -158,7 +158,7 @@ export default function LandingPage() {
             <Reveal><article className="plan-card"><div className="plan-label">PUNTO DE PARTIDA</div><h3>Recepción inteligente</h3><p>Para empresas que quieren atender mejor cada llamada y no dejar consultas sin gestionar.</p><ul><li><Check size={14}/> Recepcionista IA personalizado</li><li><Check size={14}/> Contexto, servicios y horarios</li><li><Check size={14}/> Registro de llamadas y contactos</li><li><Check size={14}/> Gestión inicial de solicitudes</li></ul><a href="#demo" className="button-secondary">Descubrir la recepción <ArrowRight size={14}/></a></article></Reveal>
             <Reveal><article className="plan-card featured"><div className="plan-label">OPERACIÓN CONECTADA</div><h3>Centro de operaciones</h3><p>Para equipos que necesitan coordinar agenda, solicitudes, recursos y automatizaciones.</p><ul><li><Check size={14}/> Todo lo de Recepción inteligente</li><li><Check size={14}/> Agenda y asignación de recursos</li><li><Check size={14}/> Equipo, seguimiento y automatizaciones</li><li><Check size={14}/> Integraciones según operación</li></ul><MagneticLink href="./dashboard/" className="button-primary">Acceder al espacio <ArrowRight size={14}/></MagneticLink></article></Reveal>
           </div>
-          <div className="contact-strip"><div><h3>Una operación distinta necesita una configuración distinta.</h3><p>La plataforma se adapta al sector, equipo y procesos de cada empresa.</p></div><a href="#demo" className="button-primary">Solicitar una demostración <ArrowRight size={14}/></a></div>
+          <div className="contact-strip"><div><h3>Una operación distinta necesita una configuración distinta.</h3><p>La plataforma se adapta al sector, equipo y procesos de cada empresa.</p></div><a href="#demo" className="button-primary">Probar la experiencia <ArrowRight size={14}/></a></div>
         </div>
       </section>
     </main>
@@ -169,7 +169,7 @@ export default function LandingPage() {
           <div className="footer-brand"><a href="#inicio" className="brand-lockup"><span className="brand-symbol"><Command size={17}/></span><span>CLIENT ONE<small>INTELLIGENT FRONT DESK</small></span></a><p>La recepción inteligente que conecta conversaciones, clientes y operaciones en un único espacio.</p><div className="system-status"><i className="status-dot"/> Plataforma en evolución</div></div>
           <div className="footer-col"><b>Plataforma</b><a href="#plataforma">Capacidades</a><a href="#experiencia">Cómo funciona</a><a href="#demo">Demo interactiva</a></div>
           <div className="footer-col"><b>Producto</b><a href="#planes">Soluciones</a><a href="./dashboard/">Acceder al espacio</a></div>
-          <div className="footer-col"><b>Información</b><a href="#contacto">Contacto comercial</a><a href="#inicio">Volver arriba <ArrowDown size={10} style={{ transform: 'rotate(180deg)', display: 'inline' }}/></a></div>
+          <div className="footer-col"><b>Información</b><a href="#demo">Demo interactiva</a><a href="#inicio">Volver arriba <ArrowDown size={10} style={{ transform: 'rotate(180deg)', display: 'inline' }}/></a></div>
         </div>
         <div className="footer-bottom"><span>© {new Date().getFullYear()} Client One. Todos los derechos reservados.</span><span>Diseñado para operaciones que no se detienen.</span></div>
         <div className="footer-wordmark" aria-hidden="true">CLIENT ONE</div>
