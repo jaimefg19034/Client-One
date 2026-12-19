@@ -30,8 +30,8 @@ function FeatureCard({ icon: Icon, eyebrow, title, copy, className = '', visual 
 function Metrics() {
   const ref = useRef<HTMLDivElement>(null);
   const visible = useInView(ref, { once: true, amount: 0.45 });
-  const items = [{ value: '24/7', label: 'Recepción disponible, también fuera de horario' }, { value: '1', label: 'Flujo conectado desde la llamada hasta la operación' }, { value: '0', label: 'Datos inventados: cada acción depende del sistema' }, { value: '100%', label: 'Contexto y reglas propios de cada empresa' }];
-  return <div className="metric-section"><div className="landing-container"><div className="metric-grid" ref={ref}>{items.map((item, index) => <motion.div className="metric" key={item.value + item.label} initial={{ opacity: 0, y: 18 }} animate={visible ? { opacity: 1, y: 0 } : {}} transition={{ delay: index * 0.12, duration: 0.55 }}><strong>{item.value}</strong><span>{item.label}</span></motion.div>)}</div><p className="metric-note">Capacidades del producto. La disponibilidad efectiva depende de la configuración, los servicios conectados y el plan contratado.</p></div></div>;
+  const items = [{ value: '01', label: 'Recepción inteligente y conversación' }, { value: '02', label: 'Contexto propio de cada empresa' }, { value: '03', label: 'Validación antes de cada acción' }, { value: '04', label: 'Operaciones conectadas en un espacio' }];
+  return <div className="metric-section"><div className="landing-container"><div className="metric-grid" ref={ref}>{items.map((item, index) => <motion.div className="metric" key={item.value + item.label} initial={{ opacity: 0, y: 18 }} animate={visible ? { opacity: 1, y: 0 } : {}} transition={{ delay: index * 0.12, duration: 0.55 }}><strong>{item.value}</strong><span>{item.label}</span></motion.div>)}</div><p className="metric-note">Cuatro capas del producto. Las operaciones reales dependen de la configuración y de las integraciones activas.</p></div></div>;
 }
 
 function DemoTerminal() {
@@ -78,13 +78,13 @@ export default function LandingPage() {
     return () => window.removeEventListener('resize', close);
   }, []);
   return <div className="landing-shell">
-    <div className="landing-nav-wrap"><nav className="landing-nav" aria-label="Navegación principal">
+    <header className="landing-nav-wrap"><nav className="landing-nav" aria-label="Navegación principal">
       <a href="#inicio" className="brand-lockup"><span className="brand-symbol"><Command size={17}/></span><span>CLIENT ONE<small>INTELLIGENT FRONT DESK</small></span></a>
       <div className="nav-links"><a href="#plataforma">Plataforma</a><a href="#experiencia">Experiencia</a><a href="#planes">Soluciones</a></div>
       <div className="nav-actions"><a className="nav-login" href="./dashboard/">Acceder</a><a className="nav-cta" href="#demo">Solicitar demo <ArrowRight size={13}/></a><button className="mobile-menu" onClick={() => setMenuOpen(v => !v)} aria-label={menuOpen ? 'Cerrar menú' : 'Abrir menú'} aria-expanded={menuOpen}><Layers3 size={18}/></button></div>
     </nav>
     {menuOpen && <div className="landing-nav" style={{ marginTop: 8, minHeight: 0, padding: 18, display: 'grid', gap: 16 }}><a href="#plataforma" onClick={() => setMenuOpen(false)}>Plataforma</a><a href="#experiencia" onClick={() => setMenuOpen(false)}>Experiencia</a><a href="#planes" onClick={() => setMenuOpen(false)}>Soluciones</a><a href="/dashboard/">Acceder al espacio</a></div>}
-    </div>
+    </header>
     <main>
       <section className="hero-section" id="inicio">
         <div className="hero-index">SYSTEM 01 / INTELLIGENT OPERATIONS</div>
