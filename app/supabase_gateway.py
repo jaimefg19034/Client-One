@@ -170,6 +170,25 @@ class SupabaseGateway:
     def service_rpc_ready(self) -> bool:
         return bool(self.settings.secret_key)
 
+    async def service_select(self, table_name: str, params: dict[str, str]) -> list[dict[str, Any]]:
+        """Read a small allowlisted set of tables for trusted server workflows."""
+        allowed = {
+            "business_profiles", "service_catalog", "schedulable_resources",
+            "service_resource_eligibility", "appointments", "calendar_exceptions",
+        }
+        if table_name not in allowed:
+            raise SupabaseNotConfigured("table is not available to the internal service")
+        if not self.settings.secret_key:
+            raise SupabaseNotConfigured("SUPABASE_SECRET_KEY is required for internal database reads")
+        result = await self._request(
+            "GET", "/rest/v1/" + table_name,
+            params=params,
+            extra_headers={"apikey": self.settings.secret_key},
+        )
+        if not isinstance(result, list) or any(not isinstance(item, dict) for item in result):
+            raise SupabaseAuthError("database returned an invalid internal query result")
+        return result
+
     async def sign_up(self, email: str, password: str) -> dict[str, Any]:
         body: dict[str, Any] = {"email": email, "password": password}
         params = {"redirect_to": self.settings.app_url + "/auth/confirm"} if self.settings.app_url else None
