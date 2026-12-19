@@ -11,6 +11,50 @@ class FakeSupabaseBusiness:
     async def close(self):
         return None
 
+    @property
+    def service_rpc_ready(self):
+        return True
+
+    async def service_rpc(self, function_name, arguments):
+        self.calls.append(("service_rpc", function_name, arguments))
+        if function_name == "client_one_livekit_get_context":
+            return {
+                "tenant_id": "tenant-1", "call_id": "call-1", "outcome": "in_progress",
+                "organization_name": "Empresa", "sector": "services", "language": "es-ES",
+                "timezone": "Europe/Madrid", "tone": "profesional", "assistant_name": "Alex",
+                "greeting": "", "special_instructions": "", "after_hours_message": "",
+                "opening_hours": {day: [{"start": "09:00", "end": "17:00"}] for day in
+                    ("monday","tuesday","wednesday","thursday","friday","saturday","sunday")},
+                "services": [{"id": "service-1", "name": "Revisión", "duration_minutes": 60,
+                    "buffer_before_minutes": 0, "buffer_after_minutes": 0}],
+                "public_phone": None, "public_address": "", "public_email": "",
+                "website": "", "service_area": "",
+            }
+        if function_name == "client_one_livekit_create_contact":
+            return {"created": True, "linked": True, "contact_id": "contact-1"}
+        if function_name == "client_one_livekit_lookup_contact":
+            return {"found": False, "ambiguous": False}
+        if function_name == "client_one_livekit_confirm_contact":
+            return {"linked": True, "display_name": "Ana", "phone": "+34600111222"}
+        if function_name == "client_one_livekit_create_request":
+            return {"created": True, "already_exists": False, "request_id": "request-1", "status": "new"}
+        if function_name == "client_one_livekit_create_appointment":
+            return {"created": True, "already_exists": False, "appointment_id": "appointment-1",
+                "service_name": "Revisión", "starts_at": "2030-01-02T10:00:00+00:00",
+                "ends_at": "2030-01-02T11:00:00+00:00", "status": "scheduled"}
+        if function_name == "client_one_livekit_record_report":
+            return {"call_id": "call-1", "summary_saved": True, "structured_results_saved": False}
+        if function_name == "client_one_livekit_process_webhook":
+            return {"duplicate": False, "status": "processed"}
+        return True
+
+    async def service_select(self, table, params):
+        self.calls.append(("service_select", table, params))
+        if table == "service_catalog":
+            return [{"id": "service-1", "name": "Revisión", "duration_minutes": 60,
+                "buffer_before_minutes": 0, "buffer_after_minutes": 0}]
+        return []
+
     async def get_user(self, token):
         if token != "access":
             from app.supabase_gateway import SupabaseAuthError
@@ -396,5 +440,117 @@ def test_service_resource_eligibility_rejects_non_uuid_ids(monkeypatch, tmp_path
             json={"resource_ids": ["not-a-uuid"]},
         )
         assert invalid.status_code == 422
+    finally:
+        client.__exit__(None, None, None)
+
+
+def test_v2_livekit_session_uses_supabase_auth_and_server_persistence(monkeypatch, tmp_path):
+    import app.main as main_module
+
+    client, fake = setup_client(monkeypatch, tmp_path, role="owner")
+    monkeypatch.setenv("LIVEKIT_AGENT_NAME", "alex")
+    monkeypatch.setenv("LIVEKIT_URL", "wss://example.livekit.cloud")
+    monkeypatch.setenv("LIVEKIT_API_KEY", "lk-test")
+    monkeypatch.setenv("LIVEKIT_API_SECRET", "lk-secret")
+    async def start_session(gateway, **kwargs):
+        assert gateway is fake
+        assert kwargs["tenant_id"] == "tenant-1"
+        return {"call_id": "call-1", "room_name": "room-1", "server_url": kwargs["livekit_url"],
+            "participant_token": "short-lived", "token_expires_in": 600}
+    monkeypatch.setattr(main_module, "start_supabase_livekit_session", start_session)
+    try:
+        response = client.post(
+            "/api/v2/organizations/tenant-1/livekit/session",
+            headers={"Authorization": "Bearer access"},
+        )
+        assert response.status_code == 201
+        assert response.json()["session"]["room_name"] == "room-1"
+        assert not any(call[0] == "create_livekit_call" for call in fake.calls)
+    finally:
+        client.__exit__(None, None, None)
+
+
+def test_viewer_cannot_start_livekit_session(monkeypatch, tmp_path):
+    client, _ = setup_client(monkeypatch, tmp_path, role="viewer")
+    try:
+        response = client.post(
+            "/api/v2/organizations/tenant-1/livekit/session",
+            headers={"Authorization": "Bearer access"},
+        )
+        assert response.status_code == 403
+    finally:
+        client.__exit__(None, None, None)
+
+
+def test_builder_context_and_request_tools_use_supabase_not_sqlite(monkeypatch, tmp_path):
+    client, fake = setup_client(monkeypatch, tmp_path, role="owner")
+    monkeypatch.setenv("CLIENT_ONE_AGENT_BUILDER_SECRET", "builder-secret-" + "x" * 40)
+    headers = {
+        "Authorization": "Bearer " + "builder-secret-" + "x" * 40,
+        "X-Client-One-Room": "room-1",
+    }
+    try:
+        context = client.get("/internal/v1/livekit/builder/context", headers=headers)
+        assert context.status_code == 200
+        assert context.json()["business_name"] == "Empresa"
+        assert context.json()["services"][0]["id"] == "service-1"
+        assert any(call[0] == "service_rpc" and call[1] == "client_one_livekit_save_context"
+            for call in fake.calls)
+
+        request = client.post("/internal/v1/livekit/builder/requests", headers=headers, json={
+            "category": "Reparación", "description": "Revisar equipo", "urgency": "normal",
+        })
+        assert request.status_code == 201
+        rpc = [call for call in fake.calls if call[0] == "service_rpc" and call[1] == "client_one_livekit_create_request"][-1]
+        assert rpc[2]["p_room_name"] == "room-1"
+        assert rpc[2]["p_idempotency_key"].startswith("builder-")
+        assert not any(call[0] == "insert" for call in fake.calls)
+    finally:
+        client.__exit__(None, None, None)
+
+
+def test_builder_appointment_and_report_are_tenant_room_bound(monkeypatch, tmp_path):
+    client, fake = setup_client(monkeypatch, tmp_path, role="owner")
+    secret = "builder-secret-" + "x" * 40
+    monkeypatch.setenv("CLIENT_ONE_AGENT_BUILDER_SECRET", secret)
+    headers = {"Authorization": "Bearer " + secret, "X-Client-One-Room": "room-1"}
+    try:
+        appointment = client.post("/internal/v1/livekit/builder/appointments", headers=headers, json={
+            "service_id": "00000000-0000-4000-8000-000000000101",
+            "starts_at": "2030-01-02T10:00:00+01:00",
+            "notes": "Avisar antes",
+        })
+        assert appointment.status_code == 201
+        rpc = [call for call in fake.calls if call[0] == "service_rpc" and call[1] == "client_one_livekit_create_appointment"][-1]
+        assert rpc[2]["p_room_name"] == "room-1"
+        assert rpc[2]["p_starts_at"].endswith("+00:00")
+
+        report = client.post("/internal/v1/livekit/builder/report", headers=headers, json={
+            "job_id": "job-1", "room": "room-1",
+            "started_at": "2030-01-02T09:00:00+01:00",
+            "ended_at": "2030-01-02T10:00:00+01:00",
+            "summary": "Consulta completada",
+        })
+        assert report.status_code == 200
+        assert report.json()["call_id"] == "call-1"
+    finally:
+        client.__exit__(None, None, None)
+
+
+def test_builder_availability_reads_supabase_schedule_and_catalogue(monkeypatch, tmp_path):
+    client, fake = setup_client(monkeypatch, tmp_path, role="owner")
+    secret = "builder-secret-" + "x" * 40
+    monkeypatch.setenv("CLIENT_ONE_AGENT_BUILDER_SECRET", secret)
+    headers = {"Authorization": "Bearer " + secret, "X-Client-One-Room": "room-1"}
+    try:
+        response = client.get(
+            "/internal/v1/livekit/builder/availability",
+            headers=headers,
+            params={"date_from": "2030-01-02", "date_to": "2030-01-02", "service_id": "service-1"},
+        )
+        assert response.status_code == 200
+        assert response.json()["duration_minutes"] == 60
+        assert response.json()["booking_confirmation_required"] if "booking_confirmation_required" in response.json() else response.json()["confirmation_required"]
+        assert any(call[0] == "service_select" and call[1] == "service_catalog" for call in fake.calls)
     finally:
         client.__exit__(None, None, None)
