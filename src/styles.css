@@ -544,3 +544,47 @@ button{touch-action:manipulation}
   .mobile-bottom-nav button{min-height:42px}
   .modal-card{max-height:calc(100dvh - env(safe-area-inset-top))!important}
 }
+
+
+/* Final mobile layout constraints — keep every workspace section inside the
+   available width and allow long content to wrap instead of being clipped. */
+@media(max-width:850px){
+  .app-shell{display:block;width:100%;min-width:0;max-width:100%;overflow-x:clip}
+  .main-area{display:block;width:100%;min-width:0;max-width:100%;margin:0!important;overflow-x:clip}
+  .topbar,.topbar-left,.topbar-actions,.breadcrumbs{min-width:0;max-width:100%}
+  .content-wrap{width:100%;min-width:0;max-width:none;margin:0;padding-left:clamp(12px,3.5vw,20px);padding-right:clamp(12px,3.5vw,20px)}
+  .content-wrap>*{min-width:0;max-width:100%}
+  .page-heading,.page-heading>div,.welcome-strip,.welcome-strip>div{min-width:0;max-width:100%}
+  .page-heading h1,.page-heading p,.welcome-strip h1,.welcome-strip p{max-width:100%;overflow-wrap:anywhere}
+  .overview-grid,.lower-grid,.assistant-layout,.settings-layout,.request-grid,.contacts-grid,.service-grid,.resource-grid{grid-template-columns:minmax(0,1fr);min-width:0}
+  .overview-grid>*,.lower-grid>*,.assistant-layout>*,.settings-layout>*,.request-grid>*,.contacts-grid>*,.service-grid>*,.resource-grid>*{min-width:0;max-width:100%}
+  .panel,.metric-card,.request-card,.contact-card,.service-card,.table-panel,.performance-panel,.assistant-panel,.attention-panel,.agenda-panel,.settings-panel{min-width:0;max-width:100%}
+  .panel-heading,.panel-heading>*,.toolbar,.toolbar>*{min-width:0;max-width:100%}
+  .toolbar{display:flex;flex-direction:column;align-items:stretch}
+  .toolbar .search-box{width:100%;min-width:0;max-width:none}
+  .toolbar .filter-tabs{width:100%;min-width:0;max-width:100%;overflow-x:auto}
+  .data-table-wrap{width:100%;max-width:100%;overflow-x:auto;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}
+  .data-table-wrap table{min-width:680px}
+  .appointment-info,.activity-info,.request-owner,.contact-details,.connection-detail{min-width:0}
+  .appointment-info b,.appointment-info small,.activity-info b,.activity-info small,.contact-details span,.connection-detail b{white-space:normal;overflow-wrap:anywhere}
+  .form-stack,.form-grid,.field{min-width:0;max-width:100%}
+  .field input,.field textarea,.field select{width:100%;min-width:0;max-width:100%;font-size:16px}
+  .hours-day{grid-template-columns:52px minmax(0,1fr)}
+  .hours-slot{min-width:0;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) auto;gap:4px}
+  .hours-slot input{width:100%;min-width:0}
+  .modal-backdrop{width:100%;max-width:100%;overflow-y:auto}
+  .modal-card{width:100%!important;max-width:100%!important;min-width:0}
+  .mobile-bottom-nav{left:8px;right:8px;bottom:max(8px,env(safe-area-inset-bottom));width:auto;max-width:calc(100% - 16px);padding:5px 4px;grid-template-columns:repeat(5,minmax(0,1fr));}
+  .mobile-bottom-nav button{min-width:0}
+  .mobile-bottom-nav button span{max-width:100%;white-space:normal;overflow-wrap:anywhere;text-align:center;line-height:1.15}
+  .content-wrap{padding-bottom:calc(112px + env(safe-area-inset-bottom))}
+  .toast{left:10px;right:10px;max-width:none;overflow-wrap:anywhere}
+}
+@media(max-width:380px){
+  .content-wrap{padding-left:10px;padding-right:10px}
+  .mobile-bottom-nav{left:5px;right:5px;max-width:calc(100% - 10px)}
+  .mobile-bottom-nav button{font-size:7px}
+  .hours-day{grid-template-columns:46px minmax(0,1fr)}
+  .hours-slot{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); }
+  .hours-slot .hours-remove{grid-column:1/-1;justify-self:start}
+}
