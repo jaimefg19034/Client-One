@@ -215,6 +215,59 @@ class SupabasePasswordRecoveryUpdate(BaseModel):
     new_password: str = Field(min_length=12, max_length=1024)
 
 
+class ResourceCreateV2(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: str = Field(min_length=1, max_length=120)
+    kind: Literal["technician", "room", "vehicle", "equipment", "capacity"]
+    description: str | None = Field(default=None, max_length=1000)
+
+    @field_validator("name")
+    @classmethod
+    def validate_name(cls, value: str) -> str:
+        value = value.strip()
+        if not value or any(ord(char) < 32 or ord(char) == 127 for char in value):
+            raise ValueError("a valid resource name is required")
+        return value
+
+    @field_validator("description")
+    @classmethod
+    def validate_description(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        if any(ord(char) < 32 and char not in "\\n\\t" or ord(char) == 127 for char in value):
+            raise ValueError("resource description contains control characters")
+        return value or None
+
+
+class ResourceUpdateV2(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    kind: Literal["technician", "room", "vehicle", "equipment", "capacity"] | None = None
+    description: str | None = Field(default=None, max_length=1000)
+    active: bool | None = None
+
+    @field_validator("name")
+    @classmethod
+    def validate_name(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        if not value or any(ord(char) < 32 or ord(char) == 127 for char in value):
+            raise ValueError("a valid resource name is required")
+        return value
+
+    @field_validator("description")
+    @classmethod
+    def validate_description(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        if any(ord(char) < 32 and char not in "\\n\\t" or ord(char) == 127 for char in value):
+            raise ValueError("resource description contains control characters")
+        return value or None
+
+
 class OrganizationCreateV2(BaseModel):
     model_config = ConfigDict(extra="forbid")
     name: str = Field(min_length=1, max_length=160)
@@ -1790,6 +1843,61 @@ async def supabase_cancel_appointment(
     except SupabaseAuthError as exc:
         raise _supabase_error(exc) from exc
     return {"organization": access["membership"], "item": item}
+
+
+@app.get("/api/v2/organizations/{tenant_id}/resources", tags=["supabase-business"])
+async def supabase_list_resources(
+    tenant_id: str,
+    request: Request,
+    access: dict[str, Any] = Depends(supabase_tenant_access),
+) -> dict[str, Any]:
+    try:
+        resources = await _supabase_gateway(request).list_resources(access["token"], tenant_id=tenant_id)
+    except SupabaseAuthError as exc:
+        raise _supabase_error(exc) from exc
+    return {"organization": access["membership"], "items": resources}
+
+
+@app.post("/api/v2/organizations/{tenant_id}/resources", status_code=201, tags=["supabase-business"])
+async def supabase_create_resource(
+    tenant_id: str,
+    payload: ResourceCreateV2,
+    request: Request,
+    access: dict[str, Any] = Depends(supabase_tenant_access),
+) -> dict[str, Any]:
+    if access["membership"]["role"] not in {"owner", "admin"}:
+        raise HTTPException(status_code=403, detail="insufficient permissions")
+    try:
+        resource = await _supabase_gateway(request).create_resource(
+            access["token"], tenant_id=tenant_id, user_id=access["identity"]["user"]["id"],
+            name=payload.name, kind=payload.kind, description=payload.description,
+        )
+    except SupabaseAuthError as exc:
+        raise _supabase_error(exc) from exc
+    return {"resource": resource}
+
+
+@app.patch("/api/v2/organizations/{tenant_id}/resources/{resource_id}", tags=["supabase-business"])
+async def supabase_update_resource(
+    tenant_id: str,
+    resource_id: str,
+    payload: ResourceUpdateV2,
+    request: Request,
+    access: dict[str, Any] = Depends(supabase_tenant_access),
+) -> dict[str, Any]:
+    if access["membership"]["role"] not in {"owner", "admin"}:
+        raise HTTPException(status_code=403, detail="insufficient permissions")
+    values = payload.model_dump(exclude_unset=True)
+    if not values:
+        raise HTTPException(status_code=422, detail="at least one resource field is required")
+    try:
+        resource = await _supabase_gateway(request).update_resource(
+            access["token"], tenant_id=tenant_id, resource_id=resource_id,
+            user_id=access["identity"]["user"]["id"], values=values,
+        )
+    except SupabaseAuthError as exc:
+        raise _supabase_error(exc) from exc
+    return {"resource": resource}
 
 
 @app.get("/api/v2/organizations/{tenant_id}/automation-events", tags=["supabase-business"])
