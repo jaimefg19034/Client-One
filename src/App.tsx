@@ -595,13 +595,15 @@ function Settings({profile,connected,config,onConnect,onDisconnect,onSave}:{prof
 function Field({label,children}:{label:string;children:any}) { return <label className="field"><span>{label}</span>{children}</label>; }
 function Modal({title,children,onClose}:{title:string;children:any;onClose:()=>void}) {
   const dialogRef = useRef<HTMLDivElement | null>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
   useEffect(() => {
     const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const dialog = dialogRef.current;
     const focusable = () => dialog?.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])');
     (focusable()?.[0] || dialog)?.focus();
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') { event.preventDefault(); onClose(); return; }
+      if (event.key === 'Escape') { event.preventDefault(); onCloseRef.current(); return; }
       if (event.key !== 'Tab') return;
       const items = Array.from(focusable() || []);
       if (!items.length) { event.preventDefault(); dialog?.focus(); return; }
@@ -611,7 +613,7 @@ function Modal({title,children,onClose}:{title:string;children:any;onClose:()=>v
     };
     document.addEventListener('keydown', onKeyDown);
     return () => { document.removeEventListener('keydown', onKeyDown); previousFocus?.focus(); };
-  }, [onClose]);
+  }, []);
   return <div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)onClose()}}><div ref={dialogRef} className="modal-card" role="dialog" aria-modal="true" aria-labelledby="client-one-modal-title" tabIndex={-1}><div className="modal-heading"><div><div className="eyebrow">CLIENT ONE / WORKSPACE</div><h2 id="client-one-modal-title">{title}</h2></div><button className="icon-button" onClick={onClose} aria-label="Cerrar ventana"><X size={18}/></button></div>{children}</div></div>;
 }
 
