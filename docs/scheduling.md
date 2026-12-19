@@ -136,3 +136,8 @@ The dashboard's v2 appointment API uses the PostgreSQL `create_appointment`, `re
 ## Resource management API
 
 Tenant owners/admins can create, edit and activate/deactivate technicians, rooms, vehicles, equipment and capacity resources through the Supabase v2 `/resources` endpoints. Members can read the resource list. Deactivation is used instead of hard deletion so historical appointment references remain valid. The current scheduler uses active technicians for automatic assignment; it does not yet support individual shifts, holidays, absences or travel-time windows.
+
+
+## Supabase calendar closures
+
+The Supabase-backed calendar supports full-day closure exceptions in `calendar_exceptions`. Owners/admins can add and remove dates in the dashboard; all members can read them. An empty interval array means closed for the whole local business date. A database trigger validates every appointment insert and reschedule against the tenant's configured weekly opening hours and date exception, using the business profile's IANA timezone. An exception overrides the weekly hours for that date. If no weekly schedule is configured, the trigger does not invent one; the LiveKit availability tool separately refuses to quote slots until a complete weekly schedule exists. Partial-day exception windows are not yet exposed in the dashboard.
