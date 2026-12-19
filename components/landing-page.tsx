@@ -186,7 +186,7 @@ export default function LandingPage() {
               <a href="#demo" className="button-secondary">Ver demo y alcance <ArrowRight size={14}/></a>
             </article></Reveal>
           </div>
-          <p className="pricing-usage"><strong>Importante sobre el consumo:</strong> las llamadas telefónicas, minutos de voz y servicios de terceros no están incluidos en la cuota. Su coste depende del proveedor y del uso real; se detallará antes de contratar. No ofrecemos minutos ilimitados ni cargos sorpresa.</p>
+          <p className="pricing-usage"><strong>Precios todavía provisionales:</strong> los importes visibles son una hipótesis de lanzamiento, no tarifas definitivas. Antes de activar la contratación calcularemos los costes reales de IA, voz, telefonía, infraestructura, soporte y pagos para fijar cuotas sostenibles. Las llamadas, minutos de voz y servicios de terceros no están incluidos; su coste dependerá del proveedor y del uso real. No ofrecemos minutos ilimitados ni cargos sorpresa.</p>
           <div className="contact-strip"><div><h3>¿No tienes claro qué plan encaja?</h3><p>Primero entendemos cómo trabaja tu empresa. Después definimos la configuración y el coste real.</p></div><a href="#demo" className="button-primary">Explorar la demo <ArrowRight size={14}/></a></div>
         </div>
       </section>
