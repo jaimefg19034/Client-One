@@ -44,6 +44,8 @@ def test_client_uses_apikey_header_only_and_claims_completes_and_fails():
         seen.append(request)
         if request.url.path.endswith("/claim_automation_events"):
             return httpx.Response(200, json=[EVENT])
+        if request.url.path.endswith("/purge_automation_events"):
+            return httpx.Response(200, json=3)
         return httpx.Response(200, json=True)
 
     settings = SupabaseOutboxSettings("https://project.supabase.co", SECRET)
@@ -53,6 +55,7 @@ def test_client_uses_apikey_header_only_and_claims_completes_and_fails():
         assert event == EVENT
         assert client.complete(event, "execution-123")
         assert client.fail(event, "delivery_failed:TimeoutException")
+        assert client.purge_old(90) == 3
     finally:
         client.close()
 
@@ -60,6 +63,7 @@ def test_client_uses_apikey_header_only_and_claims_completes_and_fails():
         "claim_automation_events",
         "complete_automation_event",
         "fail_automation_event",
+        "purge_automation_events",
     ]
     assert all(request.headers["apikey"] == SECRET for request in seen)
     assert all("authorization" not in request.headers for request in seen)
