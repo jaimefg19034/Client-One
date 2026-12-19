@@ -450,3 +450,11 @@ html{scroll-padding-top:118px}
 .use-case-flow i{width:12px;height:1px;background:#4f9da7;flex:none}
 .use-case-note{margin:18px 0 0;color:#777e90;font-size:9px;line-height:1.7}
 @media(max-width:900px){.use-case-grid{grid-template-columns:1fr;gap:10px}.use-case-card{padding:21px}.use-case-card h3{max-width:520px;font-size:20px;margin-top:15px}.use-case-card p{font-size:11px;margin-bottom:18px}.use-case-flow{gap:6px}}
+
+
+/* API connection check in the authentication panel */
+.auth-api-check{display:inline-flex;align-items:center;gap:7px;margin-top:10px;padding:7px 0;font-size:11px}
+.auth-api-check:disabled{opacity:.55;cursor:not-allowed}
+.auth-api-status{display:block;margin-top:7px;line-height:1.55}
+.auth-api-status.is-ready{color:#7bd9b2}
+.auth-api-status.is-error{color:#f0a2a2}
