@@ -555,3 +555,46 @@ def test_builder_availability_reads_supabase_schedule_and_catalogue(monkeypatch,
         assert any(call[0] == "service_select" and call[1] == "service_catalog" for call in fake.calls)
     finally:
         client.__exit__(None, None, None)
+
+
+def test_builder_side_effect_tools_require_explicit_caller_consent(monkeypatch, tmp_path):
+    client, fake = setup_client(monkeypatch, tmp_path, role="owner")
+    secret = "builder-secret-" + "x" * 40
+    monkeypatch.setenv("CLIENT_ONE_AGENT_BUILDER_SECRET", secret)
+    headers = {"Authorization": "Bearer " + secret, "X-Client-One-Room": "room-1"}
+    try:
+        contact_denied = client.post("/internal/v1/livekit/builder/contacts", headers=headers, json={
+            "display_name": "Ana", "phone": "+34600111222", "caller_consented": False,
+        })
+        request_denied = client.post("/internal/v1/livekit/builder/requests", headers=headers, json={
+            "category": "Reparación", "description": "Revisar equipo", "caller_authorized": False,
+        })
+        appointment_denied = client.post("/internal/v1/livekit/builder/appointments", headers=headers, json={
+            "service_id": "00000000-0000-4000-8000-000000000101",
+            "starts_at": "2030-01-02T10:00:00+01:00", "caller_confirmed": False,
+        })
+        confirm_denied = client.post("/internal/v1/livekit/builder/contacts/confirm", headers=headers, json={
+            "contact_id": "00000000-0000-4000-8000-000000000102", "caller_confirmed": False,
+        })
+        assert all(response.status_code == 422 for response in (
+            contact_denied, request_denied, appointment_denied, confirm_denied,
+        ))
+        assert not any(call[0] == "service_rpc" for call in fake.calls)
+    finally:
+        client.__exit__(None, None, None)
+
+
+def test_builder_contact_capture_requires_and_forwards_consent(monkeypatch, tmp_path):
+    client, fake = setup_client(monkeypatch, tmp_path, role="owner")
+    secret = "builder-secret-" + "x" * 40
+    monkeypatch.setenv("CLIENT_ONE_AGENT_BUILDER_SECRET", secret)
+    headers = {"Authorization": "Bearer " + secret, "X-Client-One-Room": "room-1"}
+    try:
+        response = client.post("/internal/v1/livekit/builder/contacts", headers=headers, json={
+            "display_name": "Ana", "phone": "+34600111222", "caller_consented": True,
+        })
+        assert response.status_code == 200
+        call = [item for item in fake.calls if item[0] == "service_rpc" and item[1] == "client_one_livekit_create_contact"][-1]
+        assert call[2]["p_caller_consented"] is True
+    finally:
+        client.__exit__(None, None, None)
