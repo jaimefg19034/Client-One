@@ -67,7 +67,7 @@ function Core() {
       </Float>
       <points>
         <bufferGeometry>
-          <bufferAttribute attach="attributes-position" args={[points, 3]} count={points.length / 3} />
+          <bufferAttribute attach="attributes-position" args={[points, 3]} />
         </bufferGeometry>
         <pointsMaterial color="#70f5ff" size={0.009} transparent opacity={0.62} sizeAttenuation depthWrite={false} />
       </points>
