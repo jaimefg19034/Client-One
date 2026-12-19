@@ -142,6 +142,19 @@ class ClientOneStore:
                 CREATE INDEX IF NOT EXISTS idx_auth_sessions_user
                     ON auth_sessions(user_id, expires_at);
 
+                CREATE TABLE IF NOT EXISTS account_action_tokens (
+                    id TEXT PRIMARY KEY,
+                    user_id TEXT NOT NULL,
+                    purpose TEXT NOT NULL CHECK(purpose IN ('email_verification','password_reset')),
+                    token_hash TEXT NOT NULL UNIQUE,
+                    created_at TEXT NOT NULL,
+                    expires_at TEXT NOT NULL,
+                    consumed_at TEXT,
+                    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+                );
+                CREATE INDEX IF NOT EXISTS idx_account_action_tokens_user
+                    ON account_action_tokens(user_id, purpose, expires_at);
+
                 CREATE TABLE IF NOT EXISTS business_profiles (
                     tenant_id TEXT PRIMARY KEY,
                     sector TEXT NOT NULL DEFAULT 'general',
@@ -318,6 +331,9 @@ class ClientOneStore:
                     ON automation_events(status, created_at);
                 """
             )
+            user_columns = {row["name"] for row in db.execute("PRAGMA table_info(users)").fetchall()}
+            if "email_verified_at" not in user_columns:
+                db.execute("ALTER TABLE users ADD COLUMN email_verified_at TEXT")
             profile_columns = {row["name"] for row in db.execute("PRAGMA table_info(business_profiles)").fetchall()}
             profile_migrations = {
                 "assistant_name": "TEXT NOT NULL DEFAULT 'Alex'",
@@ -523,6 +539,149 @@ class ClientOneStore:
             "user": {"id": user["id"], "email": user["email"]},
             "organizations": [dict(row) for row in memberships],
         }
+
+    def issue_email_verification_token(
+        self, user_id: str, *, ttl_minutes: int = 30
+    ) -> str:
+        """Create a one-time email verification token; only its hash is persisted."""
+        if not isinstance(user_id, str) or not user_id.strip():
+            raise ValueError("user_id is required")
+        if not 5 <= ttl_minutes <= 1440:
+            raise ValueError("verification token lifetime must be between 5 and 1440 minutes")
+        token = secrets.token_urlsafe(32)
+        now = datetime.now(timezone.utc)
+        now_text = now.isoformat()
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            user = db.execute("SELECT id FROM users WHERE id=?", (user_id,)).fetchone()
+            if user is None:
+                raise NotFoundError("user not found")
+            db.execute(
+                """DELETE FROM account_action_tokens
+                   WHERE user_id=? AND purpose='email_verification' AND consumed_at IS NULL""",
+                (user_id,),
+            )
+            db.execute(
+                """INSERT INTO account_action_tokens(
+                    id,user_id,purpose,token_hash,created_at,expires_at
+                ) VALUES(?,?,'email_verification',?,?,?)""",
+                (
+                    _id(), user_id, hashlib.sha256(token.encode()).hexdigest(),
+                    now_text, (now + timedelta(minutes=ttl_minutes)).isoformat(),
+                ),
+            )
+        return token
+
+    def consume_email_verification_token(self, token: str) -> dict[str, Any]:
+        """Consume a valid verification token once and mark the account verified."""
+        if not isinstance(token, str) or not 20 <= len(token) <= 256:
+            raise AuthenticationError("invalid or expired verification token")
+        token_hash = hashlib.sha256(token.encode()).hexdigest()
+        now = datetime.now(timezone.utc)
+        now_text = now.isoformat()
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute(
+                """SELECT t.id,t.user_id,u.email
+                   FROM account_action_tokens t
+                   JOIN users u ON u.id=t.user_id
+                   WHERE t.token_hash=? AND t.purpose='email_verification'
+                     AND t.consumed_at IS NULL AND t.expires_at>?""",
+                (token_hash, now_text),
+            ).fetchone()
+            if row is None:
+                raise AuthenticationError("invalid or expired verification token")
+            db.execute(
+                "UPDATE account_action_tokens SET consumed_at=? WHERE id=? AND consumed_at IS NULL",
+                (now_text, row["id"]),
+            )
+            db.execute(
+                "UPDATE users SET email_verified_at=COALESCE(email_verified_at,?) WHERE id=?",
+                (now_text, row["user_id"]),
+            )
+        return {"user_id": row["user_id"], "email": row["email"], "email_verified_at": now_text}
+
+    def issue_password_reset_token(
+        self, email: str, *, ttl_minutes: int = 30
+    ) -> str | None:
+        """Issue a one-time reset token; unknown addresses return None without disclosure."""
+        if not isinstance(email, str) or not 1 <= len(email.strip()) <= 320:
+            return None
+        if not 5 <= ttl_minutes <= 120:
+            raise ValueError("password reset token lifetime must be between 5 and 120 minutes")
+        clean_email = email.strip().casefold()
+        token = secrets.token_urlsafe(32)
+        now = datetime.now(timezone.utc)
+        now_text = now.isoformat()
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            user = db.execute("SELECT id FROM users WHERE email=?", (clean_email,)).fetchone()
+            if user is None:
+                return None
+            db.execute(
+                """DELETE FROM account_action_tokens
+                   WHERE user_id=? AND purpose='password_reset' AND consumed_at IS NULL""",
+                (user["id"],),
+            )
+            db.execute(
+                """INSERT INTO account_action_tokens(
+                    id,user_id,purpose,token_hash,created_at,expires_at
+                ) VALUES(?,?,'password_reset',?,?,?)""",
+                (
+                    _id(), user["id"], hashlib.sha256(token.encode()).hexdigest(),
+                    now_text, (now + timedelta(minutes=ttl_minutes)).isoformat(),
+                ),
+            )
+        return token
+
+    def consume_password_reset_token(self, token: str, new_password: str) -> None:
+        """Atomically change a password, consume the token and revoke every session."""
+        password_hash = self._hash_password(new_password)
+        if not isinstance(token, str) or not 20 <= len(token) <= 256:
+            raise AuthenticationError("invalid or expired password reset token")
+        token_hash = hashlib.sha256(token.encode()).hexdigest()
+        now_text = _now()
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute(
+                """SELECT id,user_id FROM account_action_tokens
+                   WHERE token_hash=? AND purpose='password_reset'
+                     AND consumed_at IS NULL AND expires_at>?""",
+                (token_hash, now_text),
+            ).fetchone()
+            if row is None:
+                raise AuthenticationError("invalid or expired password reset token")
+            db.execute(
+                "UPDATE users SET password_hash=? WHERE id=?",
+                (password_hash, row["user_id"]),
+            )
+            db.execute(
+                "UPDATE account_action_tokens SET consumed_at=? WHERE id=? AND consumed_at IS NULL",
+                (now_text, row["id"]),
+            )
+            db.execute(
+                """UPDATE auth_sessions SET revoked_at=?
+                   WHERE user_id=? AND revoked_at IS NULL""",
+                (now_text, row["user_id"]),
+            )
+            db.execute(
+                """UPDATE account_action_tokens SET consumed_at=?
+                   WHERE user_id=? AND purpose='password_reset' AND consumed_at IS NULL""",
+                (now_text, row["user_id"]),
+            )
+
+    def cleanup_expired_account_tokens(self, *, retention_days: int = 7) -> int:
+        """Remove expired/consumed one-time tokens after a short audit retention window."""
+        if not 1 <= retention_days <= 90:
+            raise ValueError("account token retention must be between 1 and 90 days")
+        cutoff = (datetime.now(timezone.utc) - timedelta(days=retention_days)).isoformat()
+        with self._connect() as db:
+            cursor = db.execute(
+                """DELETE FROM account_action_tokens
+                   WHERE expires_at<? OR (consumed_at IS NOT NULL AND consumed_at<?)""",
+                (cutoff, cutoff),
+            )
+            return cursor.rowcount
 
     def authenticate(self, access_token: str) -> dict[str, Any]:
         if not access_token or len(access_token) > 256:
