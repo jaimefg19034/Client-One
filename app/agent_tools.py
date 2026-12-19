@@ -82,6 +82,10 @@ class AgentOperations:
         return {
             "business_name": context["organization_name"],
             "public_phone": context["public_phone"],
+            "public_address": context["public_address"],
+            "public_email": context["public_email"],
+            "website": context["website"],
+            "service_area": context["service_area"],
             "sector": context["sector"],
             "language": context["language"],
             "timezone": context["timezone"],
