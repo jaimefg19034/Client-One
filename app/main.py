@@ -3276,6 +3276,7 @@ async def get_builder_availability(
     )
     return {
         "available_slots": slots,
+        "slots": slots,
         "timezone": timezone_name,
         "duration_minutes": duration,
         "service": {"id": service["id"], "name": service["name"]},
@@ -3283,7 +3284,9 @@ async def get_builder_availability(
         "buffer_after_minutes": buffer_after,
         "count": len(slots),
         "resource_scope": resource_scope,
+        "mode": "duration_preview",
         "confirmation_required": True,
+        "booking_confirmation_required": True,
     }
 
 
