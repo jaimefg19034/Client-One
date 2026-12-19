@@ -215,8 +215,8 @@ export default function AuthPage() {
           </form>
           <button type="button" className="auth-text-button" onClick={()=>{setRecoveryToken('');setPassword('');setConfirmPassword('');setMode('login');setError('');}}>Volver al inicio de sesión</button>
         </> : <>
-          <h2 id="auth-title">{mode === 'signup' ? 'Crea tu cuenta' : mode === 'recover' ? 'Recupera el acceso' : mode === 'complete-recovery' ? 'Define una nueva contraseña' : 'Bienvenido de nuevo'}</h2>
-          <p className="auth-subtitle">{mode === 'signup' ? 'Empieza creando la cuenta de tu empresa.' : mode === 'recover' ? 'Te enviaremos instrucciones si existe una cuenta con ese correo.' : mode === 'complete-recovery' ? 'Elige una contraseña nueva para recuperar el acceso a tu espacio.' : 'Accede al espacio de trabajo de tu empresa.'}</p>
+          <h2 id="auth-title">{mode === 'signup' ? 'Crea tu cuenta' : mode === 'recover' ? 'Recupera el acceso' : 'Bienvenido de nuevo'}</h2>
+          <p className="auth-subtitle">{mode === 'signup' ? 'Empieza creando la cuenta de tu empresa.' : mode === 'recover' ? 'Te enviaremos instrucciones si existe una cuenta con ese correo.' : 'Accede al espacio de trabajo de tu empresa.'}</p>
           <form onSubmit={handleSubmit} className="auth-form">
             <label>Correo electrónico<span className="auth-input-wrap"><Mail size={16}/><input required type="email" autoComplete="email" maxLength={320} value={email} onChange={e => setEmail(e.target.value)} placeholder="nombre@empresa.com"/></span></label>
             {mode !== 'recover' && <label>Contraseña<span className="auth-input-wrap"><LockKeyhole size={16}/><input required type="password" autoComplete={mode === 'signup' ? 'new-password' : 'current-password'} minLength={mode === 'signup' ? 12 : 1} maxLength={1024} value={password} onChange={e => setPassword(e.target.value)} placeholder={mode === 'signup' ? 'Mínimo 12 caracteres' : 'Tu contraseña'}/></span>{mode === 'signup' && <small className="auth-field-hint">Utiliza al menos 12 caracteres.</small>}</label>}
