@@ -177,11 +177,13 @@ function App() {
   const [contacts, setContacts] = useState<RecordItem[]>(demoContacts);
   const [services, setServices] = useState<RecordItem[]>(demoServices);
   const [appointments, setAppointments] = useState<RecordItem[]>(demoAppointments);
+  const [resources, setResources] = useState<RecordItem[]>([]);
+  const [currentRole, setCurrentRole] = useState('viewer');
   const [automationEvents, setAutomationEvents] = useState<RecordItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
-  const [modal, setModal] = useState<'connect' | 'request' | 'contact' | 'service' | 'appointment' | null>(null);
+  const [modal, setModal] = useState<'connect' | 'request' | 'contact' | 'service' | 'appointment' | 'resource' | null>(null);
   const [toast, setToast] = useState('');
   const [toastKind, setToastKind] = useState<'success'|'error'>('success');
   const [requestFilter, setRequestFilter] = useState('all');
@@ -231,7 +233,7 @@ function App() {
     if (!silent) { setLoading(true); setError(''); }
     try {
       const requestOptions = { signal: controller.signal };
-      const [me, p, c, r, co, s, a, automation, livekit] = await Promise.all([
+      const [me, p, c, r, co, s, a, resourceRows, automation, livekit] = await Promise.all([
         api<any>(config, '/api/v2/me', requestOptions),
         api<any>(config, path('/profile'), requestOptions),
         api<any>(config, path('/calls'), requestOptions),
@@ -239,13 +241,16 @@ function App() {
         api<any>(config, path('/contacts'), requestOptions),
         api<any>(config, path('/services?active_only=false'), requestOptions),
         api<any>(config, path('/appointments'), requestOptions),
+        api<any>(config, path('/resources'), requestOptions),
         api<any>(config, path('/automation-events?limit=50'), requestOptions),
         api<any>(config, path('/integrations/livekit'), requestOptions)
       ]);
       if (controller.signal.aborted) return false;
       setProfile(p?.profile ?? p ?? {});
       setLivekitStatus(livekit ?? {});
-      setCalls(rows(c)); setRequests(rows(r)); setContacts(rows(co)); setServices(rows(s)); setAppointments(rows(a)); setAutomationEvents(rows(automation));
+      setCalls(rows(c)); setRequests(rows(r)); setContacts(rows(co)); setServices(rows(s)); setAppointments(rows(a)); setResources(rows(resourceRows)); setAutomationEvents(rows(automation));
+      const activeMembership = Array.isArray(me?.organizations) ? me.organizations.find((item: RecordItem) => String(item.id) === config.tenantId) : null;
+      setCurrentRole(String(activeMembership?.role || 'viewer'));
       setConnected(true);
       const activeToken = sessionStorage.getItem('co_token') || config.token;
       sessionStorage.setItem('co_token', activeToken);
@@ -313,7 +318,7 @@ function App() {
     setConfig({ ...config, token: '', tenantId: '' });
     setConnected(false); setLoading(false); setError(''); setProfile({});
     setCalls(demoCalls); setRequests(demoRequests); setContacts(demoContacts);
-    setServices(demoServices); setAppointments(demoAppointments); setAutomationEvents([]);
+    setServices(demoServices); setAppointments(demoAppointments); setResources([]); setAutomationEvents([]); setCurrentRole('viewer');
     setPage('overview'); setQuery(''); setModal(null); setDraft({});
     notify('Sesión desconectada. Los datos de la empresa se han retirado de esta vista.');
   };
