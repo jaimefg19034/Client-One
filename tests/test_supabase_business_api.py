@@ -616,12 +616,12 @@ def test_supabase_recovery_completion_updates_password_with_recovery_access_toke
     try:
         response = client.put(
             "/api/v2/auth/recovery/complete",
-            headers={"Authorization": "Bearer recovery-access-token"},
+            headers={"Authorization": "Bearer access"},
             json={"new_password": "a-very-long-new-password-123"},
         )
         assert response.status_code == 200
         assert response.json()["status"] == "password_updated"
-        assert ("update_password", "recovery-access-token", "a-very-long-new-password-123") in fake.calls
-        assert ("sign_out", "recovery-access-token") in fake.calls
+        assert ("update_password", "access", "a-very-long-new-password-123") in fake.calls
+        assert ("sign_out", "access") in fake.calls
     finally:
         client.__exit__(None, None, None)
