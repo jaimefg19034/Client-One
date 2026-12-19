@@ -172,9 +172,8 @@ def test_organization_rpc_forwards_user_token_and_never_service_role():
 def test_concurrent_user_verification_is_coalesced():
     calls = {"count": 0}
 
-    async def handler(request):
+    def handler(request):
         calls["count"] += 1
-        await asyncio.sleep(0.02)
         return httpx.Response(200, json={"id": "user-1", "email": "person@example.com"})
 
     async def run():
