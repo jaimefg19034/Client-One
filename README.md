@@ -6,7 +6,7 @@ Client One es un SaaS multisectorial: un núcleo común de recepción conversaci
 
 ## Web pública y aplicación
 
-La web utiliza **Next.js 14+ App Router, React 18, TypeScript estricto, Tailwind CSS, Framer Motion y React Three Fiber / Three.js**.
+La web utiliza **Next.js 16 App Router, React 19, TypeScript, Tailwind CSS, Framer Motion y React Three Fiber / Three.js**.
 
 - `/` es la landing pública de Client One: propuesta de valor, capacidades, precios orientativos y preguntas frecuentes.
 - `/auth/` contiene el acceso, alta de cuenta, recuperación de contraseña y creación/selección de empresa mediante Supabase Auth.
@@ -50,7 +50,7 @@ La exportación estática sirve la landing y el shell del dashboard. Las operaci
 
 Abre `/auth/`, introduce la URL HTTPS de la API, crea tu cuenta y confirma el correo. Tras iniciar sesión, Client One recupera tus empresas o crea una nueva con su perfil inicial. Los tokens de acceso y refresh se mantienen en `sessionStorage` y se renuevan automáticamente. El registro público del backend permanece desactivado por defecto hasta configurar Auth y el correo real; la opción manual de conexión se conserva para desarrollo legado.
 
-El flujo nuevo de `/auth/` utiliza la API v2 de Supabase Auth/PostgreSQL. El dashboard ya consume Supabase v2 para perfil, llamadas, solicitudes, contactos, servicios y citas. El registro público permanece desactivado por defecto hasta configurar las URLs de Auth y el correo transaccional. La persistencia interna de LiveKit y el worker de automatizaciones aún conservan SQLite; consulta `docs/supabase.md` para los límites exactos.
+El flujo de `/auth/` utiliza la API v2 de Supabase Auth/PostgreSQL para login, selección/creación de empresa y recuperación completa de contraseña. El dashboard consume Supabase v2 para perfil, llamadas, solicitudes, contactos, servicios, agenda y recursos. El registro público permanece desactivado por defecto hasta configurar SMTP y las URLs de Auth. La API y las RPC internas de LiveKit ya tienen un puente PostgreSQL; requiere `SUPABASE_SECRET_KEY` en el backend. La conexión HTTP del Agent Builder todavía necesita una API pública desplegada y sus secretos compartidos. Consulta `docs/supabase.md` y `docs/agent-builder-setup.md` para los límites exactos.
 
 ## Backend
 
