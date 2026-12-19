@@ -270,12 +270,23 @@ class SupabaseGateway:
             "get_my_organizations", "create_organization",
             "create_service_request", "update_service_request_status",
             "create_appointment", "reschedule_appointment", "cancel_appointment",
+            "get_automation_events",
         }:
             raise ValueError("unsupported Supabase RPC")
         return await self._request(
             "POST", "/rest/v1/rpc/" + function_name,
             access_token=access_token, json_body=arguments,
         )
+
+    async def list_automation_events(
+        self, access_token: str, *, tenant_id: str, limit: int = 50
+    ) -> list[dict[str, Any]]:
+        result = await self.rest_rpc(access_token, "get_automation_events", {
+            "p_tenant_id": tenant_id, "p_limit": limit,
+        })
+        if not isinstance(result, list):
+            raise SupabaseAuthError("automation event query returned an invalid response")
+        return [item for item in result if isinstance(item, dict)]
 
     async def create_service_request(
         self, access_token: str, *, tenant_id: str, category: str, description: str,
