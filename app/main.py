@@ -880,6 +880,7 @@ async def create_builder_appointment(
         existing = request.app.state.store.get_appointment_by_idempotency(
             tenant_id, idempotency_key
         )
+        created = existing is None
         if existing is not None:
             expected = {
                 "call_id": room_context["call_id"],
@@ -920,9 +921,13 @@ async def create_builder_appointment(
     except ValueError as exc:
         _record_agent_tool_audit(request.app.state.store, room_name, tool_name="appointment_create", outcome="invalid_input")
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    _record_agent_tool_audit(request.app.state.store, room_name, tool_name="appointment_create", outcome="success")
+    _record_agent_tool_audit(
+        request.app.state.store, room_name, tool_name="appointment_create",
+        outcome="success" if created else "already_exists",
+    )
     return {
-        "created": True,
+        "created": created,
+        "already_exists": not created,
         "appointment_id": item["id"],
         "service_id": item["service_id"],
         "service_name": item["service_name"],
