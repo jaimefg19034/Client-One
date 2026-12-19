@@ -54,6 +54,8 @@ function DemoTerminal() {
   const [input, setInput] = useState('Quiero pedir una cita para revisar un equipo esta semana.');
   const [messages, setMessages] = useState([{ role: 'system', text: 'Hola. Soy Alex, la recepción de Client One. ¿En qué puedo ayudarte?' }]);
   const [busy, setBusy] = useState(false);
+  const responseTimer = useRef<number | null>(null);
+  useEffect(() => () => { if (responseTimer.current !== null) window.clearTimeout(responseTimer.current); }, []);
   const submit = (event: FormEvent) => {
     event.preventDefault();
     const text = input.trim();
@@ -61,7 +63,7 @@ function DemoTerminal() {
     setMessages(current => [...current, { role: 'user', text }].slice(-12));
     setInput('');
     setBusy(true);
-    window.setTimeout(() => {
+    responseTimer.current = window.setTimeout(() => {
       const normalized = text.toLowerCase();
       let answer = 'Puedo ayudarte a preparar la solicitud. En una instalación conectada, la recepción recogería los datos necesarios con tu permiso para que el equipo pueda continuar. ¿Qué servicio necesitas?';
       if (/cita|agenda|hora|mañana|tarde|disponib/.test(normalized)) answer = 'En una instalación conectada, la recepción puede consultar la agenda y ofrecer huecos reales. Esta demostración no consulta calendarios. ¿Qué servicio necesitas?';
@@ -70,6 +72,7 @@ function DemoTerminal() {
       else if (/horario|abierto|cerrado/.test(normalized)) answer = 'La recepción puede responder con el horario configurado por la empresa y adaptar el mensaje a si está abierta o fuera de horario.';
       setMessages(current => [...current, { role: 'assistant', text: answer }].slice(-12));
       setBusy(false);
+      responseTimer.current = null;
     }, 650);
   };
   return <div className="terminal">
@@ -91,16 +94,21 @@ export default function LandingPage() {
   const reduce = useReducedMotion();
   useEffect(() => {
     const close = () => setMenuOpen(false);
-    window.addEventListener('resize', close);
-    return () => window.removeEventListener('resize', close);
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') close(); };
+    window.addEventListener('resize', close, { passive: true });
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('resize', close);
+      window.removeEventListener('keydown', onKeyDown);
+    };
   }, []);
   return <div className="landing-shell">
     <header className="landing-nav-wrap"><nav className="landing-nav" aria-label="Navegación principal">
       <a href="#inicio" className="brand-lockup"><span className="brand-symbol"><Command size={17}/></span><span>CLIENT ONE<small>INTELLIGENT FRONT DESK</small></span></a>
       <div className="nav-links"><a href="#plataforma">Plataforma</a><a href="#experiencia">Experiencia</a><a href="#planes">Precios</a></div>
-      <div className="nav-actions"><a className="nav-login" href="./dashboard/">Acceder</a><MagneticLink className="nav-cta" href="#demo">Probar demo <ArrowRight size={13}/></MagneticLink><button className="mobile-menu" onClick={() => setMenuOpen(v => !v)} aria-label={menuOpen ? 'Cerrar menú' : 'Abrir menú'} aria-expanded={menuOpen}><Layers3 size={18}/></button></div>
+      <div className="nav-actions"><a className="nav-login" href="./dashboard/">Acceder</a><MagneticLink className="nav-cta" href="#demo">Probar demo <ArrowRight size={13}/></MagneticLink><button className="mobile-menu" onClick={() => setMenuOpen(v => !v)} aria-label={menuOpen ? 'Cerrar menú' : 'Abrir menú'} aria-expanded={menuOpen} aria-controls="mobile-navigation"><Layers3 size={18}/></button></div>
     </nav>
-    {menuOpen && <div className="landing-nav" style={{ marginTop: 8, minHeight: 0, padding: 18, display: 'grid', gap: 16 }}><a href="#plataforma" onClick={() => setMenuOpen(false)}>Plataforma</a><a href="#experiencia" onClick={() => setMenuOpen(false)}>Experiencia</a><a href="#planes" onClick={() => setMenuOpen(false)}>Soluciones</a><a href="./dashboard/">Acceder al espacio</a></div>}
+    {menuOpen && <div id="mobile-navigation" className="landing-nav" role="region" aria-label="Menú móvil" style={{ marginTop: 8, minHeight: 0, padding: 18, display: 'grid', gap: 16 }}><a href="#plataforma" onClick={() => setMenuOpen(false)}>Plataforma</a><a href="#experiencia" onClick={() => setMenuOpen(false)}>Experiencia</a><a href="#planes" onClick={() => setMenuOpen(false)}>Precios</a><a href="#preguntas" onClick={() => setMenuOpen(false)}>Preguntas frecuentes</a><a href="./dashboard/" onClick={() => setMenuOpen(false)}>Acceder al espacio</a></div>}
     </header>
     <main>
       <section className="hero-section" id="inicio">
