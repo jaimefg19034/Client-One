@@ -196,6 +196,7 @@ function App() {
   const [draft, setDraft] = useState<RecordItem>({});
   const [saving, setSaving] = useState(false);
   const activeLoadController = useRef<AbortController | null>(null);
+  const workspaceMenuRef = useRef<HTMLDivElement | null>(null);
   const toastTimer = useRef<number | null>(null);
   // Demo controls are enabled only when no authenticated workspace is configured.
   // During connection attempts or outages, fail closed instead of silently editing demo state.
@@ -413,6 +414,17 @@ function App() {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [workspaceMenuOpen]);
+
+  useEffect(() => {
+    if (!workspaceMenuOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (event.target instanceof Node && !workspaceMenuRef.current?.contains(event.target)) {
+        setWorkspaceMenuOpen(false);
+      }
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    return () => document.removeEventListener('pointerdown', onPointerDown);
+  }, [workspaceMenuOpen]);
   const signOut = async () => {
     activeLoadController.current?.abort();
     setWorkspaceMenuOpen(false);
@@ -593,7 +605,7 @@ function App() {
         {!collapsed && <div className="brand-word">client<span>one</span><small>OPERATIONS PLATFORM</small></div>}
         <button className="icon-button sidebar-toggle" onClick={() => setCollapsed(!collapsed)} aria-label={collapsed ? 'Expandir menú' : 'Contraer menú'} aria-expanded={!collapsed} aria-controls="primary-navigation">{collapsed ? <PanelLeftOpen size={17}/> : <PanelLeftClose size={17}/>}</button>
       </div>
-      <div className="workspace-switch-wrap">
+      <div className="workspace-switch-wrap" ref={workspaceMenuRef}>
         <button className="workspace-switch" onClick={() => organizations.length > 1 ? setWorkspaceMenuOpen(open => !open) : changePage('settings')} title={organizations.length > 1 ? 'Cambiar de empresa' : 'Abrir configuración de empresa'} aria-label={organizations.length > 1 ? `Empresa activa: ${companyName}. Cambiar de empresa` : `Empresa activa: ${companyName}. Abrir configuración`} aria-haspopup={organizations.length > 1 ? 'menu' : undefined} aria-expanded={organizations.length > 1 ? workspaceMenuOpen : undefined}>
           <div className="workspace-avatar"><Building2 size={16}/></div>
           {!collapsed && <><span><b>{companyName}</b><small>{organizations.length > 1 ? `${organizations.length} empresas disponibles` : 'Empresa activa · Configuración'}</small></span>{organizations.length > 1 ? <ChevronDown size={15}/> : null}</>}
