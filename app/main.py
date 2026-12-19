@@ -317,7 +317,7 @@ class ServiceRequestCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     category: str = Field(min_length=1, max_length=80)
-    description: str = Field(min_length=1, max_length=4000)
+    description: str = Field(min_length=1, max_length=2000)
     urgency: Literal["low", "normal", "high", "emergency"] = "normal"
     contact_id: str | None = Field(default=None, max_length=64)
     call_id: str | None = Field(default=None, max_length=64)
