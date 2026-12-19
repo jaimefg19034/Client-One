@@ -1,6 +1,6 @@
 # API surface (development)
 
-The API is an early development surface, not a production-ready public service. Run it locally with `uvicorn app.main:app --reload` and inspect the generated OpenAPI document at `/docs`.
+The API is an early development surface, not a production-ready public service. Run it locally with `uvicorn app.main:app --reload` and inspect the generated OpenAPI document at `/docs`. Responses include browser security headers. Private `/api/v1/*`, internal agent and webhook responses are marked `Cache-Control: no-store, private` so authenticated business data is not retained by browser or intermediary caches.
 
 ## Public system routes
 
