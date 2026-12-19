@@ -372,3 +372,52 @@ button{touch-action:manipulation}
 @media(prefers-reduced-motion:reduce){
   .sidebar,.main-area,.mobile-bottom-nav{transition:none!important}
 }
+
+
+/* Mobile structure pass — prevent compressed controls and preserve hierarchy. */
+@media(max-width:850px){
+  .page-heading{align-items:flex-start;flex-direction:column}
+  .page-heading>button,.page-heading>.primary-button,.page-heading>.secondary-button{width:100%;min-height:44px}
+  .welcome-strip{align-items:flex-start;flex-direction:column;gap:12px}
+  .welcome-date{align-self:flex-start}
+  .toolbar{flex-wrap:wrap;align-items:stretch}
+  .toolbar>.search-box{flex:1 1 100%;max-width:none}
+  .toolbar>.filter-tabs{flex:1 1 100%;width:100%;overflow-x:auto;overscroll-behavior-x:contain}
+  .toolbar>.primary-button,.toolbar>.secondary-button{flex:1 1 auto;min-height:44px}
+  .calendar-toolbar{align-items:flex-start;flex-wrap:wrap;gap:12px}
+  .calendar-toolbar>div{flex-wrap:wrap;max-width:100%}
+  .calendar-toolbar b{margin-left:2px}
+  .quick-actions{flex-wrap:wrap}
+  .quick-actions>div{flex:1 1 100%;margin:0 0 4px}
+  .quick-actions>button{flex:1 1 calc(50% - 8px);justify-content:center;min-height:42px}
+  .request-card-bottom{align-items:flex-start;flex-wrap:wrap}
+  .request-state{margin-left:auto}
+  .page-footer{align-items:flex-start;flex-direction:column;gap:8px;line-height:1.6}
+  .modal-backdrop{align-items:flex-end;padding:0!important}
+  .modal-card{width:100%!important;max-width:none!important;max-height:min(90dvh,900px)!important;margin:0!important;border-radius:18px 18px 0 0!important;padding-bottom:calc(18px + env(safe-area-inset-bottom))!important}
+}
+@media(max-width:600px){
+  .topbar .system-state{max-width:104px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:9px}
+  .content-wrap{padding-top:16px}
+  .inline-note,.alert-banner{align-items:flex-start;line-height:1.55}
+  .alert-banner{flex-wrap:wrap}
+  .alert-banner>button{margin-left:26px;min-height:38px}
+  .panel-heading{flex-wrap:wrap}
+  .panel-heading>button,.panel-heading>.text-link{min-height:36px}
+  .chart-area{height:160px;gap:7px}
+  .calendar-toolbar .secondary-button,.calendar-toolbar .primary-button{min-height:40px}
+  .appointment-time{width:58px;flex:none}
+  .appointment-row{gap:9px}
+  .appointment-line{flex:none}
+  .appointment-info{flex:1 1 calc(100% - 100px)}
+  .appointment-cancel{margin-left:auto}
+  .form-stack>.primary-button,.form-stack>.secondary-button{min-height:46px}
+  .auth-form input,.auth-form select,.auth-api-config input{font-size:16px}
+  .auth-form button,.auth-submit{min-height:46px}
+}
+@media(max-width:380px){
+  .topbar .system-state{max-width:78px}
+  .page-heading p{max-width:34ch}
+  .quick-actions>button{flex-basis:100%}
+  .calendar-day{padding-inline:0}
+}
