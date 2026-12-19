@@ -1386,7 +1386,7 @@ class ClientOneStore:
             if binding is None:
                 raise NotFoundError("LiveKit room is not mapped")
             existing = db.execute(
-                "SELECT agent_job_id,summary,agent_results_json FROM calls WHERE id=? AND tenant_id=?",
+                "SELECT agent_job_id,summary,agent_results_json,outcome FROM calls WHERE id=? AND tenant_id=?",
                 (binding["call_id"], binding["tenant_id"]),
             ).fetchone()
             if existing is None:
@@ -1404,13 +1404,30 @@ class ClientOneStore:
                 """UPDATE calls SET agent_job_id=?,summary=COALESCE(?,summary),
                    agent_results_json=?,
                    started_at=COALESCE(NULLIF(started_at,''),?),
-                   ended_at=COALESCE(ended_at,?)
+                   ended_at=COALESCE(ended_at,?),
+                   outcome=CASE WHEN outcome='in_progress' THEN 'completed' ELSE outcome END
                    WHERE id=? AND tenant_id=?""",
                 (
                     clean_job, summary, results_json, started_at, ended_at,
                     binding["call_id"], binding["tenant_id"],
                 ),
             )
+            if existing["outcome"] == "in_progress":
+                event_now = _now()
+                db.execute(
+                    """INSERT OR IGNORE INTO automation_events(
+                        id,tenant_id,event_type,payload_json,idempotency_key,
+                        status,attempts,created_at,updated_at
+                    ) VALUES(?,?,?,?,?,'pending',0,?,?)""",
+                    (
+                        _id(), binding["tenant_id"], "call.completed",
+                        json.dumps(
+                            {"call_id": binding["call_id"], "outcome": "completed", "source": "agent_report"},
+                            ensure_ascii=False, separators=(",", ":"),
+                        ),
+                        f"call.completed:{binding['call_id']}", event_now, event_now,
+                    ),
+                )
             row = db.execute(
                 "SELECT * FROM calls WHERE id=? AND tenant_id=?",
                 (binding["call_id"], binding["tenant_id"]),
