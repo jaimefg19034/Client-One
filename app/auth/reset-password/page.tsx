@@ -36,7 +36,7 @@ export default function ResetPasswordPage() {
       const localHttp = base.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(base.hostname);
       if (base.protocol !== 'https:' && !localHttp) throw new Error('La API debe utilizar HTTPS.');
       localStorage.setItem('co_api', base.toString().replace(/\/+$/, ''));
-      const response = await fetch(base.toString().replace(/\/+$/, '') + '/api/v2/auth/password', {
+      const response = await fetch(base.toString().replace(/\/+$/, '') + '/api/v2/auth/password/recovery', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'Authorization': 'Bearer ' + accessToken },
         body: JSON.stringify({ new_password: password }),
