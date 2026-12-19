@@ -164,9 +164,9 @@ export default function LandingPage() {
 
       <section className="section pricing-section" id="planes">
         <div className="landing-container">
-          <Reveal><div className="section-kicker">04 <span>/</span> PLANES TRANSPARENTES</div><h2 className="section-heading">Empieza con lo esencial.<br/><em>Amplía cuando lo necesites.</em></h2><p className="section-intro">Propuesta de precios iniciales para empresas de servicios. Elige el nivel de operación que necesitas y escala sin cambiar de plataforma.</p></Reveal>
+          <Reveal><div className="section-kicker">04 <span>/</span> PLANES TRANSPARENTES</div><h2 className="section-heading">Empieza con lo esencial.<br/><em>Amplía cuando lo necesites.</em></h2><p className="section-intro">Dos niveles sencillos para empezar y crecer: recepción inteligente o recepción conectada con la operativa del equipo.</p></Reveal>
           <div className="pricing-context"><span><i className="status-dot"/> PROPUESTA DE PRECIOS</span><span>Cuotas mensuales propuestas · IVA no incluido · contratación aún no activa</span></div>
-          <div className="pricing-panel pricing-three">
+          <div className="pricing-panel pricing-two">
             <Reveal><article className="plan-card">
               <div className="plan-label">PARA EMPEZAR</div><h3>Recepción</h3><p className="plan-description">Una recepción inteligente para atender consultas y organizar las primeras solicitudes.</p>
               <div className="plan-price"><strong>49 €</strong><span>/ mes</span></div><p className="plan-tax">por empresa · IVA no incluido</p>
@@ -178,12 +178,6 @@ export default function LandingPage() {
               <div className="plan-price"><strong>119 €</strong><span>/ mes</span></div><p className="plan-tax">por empresa · IVA no incluido</p>
               <ul><li><Check size={14}/> Todo lo incluido en Recepción</li><li><Check size={14}/> Agenda y gestión de citas</li><li><Check size={14}/> Asignación de recursos y técnicos</li><li><Check size={14}/> Gestión de servicios y equipo</li><li><Check size={14}/> Automatizaciones e historial operativo</li></ul>
               <MagneticLink href="#demo" className="button-primary">Ver demo de Operaciones <ArrowRight size={14}/></MagneticLink>
-            </article></Reveal>
-            <Reveal><article className="plan-card">
-              <div className="plan-label">PARA MAYOR COMPLEJIDAD</div><h3>Avanzado</h3><p className="plan-description">Una configuración adaptada a procesos, volumen e integraciones específicas.</p>
-              <div className="plan-price"><strong>249 €</strong><span>/ mes</span></div><p className="plan-tax">desde · IVA no incluido</p>
-              <ul><li><Check size={14}/> Todo lo incluido en Operaciones</li><li><Check size={14}/> Configuración operativa avanzada</li><li><Check size={14}/> Evaluación de integraciones a medida</li><li><Check size={14}/> Acompañamiento de puesta en marcha</li><li><Check size={14}/> Alcance y capacidad acordados previamente</li></ul>
-              <a href="#demo" className="button-secondary">Ver demo y alcance <ArrowRight size={14}/></a>
             </article></Reveal>
           </div>
           <p className="pricing-usage"><strong>Precios todavía provisionales:</strong> los importes visibles son una hipótesis de lanzamiento, no tarifas definitivas. Antes de activar la contratación calcularemos los costes reales de IA, voz, telefonía, infraestructura, soporte y pagos para fijar cuotas sostenibles. Las llamadas, minutos de voz y servicios de terceros no están incluidos; su coste dependerá del proveedor y del uso real. No ofrecemos minutos ilimitados ni cargos sorpresa.</p>
