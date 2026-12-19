@@ -16,6 +16,8 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from livekit.api import TokenVerifier, WebhookReceiver
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, status
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -642,6 +644,45 @@ app = FastAPI(
     redoc_url="/redoc",
     lifespan=lifespan,
 )
+
+@app.exception_handler(RequestValidationError)
+async def handle_request_validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:
+    path = request.url.path
+    if path.startswith("/internal/v1/livekit/builder/"):
+        secret = os.getenv("CLIENT_ONE_AGENT_BUILDER_SECRET", "").strip()
+        authorization = request.headers.get("authorization", "")
+        supplied = authorization[7:].strip() if authorization.lower().startswith("bearer ") else ""
+        room_name = request.headers.get("x-client-one-room", "").strip()
+        if (
+            len(secret.encode("utf-8")) >= 32
+            and hmac.compare_digest(supplied, secret)
+            and re.fullmatch(r"[A-Za-z0-9._:-]{1,128}", room_name)
+        ):
+            suffix = path.removeprefix("/internal/v1/livekit/builder/")
+            tool_name = {
+                "contacts/lookup": "contact_lookup",
+                "contacts/confirm": "contact_confirmation",
+                "contacts": "contact_capture",
+                "requests": "service_request_create",
+                "appointments": "appointment_create",
+                "availability": "availability_lookup",
+                "report": "call_report",
+                "context": "business_context",
+            }.get(suffix, "builder_tool")
+            try:
+                await _record_supabase_agent_tool_event(
+                    request, room_name, tool_name=tool_name,
+                    outcome="invalid_input", summary={},
+                )
+            except Exception:
+                pass
+    safe_errors = [
+        {"loc": list(error.get("loc", ())), "msg": str(error.get("msg", "invalid input")),
+         "type": str(error.get("type", "value_error"))}
+        for error in exc.errors()
+    ]
+    return JSONResponse(status_code=422, content={"detail": safe_errors})
+
 
 cors_origins = [origin.strip() for origin in os.getenv(
     "CLIENT_ONE_CORS_ORIGINS",
