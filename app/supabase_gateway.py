@@ -224,7 +224,7 @@ class SupabaseGateway:
 
     async def recover(self, email: str) -> None:
         body: dict[str, Any] = {"email": email}
-        params = {"redirect_to": self.settings.app_url} if self.settings.app_url else None
+        params = {"redirect_to": self.settings.app_url + "/auth/"} if self.settings.app_url else None
         await self._request("POST", "/auth/v1/recover", params=params, json_body=body)
 
     async def update_password(self, access_token: str, password: str) -> dict[str, Any]:
