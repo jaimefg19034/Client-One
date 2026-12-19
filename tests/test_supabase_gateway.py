@@ -1,0 +1,144 @@
+import asyncio
+import httpx
+import pytest
+
+from app.supabase_gateway import (
+    SupabaseAuthError,
+    SupabaseGateway,
+    SupabaseNotConfigured,
+    SupabaseSettings,
+)
+
+
+def test_settings_are_optional_but_complete_and_public_only(monkeypatch):
+    monkeypatch.delenv("SUPABASE_URL", raising=False)
+    monkeypatch.delenv("SUPABASE_PUBLISHABLE_KEY", raising=False)
+    assert SupabaseSettings.from_env() is None
+
+    monkeypatch.setenv("SUPABASE_URL", "https://example.supabase.co")
+    with pytest.raises(SupabaseNotConfigured):
+        SupabaseSettings.from_env()
+
+    monkeypatch.setenv("SUPABASE_PUBLISHABLE_KEY", "sb_secret_do_not_use_this_key")
+    with pytest.raises(SupabaseNotConfigured):
+        SupabaseSettings.from_env()
+
+
+def test_settings_reject_non_https_and_url_credentials(monkeypatch):
+    monkeypatch.setenv("SUPABASE_URL", "http://example.supabase.co")
+    monkeypatch.setenv("SUPABASE_PUBLISHABLE_KEY", "sb_publishable_" + "x" * 30)
+    with pytest.raises(SupabaseNotConfigured):
+        SupabaseSettings.from_env()
+
+    monkeypatch.setenv("SUPABASE_URL", "https://user:pass@example.supabase.co")
+    with pytest.raises(SupabaseNotConfigured):
+        SupabaseSettings.from_env()
+
+
+def test_sign_in_uses_publishable_key_and_returns_session():
+    seen = {}
+
+    def handler(request):
+        seen["url"] = str(request.url)
+        seen["headers"] = request.headers
+        seen["body"] = request.read().decode()
+        return httpx.Response(200, json={
+            "access_token": "access",
+            "refresh_token": "refresh",
+            "expires_in": 3600,
+            "token_type": "bearer",
+            "user": {"id": "user-1", "email": "person@example.com"},
+        })
+
+    async def run():
+        client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+        gateway = SupabaseGateway(
+            SupabaseSettings("https://example.supabase.co", "sb_publishable_" + "x" * 30),
+            client,
+        )
+        result = await gateway.sign_in("person@example.com", "long-password")
+        await client.aclose()
+        return result
+
+    result = asyncio.run(run())
+    assert result["access_token"] == "access"
+    assert seen["url"].endswith("/auth/v1/token?grant_type=password")
+    assert seen["headers"]["apikey"].startswith("sb_publishable_")
+    assert "service_role" not in seen["headers"]["apikey"]
+
+
+def test_signup_uses_only_configured_confirmation_redirect():
+    seen = {}
+
+    def handler(request):
+        seen["body"] = request.read().decode()
+        return httpx.Response(200, json={"id": "user-1", "email": "person@example.com"})
+
+    async def run():
+        client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+        gateway = SupabaseGateway(
+            SupabaseSettings(
+                "https://example.supabase.co",
+                "sb_publishable_" + "x" * 30,
+                "https://app.example.com",
+            ),
+            client,
+        )
+        await gateway.sign_up("person@example.com", "long-password")
+        await client.aclose()
+
+    asyncio.run(run())
+    assert '"emailRedirectTo":"https://app.example.com/auth/confirm"' in seen["body"]
+
+
+def test_provider_errors_are_sanitized_and_keep_status():
+    def handler(request):
+        return httpx.Response(401, json={"message": "sensitive provider detail", "email": "private@example.com"})
+
+    async def run():
+        client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+        gateway = SupabaseGateway(
+            SupabaseSettings("https://example.supabase.co", "sb_publishable_" + "x" * 30),
+            client,
+        )
+        try:
+            await gateway.get_user("bad-token")
+        except SupabaseAuthError as exc:
+            assert exc.status_code == 401
+            assert "sensitive" not in str(exc)
+            assert "private@example.com" not in str(exc)
+        else:
+            raise AssertionError("expected provider error")
+        await client.aclose()
+
+    asyncio.run(run())
+
+
+def test_organization_rpc_forwards_user_token_and_never_service_role():
+    seen = {}
+
+    def handler(request):
+        seen["authorization"] = request.headers.get("authorization")
+        seen["apikey"] = request.headers.get("apikey")
+        seen["body"] = request.read().decode()
+        return httpx.Response(200, json=[{
+            "id": "tenant-1", "name": "Acme", "slug": "acme", "role": "owner"
+        }])
+
+    async def run():
+        client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+        gateway = SupabaseGateway(
+            SupabaseSettings("https://example.supabase.co", "sb_publishable_" + "x" * 30),
+            client,
+        )
+        result = await gateway.create_organization(
+            "user-jwt", name="Acme", slug="acme", sector="services", timezone="Europe/Madrid"
+        )
+        await client.aclose()
+        return result
+
+    result = asyncio.run(run())
+    assert result["role"] == "owner"
+    assert seen["authorization"] == "Bearer user-jwt"
+    assert seen["apikey"].startswith("sb_publishable_")
+    assert '"p_name":"Acme"' in seen["body"]
