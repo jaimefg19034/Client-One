@@ -373,9 +373,10 @@ function App() {
   };
   const save = async () => {
     if (!modal) return;
+    if (!connected && !demoMode) { notify('La conexión con la API no está disponible. No se han guardado cambios.', 'error'); return; }
     setSaving(true);
     try {
-      if (!connected) {
+      if (demoMode) {
         const createdAt = new Date().toISOString();
         const demoId = (prefix: string) => 'DEMO-' + prefix + '-' + Date.now().toString().slice(-6);
         if (modal === 'request') {
@@ -456,7 +457,8 @@ function App() {
     finally { setSaving(false); }
   };
   const updateRequest = async (item: RecordItem, status: string) => {
-    if (!connected) {
+    if (!connected && !demoMode) { notify('La conexión con la API no está disponible. No se ha actualizado la solicitud.', 'error'); return; }
+    if (demoMode) {
       setRequests(current => current.map(request => getId(request) === getId(item) ? { ...request, status } : request));
       notify('Estado actualizado en la vista previa. No se ha enviado al servidor.');
       return;
@@ -470,8 +472,9 @@ function App() {
   const addCalendarClosure = async (exceptionDate: string, label: string) => {
     if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(exceptionDate)) { notify('Selecciona una fecha válida.', 'error'); return; }
     if (calendarExceptions.some(item => String(item.exception_date) === exceptionDate)) { notify('Ya existe una excepción para esa fecha.', 'error'); return; }
+    if (!connected && !demoMode) { notify('La conexión con la API no está disponible. No se ha guardado el cierre.', 'error'); return; }
     try {
-      if (!connected) {
+      if (demoMode) {
         setCalendarExceptions(current => [...current, { exception_date: exceptionDate, intervals: [], label: label.trim() || 'Cerrado' }].sort((a,b)=>String(a.exception_date).localeCompare(String(b.exception_date))));
         notify('Cierre añadido a la vista previa. No se ha enviado al servidor.');
         return;
@@ -485,8 +488,9 @@ function App() {
   const removeCalendarClosure = async (item: RecordItem) => {
     const exceptionDate = String(item.exception_date || '');
     if (!exceptionDate) return;
+    if (!connected && !demoMode) { notify('La conexión con la API no está disponible. No se ha eliminado el cierre.', 'error'); return; }
     try {
-      if (!connected) {
+      if (demoMode) {
         setCalendarExceptions(current => current.filter(entry => String(entry.exception_date) !== exceptionDate));
         notify('Cierre retirado de la vista previa.');
         return;
@@ -499,7 +503,8 @@ function App() {
 
   const toggleResource = async (item: RecordItem) => {
     const active = !Boolean(item.active);
-    if (!connected) {
+    if (!connected && !demoMode) { notify('La conexión con la API no está disponible. No se ha actualizado el recurso.', 'error'); return; }
+    if (demoMode) {
       setResources(current => current.map(resource => getId(resource) === getId(item) ? { ...resource, active } : resource));
       notify('Estado actualizado en la vista previa. No se ha enviado al servidor.');
       return;
@@ -596,7 +601,8 @@ function App() {
         {page === 'requests' && <Requests items={filteredRequests} filter={requestFilter} setFilter={setRequestFilter} query={query} setQuery={setQuery} canOperate={canOperate} onCreate={() => {setDraft({urgency:'normal'});setModal('request')}} onUpdate={updateRequest}/>}
         {page === 'calendar' && <Calendar appointments={appointments} exceptions={calendarExceptions} canManage={canManage} canOperate={canOperate} onAddClosure={addCalendarClosure} onRemoveClosure={removeCalendarClosure} onCreate={() => {const available=services.filter(item=>item.active!==false);if(!available.length){notify('Crea un servicio activo antes de programar una cita.','error');setPage('services');return;}setDraft({service_id:getId(available[0]),starts_at:'',notes:''});setModal('appointment')}} onCancel={async (item) => {
           if (!window.confirm('¿Cancelar la cita de '+(item.service_name || 'este servicio')+'?')) return;
-          if (!connected) { setAppointments(current => current.map(appointment => getId(appointment) === getId(item) ? {...appointment,status:'cancelled'} : appointment)); notify('Cita cancelada solo en esta vista previa.'); return; }
+          if (!connected && !demoMode) { notify('La conexión con la API no está disponible. No se ha cancelado la cita.', 'error'); return; }
+          if (demoMode) { setAppointments(current => current.map(appointment => getId(appointment) === getId(item) ? {...appointment,status:'cancelled'} : appointment)); notify('Cita cancelada solo en esta vista previa.'); return; }
           try { await api(config,path('/appointments/'+encodeURIComponent(getId(item))+'/cancel'),{method:'POST'}); await loadData(); notify('Cita cancelada.'); }
           catch(e) { notify(e instanceof Error ? e.message : 'No se pudo cancelar la cita.', 'error'); }
         }} connected={connected}/>} 
@@ -608,7 +614,8 @@ function App() {
         }}/>}
         {page === 'services' && <Services items={services} canManage={canManage} onCreate={() => {setDraft({duration_minutes:60,buffer_before_minutes:0,buffer_after_minutes:0});setModal('service')}} onEdit={(item) => {setDraft({id:getId(item),name:item.name,description:item.description || '',duration_minutes:item.duration_minutes,buffer_before_minutes:item.buffer_before_minutes || 0,buffer_after_minutes:item.buffer_after_minutes || 0});setModal('service')}} onEditResources={async (item) => {
           const serviceId = getId(item);
-          if (!connected) {
+          if (!connected && !demoMode) { notify('La conexión con la API no está disponible.', 'error'); return; }
+          if (demoMode) {
             setDraft({serviceId,serviceName:item.name,allActiveTechnicians:true,resourceIds:serviceEligibility[serviceId] || []});
             setModal('service-resources');
             return;
@@ -620,7 +627,8 @@ function App() {
           } catch(e) { notify(e instanceof Error ? e.message : 'No se pudo consultar la asignación.', 'error'); }
         }} onToggle={async (item) => {
           const active = item.active === false;
-          if (!connected) { setServices(current => current.map(service => getId(service) === getId(item) ? {...service,active} : service)); notify('Estado actualizado solo en esta vista previa.'); return; }
+          if (!connected && !demoMode) { notify('La conexión con la API no está disponible. No se ha actualizado el servicio.', 'error'); return; }
+          if (demoMode) { setServices(current => current.map(service => getId(service) === getId(item) ? {...service,active} : service)); notify('Estado actualizado solo en esta vista previa.'); return; }
           try { await api(config,path('/services/'+encodeURIComponent(getId(item))),{method:'PATCH',body:JSON.stringify({active})}); await loadData(); notify(active?'Servicio activado.':'Servicio desactivado.'); }
           catch(e) { notify(e instanceof Error ? e.message : 'No se pudo actualizar el servicio.', 'error'); }
         }} connected={connected}/>} 
