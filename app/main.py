@@ -767,6 +767,7 @@ async def get_agent_business_context(
 
 @app.post(
     "/internal/v1/livekit/rooms/{room_name}/requests",
+    status_code=status.HTTP_201_CREATED,
     tags=["internal"],
 )
 async def create_agent_service_request(
@@ -800,6 +801,11 @@ async def get_builder_business_context(
             request.app.state.store, room_name=room_name,
             service_catalog=request.app.state.services,
         ).get_business_context()
+        # The Builder context may include the company's public contact number;
+        # the generic tool-layer context deliberately excludes public contact data.
+        tenant_id = request.app.state.store.get_call_by_room(room_name)["tenant_id"]
+        profile = request.app.state.store.get_business_profile(tenant_id)
+        context["public_phone"] = profile.get("public_phone")
         _record_agent_tool_audit(
             request.app.state.store, room_name,
             tool_name="business_context", outcome="success",
@@ -956,6 +962,7 @@ async def receive_builder_call_report(
 
 @app.post(
     "/internal/v1/livekit/builder/requests",
+    status_code=status.HTTP_201_CREATED,
     tags=["internal"],
 )
 async def create_builder_service_request(
@@ -996,6 +1003,7 @@ async def create_builder_service_request(
 
 @app.post(
     "/internal/v1/livekit/builder/appointments",
+    status_code=status.HTTP_201_CREATED,
     tags=["internal"],
 )
 async def create_builder_appointment(
