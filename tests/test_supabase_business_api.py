@@ -43,6 +43,10 @@ class FakeSupabaseBusiness:
         self.calls.append(("insert", table, row))
         return {"id": "new-1", **row}
 
+    async def rest_delete(self, token, table, params):
+        self.calls.append(("delete", table, params))
+        return [{"exception_date": params.get("exception_date", "eq.2026-12-25")[3:]}]
+
     async def rest_update(self, token, table, params, values):
         self.calls.append(("update", table, params, values))
         return [{"id": params.get("id", "tenant-1"), **values}]
@@ -259,5 +263,78 @@ def test_supabase_viewer_can_read_but_cannot_manage_resources(monkeypatch, tmp_p
             json={"name": "Técnico", "kind": "technician"},
         )
         assert denied.status_code == 403
+    finally:
+        client.__exit__(None, None, None)
+
+
+
+def test_supabase_calendar_closures_are_tenant_scoped_and_admin_managed(monkeypatch, tmp_path):
+    client, fake = setup_client(monkeypatch, tmp_path, role="owner")
+    try:
+        listed = client.get(
+            "/api/v2/organizations/tenant-1/calendar/exceptions?date_from=2026-12-20&date_to=2026-12-31",
+            headers={"Authorization": "Bearer access"},
+        )
+        assert listed.status_code == 200
+        assert fake.calls[-1][1] == "calendar_exceptions"
+        assert fake.calls[-1][2]["and"] == "(exception_date.gte.2026-12-20,exception_date.lte.2026-12-31)"
+
+        created = client.post(
+            "/api/v2/organizations/tenant-1/calendar/exceptions",
+            headers={"Authorization": "Bearer access"},
+            json={"exception_date": "2026-12-25", "label": "Navidad"},
+        )
+        assert created.status_code == 201
+        assert fake.calls[-1][1] == "calendar_exceptions"
+        assert fake.calls[-1][2]["intervals"] == []
+        assert fake.calls[-1][2]["created_by"] == "user-1"
+
+        deleted = client.delete(
+            "/api/v2/organizations/tenant-1/calendar/exceptions/2026-12-25",
+            headers={"Authorization": "Bearer access"},
+        )
+        assert deleted.status_code == 200
+        assert fake.calls[-1][1] == "calendar_exceptions"
+    finally:
+        client.__exit__(None, None, None)
+
+
+def test_supabase_viewer_can_read_but_cannot_change_calendar_closures(monkeypatch, tmp_path):
+    client, _ = setup_client(monkeypatch, tmp_path, role="viewer")
+    try:
+        listed = client.get(
+            "/api/v2/organizations/tenant-1/calendar/exceptions",
+            headers={"Authorization": "Bearer access"},
+        )
+        assert listed.status_code == 200
+        created = client.post(
+            "/api/v2/organizations/tenant-1/calendar/exceptions",
+            headers={"Authorization": "Bearer access"},
+            json={"exception_date": "2026-12-25"},
+        )
+        assert created.status_code == 403
+        deleted = client.delete(
+            "/api/v2/organizations/tenant-1/calendar/exceptions/2026-12-25",
+            headers={"Authorization": "Bearer access"},
+        )
+        assert deleted.status_code == 403
+    finally:
+        client.__exit__(None, None, None)
+
+
+def test_calendar_closure_rejects_invalid_date_range_and_extra_fields(monkeypatch, tmp_path):
+    client, _ = setup_client(monkeypatch, tmp_path, role="owner")
+    try:
+        invalid_range = client.get(
+            "/api/v2/organizations/tenant-1/calendar/exceptions?date_from=2026-12-31&date_to=2026-12-20",
+            headers={"Authorization": "Bearer access"},
+        )
+        assert invalid_range.status_code == 422
+        invalid_payload = client.post(
+            "/api/v2/organizations/tenant-1/calendar/exceptions",
+            headers={"Authorization": "Bearer access"},
+            json={"exception_date": "2026-12-25", "intervals": [{"start": "00:00", "end": "23:59"}]},
+        )
+        assert invalid_payload.status_code == 422
     finally:
         client.__exit__(None, None, None)
