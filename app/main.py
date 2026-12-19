@@ -151,6 +151,12 @@ class AgentBuilderContactConfirm(BaseModel):
         return value
 
 
+class PasswordChange(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    current_password: str = Field(min_length=1, max_length=1024)
+    new_password: str = Field(min_length=12, max_length=1024)
+
+
 class AgentBuilderCallReport(BaseModel):
     """Authenticated end-of-call payload sent by LiveKit Agent Builder."""
     model_config = ConfigDict(extra="forbid")
@@ -1001,6 +1007,39 @@ async def logout(
         raise HTTPException(status_code=401, detail="authentication required")
     request.app.state.store.revoke_session(credentials.credentials)
     return {"status": "logged_out"}
+
+
+@app.post("/api/v1/password/change", tags=["account"])
+async def change_password(
+    payload: PasswordChange,
+    request: Request,
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+    identity: dict[str, Any] = Depends(current_identity),
+) -> dict[str, str]:
+    """Change the password and rotate every session, returning one fresh bearer token."""
+    user_id = identity["user"]["id"]
+    client_ip = request.client.host if request.client else "unknown"
+    limit = request.app.state.store.consume_auth_rate_limit(
+        f"password-change:{user_id}:{client_ip}", limit=5,
+        window_seconds=900, block_seconds=900,
+    )
+    if not limit["allowed"]:
+        raise HTTPException(
+            status_code=429, detail="demasiados intentos; inténtalo más tarde",
+            headers={"Retry-After": str(limit["retry_after_seconds"])},
+        )
+    try:
+        result = request.app.state.store.change_password(
+            user_id=user_id,
+            current_access_token=credentials.credentials if credentials else "",
+            current_password=payload.current_password,
+            new_password=payload.new_password,
+        )
+    except AuthenticationError as exc:
+        raise HTTPException(status_code=400, detail="la contraseña actual no es correcta") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return result
 
 
 @app.get("/api/v1/me", tags=["account"])
