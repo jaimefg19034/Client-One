@@ -1,5 +1,23 @@
 # Account verification and recovery
 
+## Current Supabase Auth flow
+
+The production-facing v2 identity flow is implemented through Supabase Auth:
+
+- Email/password sign-in with account/IP rate limits.
+- Refresh-token rotation and logout.
+- Email signup endpoint exists but is disabled by default with `CLIENT_ONE_PUBLIC_SIGNUP_ENABLED=false`. It never creates an organization before the email is confirmed.
+- Recovery request uses a generic response to avoid account enumeration.
+- Recovery email redirects to the static app root. The auth page consumes the one-time recovery access token from the URL fragment, removes it from the address bar, and asks for a new password.
+- `PUT /api/v2/auth/recovery/complete` validates the recovery token with Supabase Auth, updates the password and signs out the recovery session.
+- Authenticated users can create an organization; the owner membership and business profile are created atomically.
+- Password changes from Settings require the current password and return a renewed session.
+
+**Operational limits:** Supabase SMTP/custom email delivery and the Auth Site URL/Redirect URL allowlist still need production configuration. The recovery flow is implemented, but no email delivery should be assumed until SMTP is configured and a real delivery test succeeds. Public signup remains disabled. The dashboard stores access/refresh tokens in `sessionStorage`; before production, prefer HttpOnly/Secure/SameSite cookies plus CSRF protection. Current API rate limits are process-local and must be replaced with a shared distributed limiter before multi-instance production.
+
+The older sections below describe the legacy SQLite development primitives, not the current Supabase Auth production flow.
+
+
 ## Implemented local service primitives
 
 Client One's SQLite development store supports two one-time account actions:
