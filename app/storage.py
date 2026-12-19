@@ -949,7 +949,12 @@ class ClientOneStore:
                        "public_phone", "public_address", "public_email", "website", "service_area"}:
                 if value is not None and not isinstance(value, str):
                     raise ValueError(f"{key} must be text")
-                value = (value or "").strip()
+                if key == "public_phone":
+                    value = value.strip() if value is not None else None
+                    if value == "":
+                        value = None
+                else:
+                    value = (value or "").strip()
                 limits = {
                     "assistant_name": 40, "greeting": 240, "special_instructions": 1500,
                     "after_hours_message": 300, "public_phone": 40, "public_address": 240,
@@ -957,9 +962,9 @@ class ClientOneStore:
                 }
                 if key == "assistant_name" and not value:
                     raise ValueError("assistant_name cannot be empty")
-                if len(value) > limits[key]:
+                if value is not None and len(value) > limits[key]:
                     raise ValueError(f"{key} exceeds {limits[key]} characters")
-                if any(ord(char) < 32 or ord(char) == 127 for char in value):
+                if value is not None and any(ord(char) < 32 or ord(char) == 127 for char in value):
                     raise ValueError(f"{key} contains unsupported control characters")
                 if key == "public_email" and value:
                     value = value.casefold()
