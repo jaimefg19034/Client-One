@@ -53,8 +53,9 @@ Estas vistas respetan las políticas RLS de las tablas base.
 - Las transiciones de solicitudes se validan y generan un evento outbox dentro de la misma transacción.
 - Las citas asignan el técnico elegible menos cargado, respetan márgenes de preparación/cierre y serializan la asignación mediante advisory locks.
 - Restricciones GiST impiden solapamientos por recurso y también entre citas sin recurso asignado.
-- Los RPC de negocio usan `SECURITY DEFINER` únicamente donde es necesario para proteger escrituras y outbox; comprueban `auth.uid()` y el rol tenant, fijan `search_path='' ` y tienen EXECUTE revocado a `public/anon`.
+- Los wrappers RPC expuestos en `public` son `SECURITY INVOKER`; delegan en implementaciones `SECURITY DEFINER` ubicadas en `private`. Estas implementaciones comprueban `auth.uid()` y el rol tenant, fijan `search_path=''` y tienen EXECUTE revocado a `public/anon`.
 - La función privada de enqueue no es invocable directamente por usuarios autenticados.
+- Supabase Advisors no detecta avisos warning/critical después de mover las implementaciones privilegiadas fuera del esquema expuesto.
 
 ## Variables de entorno
 
