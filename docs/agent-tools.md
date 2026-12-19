@@ -10,7 +10,7 @@ The service resolves the tenant and call through `livekit_room_bindings`. It doe
 
 ## Available operations
 
-### `get_business_context(persist_snapshot=True)`
+### `get_business_context()`
 
 Returns the business name, public phone, sector, language, timezone, tone, receptionist display name, configured greeting, company-specific instructions, after-hours message, opening hours, current timezone-aware business status and active service catalogue. `business_status.is_open` is `true` or `false` only when all seven days have been explicitly configured; it is `null` when the schedule is not configured. The closing boundary is exclusive. When the catalogue is configured, each service is reduced to `id`, `name`, `description`, `duration_minutes`, `buffer_before_minutes` and `buffer_after_minutes`; audit metadata and tenant identifiers are not sent to the model. The context is resolved on the server for the current room. The trusted Builder availability tool requires an active `service_id` and derives duration and buffers server-side. The appointment API also accepts `service_id`, derives the service name, enforces the exact configured duration, and stores a snapshot of duration/buffers on the booking.
 
