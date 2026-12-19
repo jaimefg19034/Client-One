@@ -445,7 +445,7 @@ function App() {
         {page === 'assistant' && <Assistant profile={profile} connected={connected} livekitStatus={livekitStatus} config={config} tenantId={config.tenantId} onFinished={() => { void loadData(true); }} onConnect={() => setModal('connect')} onSave={async (values) => {
           if (!connected) { notify('Conecta la API para guardar la configuración.'); return; }
           try { await api(config, path('/profile'), {method:'PATCH', body:JSON.stringify(values)}); await loadData(); notify('Perfil de empresa actualizado.'); }
-          catch(e) { notify(e instanceof Error ? e.message : 'No se pudo guardar.'); }
+          catch(e) { notify(e instanceof Error ? e.message : 'No se pudo guardar.', 'error'); }
         }}/>}
         {page === 'services' && <Services items={services} onCreate={() => {setDraft({duration_minutes:60,buffer_before_minutes:0,buffer_after_minutes:0});setModal('service')}} onEdit={(item) => {setDraft({id:getId(item),name:item.name,description:item.description || '',duration_minutes:item.duration_minutes,buffer_before_minutes:item.buffer_before_minutes || 0,buffer_after_minutes:item.buffer_after_minutes || 0});setModal('service')}} onToggle={async (item) => {
           const active = item.active === false;
@@ -458,7 +458,7 @@ function App() {
         {page === 'settings' && <Settings profile={profile} connected={connected} config={config} onConnect={() => setModal('connect')} onDisconnect={signOut} onSave={async (values) => {
           if (!connected) { notify('Conecta la API para guardar cambios.'); return; }
           try { await api(config, path('/profile'), {method:'PATCH', body:JSON.stringify(values)}); await loadData(); notify('Configuración guardada.'); }
-          catch(e) { notify(e instanceof Error ? e.message : 'No se pudo guardar.'); }
+          catch(e) { notify(e instanceof Error ? e.message : 'No se pudo guardar.', 'error'); }
         }}/>}
         <footer className="page-footer"><span>CLIENT ONE <i>·</i> OPERATIONS INTELLIGENCE</span><span>Construido para que cada conversación termine en una acción.</span></footer>
       </div>
