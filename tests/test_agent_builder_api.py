@@ -206,24 +206,20 @@ def test_builder_call_report_is_room_bound_and_idempotent(monkeypatch, tmp_path)
         saved = app.state.store.get_call(tenant_id, call["id"])
         assert saved["summary"] == payload["summary"]
         assert saved["agent_job_id"] == payload["job_id"]
-        assert saved["agent_results"] == payload["results"]
+        assert saved["agent_results"] == {"intent": "maintenance", "requested_time": "mañana por la mañana"}
         assert saved["ended_at"] == payload["ended_at"]
-        assert saved["contact_id"]
-        contacts = app.state.store.list_contacts(tenant_id)
-        assert len(contacts) == 1
-        assert contacts[0]["display_name"] == "Ana"
-        assert contacts[0]["phone"] == "+34600000000"
-        assert contacts[0]["source"] == "voice_call"
+        assert saved["contact_id"] is None
+        assert app.state.store.list_contacts(tenant_id) == []
         listed = app.state.store.list_calls(tenant_id)
-        assert listed[0]["agent_results"] == payload["results"]
+        assert listed[0]["agent_results"] == saved["agent_results"]
         linked_requests = app.state.store.list_requests(tenant_id)
         assert linked_requests[0]["id"] == earlier_request["id"]
-        assert linked_requests[0]["contact_id"] == saved["contact_id"]
-        assert linked_requests[0]["contact_name"] == "Ana"
+        assert linked_requests[0]["contact_id"] is None
+        assert linked_requests[0]["contact_name"] is None
         linked_appointments = app.state.store.list_appointments(tenant_id)
         assert linked_appointments[0]["id"] == earlier_appointment["id"]
-        assert linked_appointments[0]["contact_id"] == saved["contact_id"]
-        assert linked_appointments[0]["contact_name"] == "Ana"
+        assert linked_appointments[0]["contact_id"] is None
+        assert linked_appointments[0]["contact_name"] is None
 
         retry = client.post(path, headers=builder_headers(), json=payload)
         assert retry.status_code == 200
