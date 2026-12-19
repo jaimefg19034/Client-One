@@ -26,9 +26,6 @@
     "**/*.tsx",
     ".next/types/**/*.ts"
   ],
-  "types": [
-    "vite/client"
-  ],
   "exclude": [
     "node_modules"
   ]
