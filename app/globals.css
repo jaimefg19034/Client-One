@@ -141,3 +141,45 @@ button,input{font:inherit}
 
 .hero-title,.section-heading,.metric strong,.footer-wordmark{font-family:'Space Grotesk','Inter',Arial,sans-serif}
 .nav-cta,.button-primary{transition:transform .18s ease,box-shadow .22s,filter .22s}
+
+
+/* Pricing and FAQ — responsive launch presentation */
+.pricing-context{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:34px 0 0;padding:13px 15px;border:1px solid #ffffff15;border-radius:10px;background:#ffffff05;color:#777b8a;font-size:9px;letter-spacing:.7px}
+.pricing-context>span:first-child{display:flex;align-items:center;gap:9px;color:#a8e9df;font-weight:700;letter-spacing:1.2px}
+.pricing-context .status-dot{width:5px;height:5px}
+.pricing-three{grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch;margin-top:14px}
+.pricing-three .plan-card{position:relative;display:flex;flex-direction:column;min-width:0;padding:27px 23px}
+.pricing-three .plan-card.featured{transform:translateY(-8px);box-shadow:0 20px 70px #00d9f00b,0 0 0 1px #00eaff16}
+.plan-popular{position:absolute;top:0;right:18px;padding:7px 10px;border-radius:0 0 8px 8px;background:#00eaff18;border:1px solid #00eaff3a;border-top:0;color:#7beaf1;font-size:7px;font-weight:800;letter-spacing:1.1px}
+.plan-description{min-height:54px}
+.plan-price{display:flex;align-items:baseline;gap:7px;margin-top:17px}
+.plan-price strong{font-family:'Space Grotesk',sans-serif;font-size:clamp(34px,4vw,46px);font-weight:600;letter-spacing:-2.7px;color:#f5f8ff}
+.plan-price span{color:#858897;font-size:11px}
+.plan-tax{margin:0!important;color:#666b7b!important;font-size:9px!important}
+.pricing-three .plan-card ul{flex:1;margin-top:25px;padding-top:20px;border-top:1px solid #ffffff12;line-height:1.55}
+.pricing-three .plan-card li{align-items:flex-start}
+.pricing-three .plan-card li svg{flex:none;margin-top:1px}
+.pricing-three .button-primary,.pricing-three .button-secondary{margin-top:20px;min-height:43px;justify-content:center}
+.pricing-usage{max-width:900px;margin:22px auto 0;padding:0 8px;color:#777b89;font-size:10px;line-height:1.8}
+.pricing-usage strong{color:#c7c9d2;font-weight:600}
+.faq-section{padding-top:45px;background:radial-gradient(ellipse at 82% 50%,#11132670,transparent 58%)}
+.faq-layout{display:grid;grid-template-columns:.75fr 1.25fr;gap:70px;align-items:start}
+.faq-list{border-top:1px solid #ffffff1a}
+.faq-list details{border-bottom:1px solid #ffffff18;padding:0 3px}
+.faq-list summary{position:relative;cursor:pointer;list-style:none;padding:21px 34px 21px 0;color:#e5e6ed;font-size:12px;font-weight:600;line-height:1.5}
+.faq-list summary::-webkit-details-marker{display:none}
+.faq-list summary:after{content:'+';position:absolute;right:4px;top:17px;color:#74e9ef;font-size:20px;font-weight:400;transition:transform .2s}
+.faq-list details[open] summary:after{transform:rotate(45deg)}
+.faq-list details p{max-width:650px;margin:0;padding:0 28px 20px 0;color:#9295a3;font-size:10px;line-height:1.85}
+.faq-list summary:focus-visible{outline:2px solid #00f0ff;outline-offset:4px;border-radius:3px}
+@media(max-width:900px){.pricing-three{grid-template-columns:1fr 1fr}.pricing-three .plan-card.featured{transform:none}.pricing-three .plan-card:last-child{grid-column:span 2}.faq-layout{grid-template-columns:1fr;gap:30px}}
+@media(max-width:640px){.pricing-context{align-items:flex-start;flex-direction:column;gap:8px}.pricing-three{grid-template-columns:1fr}.pricing-three .plan-card:last-child{grid-column:auto}.pricing-three .plan-card{padding:24px 21px}.plan-description{min-height:0}.faq-section{padding-top:20px}.faq-list summary{font-size:11px;padding:18px 30px 18px 0}.faq-list details p{font-size:10px}}
+
+.hero-orb-static{display:grid;place-items:center;overflow:hidden}
+.static-orb-core{position:relative;width:min(66vw,290px);aspect-ratio:1;border:1px solid #00eaff70;border-radius:50%;background:radial-gradient(circle at 38% 34%,#00f0ff2b,transparent 34%),radial-gradient(circle at 65% 70%,#7000ff35,transparent 48%),#070a13;box-shadow:inset 0 0 50px #00eaff16,0 0 90px #00eaff13}
+.static-orb-core:before,.static-orb-core:after{content:"";position:absolute;inset:10%;border:1px solid #00eaff55;border-radius:43%;transform:rotate(35deg)}
+.static-orb-core:after{inset:2%;border-color:#9573ff75;transform:rotate(-38deg) scaleX(.68)}
+.static-orb-core span{position:absolute;inset:29%;border-radius:50%;background:radial-gradient(circle at 35% 30%,#d7ffff,#00cde9 30%,#13213c 72%);box-shadow:0 0 42px #00eaff60}
+.static-orb-core i,.static-orb-core b{position:absolute;inset:18% -13%;border:1px solid #00f0ff65;border-radius:50%;transform:rotate(-24deg)}
+.static-orb-core b{border-color:#956dff70;transform:rotate(58deg)}
+@media(prefers-reduced-motion:reduce){.signal-lines i{animation:none}}
