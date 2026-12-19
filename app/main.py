@@ -692,7 +692,7 @@ async def handle_request_validation_error(request: Request, exc: RequestValidati
 
 cors_origins = [origin.strip() for origin in os.getenv(
     "CLIENT_ONE_CORS_ORIGINS",
-    "http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173,http://127.0.0.1:5173",
+    "http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173,http://127.0.0.1:5173,https://jaimefg19034.github.io",
 ).split(",") if origin.strip()]
 app.add_middleware(
     CORSMiddleware,
