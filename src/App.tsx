@@ -179,12 +179,13 @@ function App() {
   const [appointments, setAppointments] = useState<RecordItem[]>(demoAppointments);
   const [calendarExceptions, setCalendarExceptions] = useState<RecordItem[]>([]);
   const [resources, setResources] = useState<RecordItem[]>([]);
+  const [serviceEligibility, setServiceEligibility] = useState<Record<string,string[]>>({});
   const [currentRole, setCurrentRole] = useState('viewer');
   const [automationEvents, setAutomationEvents] = useState<RecordItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
-  const [modal, setModal] = useState<'connect' | 'request' | 'contact' | 'service' | 'appointment' | 'resource' | null>(null);
+  const [modal, setModal] = useState<'connect' | 'request' | 'contact' | 'service' | 'appointment' | 'resource' | 'service-resources' | null>(null);
   const [toast, setToast] = useState('');
   const [toastKind, setToastKind] = useState<'success'|'error'>('success');
   const [requestFilter, setRequestFilter] = useState('all');
@@ -346,6 +347,11 @@ function App() {
           const values = { name: String(draft.name).trim(), description: draft.description || '', duration_minutes: duration, buffer_before_minutes: bufferBefore, buffer_after_minutes: bufferAfter };
           if (draft.id) setServices(current => current.map(item => getId(item) === String(draft.id) ? { ...item, ...values } : item));
           else setServices(current => [{ id: demoId('SV'), ...values, active: true }, ...current]);
+        } else if (modal === 'service-resources') {
+          const serviceId = String(draft.serviceId || '');
+          if (!serviceId) throw new Error('No se ha identificado el servicio.');
+          if (!draft.allActiveTechnicians && !(draft.resourceIds || []).length) throw new Error('Selecciona al menos un técnico o permite todos los técnicos activos.');
+          setServiceEligibility(current => ({...current,[serviceId]:draft.allActiveTechnicians?[]:(draft.resourceIds || [])}));
         } else if (modal === 'resource') {
           const name = String(draft.name || '').trim();
           if (!name) throw new Error('Indica el nombre del recurso.');
@@ -376,6 +382,14 @@ function App() {
         const payload = { name: String(draft.name).trim(), description: draft.description || null, duration_minutes: duration, buffer_before_minutes: bufferBefore, buffer_after_minutes: bufferAfter };
         if (draft.id) await api(config, path('/services/' + encodeURIComponent(String(draft.id))), { method: 'PATCH', body: JSON.stringify(payload) });
         else await api(config, path('/services'), { method: 'POST', body: JSON.stringify(payload) });
+      } else if (modal === 'service-resources') {
+        const serviceId = String(draft.serviceId || '');
+        const resourceIds = draft.allActiveTechnicians ? [] : (draft.resourceIds || []);
+        if (!serviceId) throw new Error('No se ha identificado el servicio.');
+        if (!draft.allActiveTechnicians && !resourceIds.length) throw new Error('Selecciona al menos un técnico o permite todos los técnicos activos.');
+        await api(config, path('/services/' + encodeURIComponent(serviceId) + '/resources'), {
+          method: 'PUT', body: JSON.stringify({ resource_ids: resourceIds }),
+        });
       } else if (modal === 'resource') {
         const name = String(draft.name || '').trim();
         if (!name) throw new Error('Indica el nombre del recurso.');
@@ -533,7 +547,19 @@ function App() {
           try { await api(config, path('/profile'), {method:'PATCH', body:JSON.stringify(values)}); await loadData(); notify('Perfil de empresa actualizado.'); }
           catch(e) { notify(e instanceof Error ? e.message : 'No se pudo guardar.', 'error'); }
         }}/>}
-        {page === 'services' && <Services items={services} onCreate={() => {setDraft({duration_minutes:60,buffer_before_minutes:0,buffer_after_minutes:0});setModal('service')}} onEdit={(item) => {setDraft({id:getId(item),name:item.name,description:item.description || '',duration_minutes:item.duration_minutes,buffer_before_minutes:item.buffer_before_minutes || 0,buffer_after_minutes:item.buffer_after_minutes || 0});setModal('service')}} onToggle={async (item) => {
+        {page === 'services' && <Services items={services} onCreate={() => {setDraft({duration_minutes:60,buffer_before_minutes:0,buffer_after_minutes:0});setModal('service')}} onEdit={(item) => {setDraft({id:getId(item),name:item.name,description:item.description || '',duration_minutes:item.duration_minutes,buffer_before_minutes:item.buffer_before_minutes || 0,buffer_after_minutes:item.buffer_after_minutes || 0});setModal('service')}} onEditResources={async (item) => {
+          const serviceId = getId(item);
+          if (!connected) {
+            setDraft({serviceId,serviceName:item.name,allActiveTechnicians:true,resourceIds:serviceEligibility[serviceId] || []});
+            setModal('service-resources');
+            return;
+          }
+          try {
+            const result = await api<any>(config,path('/services/'+encodeURIComponent(serviceId)+'/resources'));
+            setDraft({serviceId,serviceName:item.name,allActiveTechnicians:Boolean(result.all_active_technicians),resourceIds:result.eligible_resource_ids || []});
+            setModal('service-resources');
+          } catch(e) { notify(e instanceof Error ? e.message : 'No se pudo consultar la asignación.', 'error'); }
+        }} onToggle={async (item) => {
           const active = item.active === false;
           if (!connected) { setServices(current => current.map(service => getId(service) === getId(item) ? {...service,active} : service)); notify('Estado actualizado solo en esta vista previa.'); return; }
           try { await api(config,path('/services/'+encodeURIComponent(getId(item))),{method:'PATCH',body:JSON.stringify({active})}); await loadData(); notify(active?'Servicio activado.':'Servicio desactivado.'); }
@@ -559,7 +585,7 @@ function App() {
       </div>
     </main>
 
-    {modal && <Modal title={modal === 'connect' ? 'Conectar espacio de trabajo' : modal === 'request' ? 'Nueva solicitud' : modal === 'contact' ? 'Nuevo contacto' : modal === 'service' ? (draft.id ? 'Editar servicio' : 'Crear servicio') : modal === 'resource' ? (draft.id ? 'Editar recurso' : 'Añadir recurso') : 'Programar cita'} onClose={() => {setModal(null);setDraft({})}}>
+    {modal && <Modal title={modal === 'connect' ? 'Conectar espacio de trabajo' : modal === 'request' ? 'Nueva solicitud' : modal === 'contact' ? 'Nuevo contacto' : modal === 'service' ? (draft.id ? 'Editar servicio' : 'Crear servicio') : modal === 'resource' ? (draft.id ? 'Editar recurso' : 'Añadir recurso') : modal === 'service-resources' ? 'Asignación de técnicos' : 'Programar cita'} onClose={() => {setModal(null);setDraft({})}}>
       {modal === 'connect' ? <div className="form-stack">
         <div className="modal-intro"><div className="modal-icon"><ShieldCheck size={20}/></div><p>Conecta tu espacio con una instancia de Client One API. El token se guarda únicamente en la sesión de este navegador.</p></div>
         <Field label="URL de la API"><input value={config.baseUrl} onChange={e => setConfig({...config,baseUrl:e.target.value})} placeholder="http://127.0.0.1:8000"/></Field>
@@ -572,6 +598,7 @@ function App() {
         {modal === 'request' && <><Field label="Categoría"><input value={draft.category || ''} onChange={e=>setDraft({...draft,category:e.target.value})} placeholder="Ej. Reparación"/></Field><Field label="Descripción"><textarea value={draft.description || ''} onChange={e=>setDraft({...draft,description:e.target.value})} placeholder="Describe qué necesita el cliente…" rows={4}/></Field><Field label="Prioridad"><select value={draft.urgency || 'normal'} onChange={e=>setDraft({...draft,urgency:e.target.value})}><option value="low">Baja</option><option value="normal">Normal</option><option value="high">Alta</option><option value="emergency">Emergencia</option></select></Field></>}
         {modal === 'contact' && <><Field label="Nombre completo"><input value={draft.display_name || ''} onChange={e=>setDraft({...draft,display_name:e.target.value})} placeholder="Nombre y apellidos"/></Field><Field label="Teléfono"><input value={draft.phone || ''} onChange={e=>setDraft({...draft,phone:e.target.value})} placeholder="+34…"/></Field><Field label="Correo electrónico"><input type="email" value={draft.email || ''} onChange={e=>setDraft({...draft,email:e.target.value})} placeholder="cliente@empresa.com"/></Field></>}
         {modal === 'service' && <><Field label="Nombre del servicio"><input value={draft.name || ''} onChange={e=>setDraft({...draft,name:e.target.value})} placeholder="Ej. Mantenimiento preventivo"/></Field><Field label="Descripción"><textarea value={draft.description || ''} onChange={e=>setDraft({...draft,description:e.target.value})} rows={3}/></Field><div className="form-grid"><Field label="Duración (min)"><input type="number" min="5" max="720" value={draft.duration_minutes} onChange={e=>setDraft({...draft,duration_minutes:e.target.value})}/></Field><Field label="Margen antes"><input type="number" min="0" max="240" value={draft.buffer_before_minutes} onChange={e=>setDraft({...draft,buffer_before_minutes:e.target.value})}/></Field><Field label="Margen después"><input type="number" min="0" max="240" value={draft.buffer_after_minutes} onChange={e=>setDraft({...draft,buffer_after_minutes:e.target.value})}/></Field></div></>}
+        {modal === 'service-resources' && <><div className="modal-intro"><div className="modal-icon"><Users size={20}/></div><div><b>{draft.serviceName || 'Servicio'}</b><p>Elige quién puede realizar este servicio. La asignación se valida al reservar.</p></div></div><label className="resource-eligibility-toggle"><input type="checkbox" checked={Boolean(draft.allActiveTechnicians)} onChange={e=>setDraft({...draft,allActiveTechnicians:e.target.checked})}/><span><b>Cualquier técnico activo</b><small>Recomendado si todo el equipo puede realizar este servicio.</small></span></label>{!draft.allActiveTechnicians?<div className="resource-eligibility-list">{resources.filter(item=>item.kind==='technician'&&item.active).map(item=><label className="resource-eligibility-option" key={getId(item)}><input type="checkbox" checked={(draft.resourceIds || []).includes(getId(item))} onChange={e=>setDraft({...draft,resourceIds:e.target.checked?[...(draft.resourceIds || []),getId(item)]:(draft.resourceIds || []).filter((id:string)=>id!==getId(item))})}/><span><b>{String(item.name || 'Técnico')}</b><small>{String(item.description || 'Sin especialidad indicada')}</small></span></label>)}{!resources.some(item=>item.kind==='technician'&&item.active)&&<div className="empty-state">No hay técnicos activos. Añádelos en Equipo y recursos antes de limitar la asignación.</div>}</div>:<div className="inline-note"><ShieldCheck size={15}/> El servicio podrá asignarse a cualquier técnico activo que no tenga otra cita en ese horario.</div>}</>}
         {modal === 'resource' && <><Field label="Nombre del recurso"><input value={draft.name || ''} onChange={e=>setDraft({...draft,name:e.target.value})} placeholder="Ej. Técnico de instalaciones"/></Field><Field label="Tipo de recurso"><select value={draft.kind || 'technician'} onChange={e=>setDraft({...draft,kind:e.target.value})}><option value="technician">Técnico</option><option value="room">Sala</option><option value="vehicle">Vehículo</option><option value="equipment">Equipo</option><option value="capacity">Capacidad</option></select></Field><Field label="Descripción"><textarea value={draft.description || ''} onChange={e=>setDraft({...draft,description:e.target.value})} rows={3} placeholder="Especialidad o información útil"/></Field><div className="inline-note"><ShieldCheck size={15}/> Desactivar un recurso no elimina sus citas anteriores ni el historial.</div></>}
         {modal === 'appointment' && <><Field label="Nombre del servicio"><input value={draft.service_name || ''} onChange={e=>setDraft({...draft,service_name:e.target.value})} placeholder="Servicio solicitado"/></Field><Field label="Fecha y hora"><input type="datetime-local" value={draft.starts_at || ''} onChange={e=>setDraft({...draft,starts_at:e.target.value})}/></Field><Field label="Duración (min)"><input type="number" min="5" value={draft.duration_minutes} onChange={e=>setDraft({...draft,duration_minutes:e.target.value})}/></Field><Field label="Notas"><textarea value={draft.notes || ''} onChange={e=>setDraft({...draft,notes:e.target.value})} rows={2}/></Field></>}
         {!connected && <div className="inline-note"><AlertCircle size={15}/> La acción se guardará solo en esta vista previa y desaparecerá al recargar. No se enviará ningún dato al servidor.</div>}
@@ -714,8 +741,8 @@ function Assistant({profile,connected,livekitStatus,config,tenantId,onFinished,o
 <Button disabled={savingProfile} onClick={()=>void submitProfile()}>{savingProfile?'Guardando…':'Guardar configuración'} {savingProfile?<LoaderCircle size={15} className="spin"/>:<Check size={15}/>}</Button>{!connected&&<small className="muted-copy">Conecta una sesión válida para guardar cambios.</small>}</div></div></div></>;
 }
 
-function Services({items,onCreate,onEdit,onToggle,connected}:{items:RecordItem[];onCreate:()=>void;onEdit:(item:RecordItem)=>void;onToggle:(item:RecordItem)=>void;connected:boolean}) {
-  return <><PageHeading eyebrow="CONFIGURACIÓN / CATÁLOGO" title="Servicios" description="Define qué ofrece tu empresa y cuánto tiempo necesita cada trabajo." action={<Button onClick={onCreate}><Plus size={16}/> Nuevo servicio</Button>}/><div className="service-grid">{items.map(x=><div className="service-card" key={getId(x)}><div className="service-icon"><Wrench size={19}/></div><div className="service-card-top"><span className="service-code">{getId(x)}</span><Status value={x.active===false?'inactive':'active'}/></div><h3>{x.name}</h3><p>{x.description || 'Sin descripción adicional.'}</p><div className="service-stats"><div><Clock3 size={14}/><b>{x.duration_minutes} min</b><small>Duración</small></div><div><ArrowDownRight size={14}/><b>{x.buffer_before_minutes || 0} min</b><small>Preparación</small></div><div><ArrowUpRight size={14}/><b>{x.buffer_after_minutes || 0} min</b><small>Cierre</small></div></div><div className="service-actions"><button type="button" className="secondary-button" onClick={()=>onEdit(x)} aria-label={'Editar '+x.name}>Editar</button><button type="button" className="quiet-button" onClick={()=>onToggle(x)}>{x.active===false?'Activar':'Desactivar'}</button></div></div>)}</div>{!items.length&&<Empty icon={Wrench} title="Tu catálogo está vacío" description="Crea servicios para que el agente pueda informar y consultar disponibilidad." action={<Button onClick={onCreate}><Plus size={15}/> Crear primer servicio</Button>}/>}<div className="inline-note"><ShieldCheck size={15}/> La duración y los márgenes se aplican en el cálculo de disponibilidad del backend. {connected?'Catálogo sincronizado.':'Conecta la API para gestionar servicios reales.'}</div></>;
+function Services({items,onCreate,onEdit,onEditResources,onToggle,connected}:{items:RecordItem[];onCreate:()=>void;onEdit:(item:RecordItem)=>void;onEditResources:(item:RecordItem)=>void;onToggle:(item:RecordItem)=>void;connected:boolean}) {
+  return <><PageHeading eyebrow="CONFIGURACIÓN / CATÁLOGO" title="Servicios" description="Define qué ofrece tu empresa y cuánto tiempo necesita cada trabajo." action={<Button onClick={onCreate}><Plus size={16}/> Nuevo servicio</Button>}/><div className="service-grid">{items.map(x=><div className="service-card" key={getId(x)}><div className="service-icon"><Wrench size={19}/></div><div className="service-card-top"><span className="service-code">{getId(x)}</span><Status value={x.active===false?'inactive':'active'}/></div><h3>{x.name}</h3><p>{x.description || 'Sin descripción adicional.'}</p><div className="service-stats"><div><Clock3 size={14}/><b>{x.duration_minutes} min</b><small>Duración</small></div><div><ArrowDownRight size={14}/><b>{x.buffer_before_minutes || 0} min</b><small>Preparación</small></div><div><ArrowUpRight size={14}/><b>{x.buffer_after_minutes || 0} min</b><small>Cierre</small></div></div><div className="service-actions"><button type="button" className="secondary-button" onClick={()=>onEdit(x)} aria-label={'Editar '+x.name}>Editar</button><button type="button" className="secondary-button" onClick={()=>onEditResources(x)} aria-label={'Asignar técnicos a '+x.name}>Asignar técnicos</button><button type="button" className="quiet-button" onClick={()=>onToggle(x)}>{x.active===false?'Activar':'Desactivar'}</button></div></div>)}</div>{!items.length&&<Empty icon={Wrench} title="Tu catálogo está vacío" description="Crea servicios para que el agente pueda informar y consultar disponibilidad." action={<Button onClick={onCreate}><Plus size={15}/> Crear primer servicio</Button>}/>}<div className="inline-note"><ShieldCheck size={15}/> La duración y los márgenes se aplican en el cálculo de disponibilidad del backend. {connected?'Catálogo sincronizado.':'Conecta la API para gestionar servicios reales.'}</div></>;
 }
 
 function Team({connected,resources,canManage,onCreate,onEdit,onToggle}:{connected:boolean;resources:RecordItem[];canManage:boolean;onCreate:()=>void;onEdit:(item:RecordItem)=>void;onToggle:(item:RecordItem)=>void}) {
