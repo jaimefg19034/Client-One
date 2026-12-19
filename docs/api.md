@@ -219,6 +219,10 @@ Service availability previews merge the calendars of eligible resources and retu
 The contact DELETE route is an anonymization operation, not a physical row deletion. It replaces the display name with a neutral marker and clears phone and email so appointments and service-request history can retain referential integrity. It is tenant-scoped and restricted to owners/admins. Repeating the operation is safe. This endpoint alone is not a complete GDPR erasure workflow: retention schedules, backups, logs, external processors and any separately stored copies must be handled by the eventual production data-governance process.
 
 
+### Dashboard session isolation
+
+The dashboard displays the authenticated email and the selected tenant membership role; it does not label every signed-in user as an administrator. On logout or an authentication/tenant rejection (401, 403 or 404 during workspace loading), browser session credentials and tenant-specific workspace state are cleared before the preview data is shown again. A transient failure during background polling does not silently replace live company data with demo data: the last successful snapshot remains visible with an explicit synchronization warning until connectivity returns. This is a temporary offline presentation, not a durable offline cache.
+
 ### Supabase password change and recovery
 
 `PUT /api/v2/auth/password` requires a valid Supabase bearer token plus `current_password` and `new_password`. It re-authenticates with the current password, updates the password, revokes the old bearer session and returns a fresh access/refresh token pair. `PUT /api/v2/auth/password/recovery` accepts a valid recovery session and a new password without requiring the old password.
