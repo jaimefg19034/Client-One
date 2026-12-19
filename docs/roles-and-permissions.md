@@ -26,6 +26,9 @@ Los permisos de propietario y administrador son equivalentes en las áreas funci
 
 ## Comportamiento de la interfaz
 
+- Si una cuenta pertenece a varias organizaciones, el selector de empresa del menú lateral permite cambiar de espacio sin volver a iniciar sesión. Antes de cargar el nuevo espacio se vacían los datos de la organización anterior; la nueva vista solo se habilita cuando la API confirma el acceso.
+- La vista de demostración solo se activa cuando no existe ningún token ni identificador de organización. Una configuración parcial o una API no disponible se muestra como sesión sin conexión y no habilita escrituras locales.
+
 - Los controles de escritura de solicitudes, contactos y citas se muestran a propietario, administrador y operador.
 - El catálogo, la configuración del recepcionista, los recursos y los cierres de calendario solo son editables por propietario y administrador.
 - El usuario de solo lectura ve los datos, pero no botones de creación, edición, cancelación, cambio de estado ni lanzamiento de sesiones de voz.
