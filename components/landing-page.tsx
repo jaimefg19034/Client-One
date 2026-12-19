@@ -2,7 +2,7 @@
 
 import dynamic from 'next/dynamic';
 import { motion, useInView, useReducedMotion } from 'framer-motion';
-import { ArrowDown, ArrowRight, AudioLines, CalendarCheck, Check, ChevronRight, Command, Headphones, Layers3, MessageSquareText, Network, ShieldCheck, Workflow } from 'lucide-react';
+import { ArrowDown, ArrowRight, AudioLines, CalendarCheck, Check, ChevronRight, Command, Headphones, Menu, X, MessageSquareText, Network, ShieldCheck, Workflow } from 'lucide-react';
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import type { Variants } from 'framer-motion';
@@ -67,9 +67,9 @@ export default function LandingPage() {
     <header className="landing-nav-wrap"><nav className="landing-nav" aria-label="Navegación principal">
       <a href="#inicio" className="brand-lockup"><span className="brand-symbol"><Command size={17}/></span><span>CLIENT ONE<small>INTELLIGENT FRONT DESK</small></span></a>
       <div className="nav-links"><a href="#plataforma">Plataforma</a><a href="#experiencia">Experiencia</a><a href="#planes">Precios</a></div>
-      <div className="nav-actions"><a className="nav-login" href="./auth/">Acceder</a><MagneticLink className="nav-cta" href="#plataforma">Ver plataforma <ArrowRight size={13}/></MagneticLink><button className="mobile-menu" onClick={() => setMenuOpen(v => !v)} aria-label={menuOpen ? 'Cerrar menú' : 'Abrir menú'} aria-expanded={menuOpen} aria-controls="mobile-navigation"><Layers3 size={18}/></button></div>
+      <div className="nav-actions"><a className="nav-login" href="./auth/">Acceder</a><MagneticLink className="nav-cta" href="#plataforma">Ver plataforma <ArrowRight size={13}/></MagneticLink><button type="button" className="mobile-menu" onClick={() => setMenuOpen(v => !v)} aria-label={menuOpen ? 'Cerrar menú' : 'Abrir menú'} aria-expanded={menuOpen} aria-controls="mobile-navigation"><span className="sr-only">{menuOpen ? 'Cerrar menú' : 'Abrir menú'}</span>{menuOpen ? <X size={19} strokeWidth={1.8}/> : <Menu size={20} strokeWidth={1.8}/>}</button></div>
     </nav>
-    {menuOpen && <div id="mobile-navigation" className="landing-nav" role="region" aria-label="Menú móvil" style={{ marginTop: 8, minHeight: 0, padding: 18, display: 'grid', gap: 16 }}><a href="#plataforma" onClick={() => setMenuOpen(false)}>Plataforma</a><a href="#experiencia" onClick={() => setMenuOpen(false)}>Experiencia</a><a href="#planes" onClick={() => setMenuOpen(false)}>Precios</a><a href="#preguntas" onClick={() => setMenuOpen(false)}>Preguntas frecuentes</a><a href="./auth/" onClick={() => setMenuOpen(false)}>Acceder al espacio</a></div>}
+    {menuOpen && <div id="mobile-navigation" className="mobile-navigation" role="region" aria-label="Menú móvil"><a href="#plataforma" onClick={() => setMenuOpen(false)}>Plataforma</a><a href="#experiencia" onClick={() => setMenuOpen(false)}>Experiencia</a><a href="#planes" onClick={() => setMenuOpen(false)}>Precios</a><a href="#preguntas" onClick={() => setMenuOpen(false)}>Preguntas frecuentes</a><a href="./auth/" onClick={() => setMenuOpen(false)}>Acceder al espacio</a></div>}
     </header>
     <main>
       <section className="hero-section" id="inicio">
