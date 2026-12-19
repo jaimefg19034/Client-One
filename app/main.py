@@ -968,6 +968,17 @@ async def get_builder_business_context(request: Request) -> dict[str, Any]:
         raise HTTPException(status_code=409, detail="call is no longer active")
     timezone_name = str(raw.get("timezone") or "Europe/Madrid")
     opening_hours = raw.get("opening_hours") if isinstance(raw.get("opening_hours"), dict) else {}
+    service_rows = raw.get("services") if isinstance(raw.get("services"), list) else []
+    safe_services = [
+        {
+            "id": item.get("id"), "name": item.get("name"),
+            "description": item.get("description"),
+            "duration_minutes": item.get("duration_minutes"),
+            "buffer_before_minutes": item.get("buffer_before_minutes", 0),
+            "buffer_after_minutes": item.get("buffer_after_minutes", 0),
+        }
+        for item in service_rows if isinstance(item, dict)
+    ]
     context = {
         "business_name": raw.get("organization_name") or "Empresa",
         "sector": raw.get("sector") or "general",
@@ -985,7 +996,7 @@ async def get_builder_business_context(request: Request) -> dict[str, Any]:
         ),
         "opening_hours": opening_hours,
         "business_status": calculate_business_status(opening_hours, timezone_name),
-        "services": raw.get("services") if isinstance(raw.get("services"), list) else [],
+        "services": safe_services,
         "public_phone": raw.get("public_phone"),
         "public_address": raw.get("public_address") or "",
         "public_email": raw.get("public_email") or "",
@@ -1486,7 +1497,7 @@ async def _livekit_admin_rpc(
             return await LegacyLiveKitAdapter(request).service_rpc(function_name, arguments)
         except HTTPException:
             raise
-        except NotFoundError as exc:
+        except (NotFoundError, LookupError) as exc:
             raise HTTPException(status_code=404, detail="room or record not found") from exc
         except ConflictError as exc:
             raise HTTPException(status_code=409, detail="operation conflicts with current state") from exc
