@@ -1792,6 +1792,22 @@ async def supabase_cancel_appointment(
     return {"organization": access["membership"], "item": item}
 
 
+@app.get("/api/v2/organizations/{tenant_id}/automation-events", tags=["supabase-business"])
+async def supabase_list_automation_events(
+    tenant_id: str,
+    request: Request,
+    limit: int = Query(default=50, ge=1, le=100),
+    access: dict[str, Any] = Depends(supabase_tenant_access),
+) -> dict[str, Any]:
+    try:
+        events = await _supabase_gateway(request).list_automation_events(
+            access["token"], tenant_id=tenant_id, limit=limit
+        )
+    except SupabaseAuthError as exc:
+        raise _supabase_error(exc) from exc
+    return {"organization": access["membership"], "items": events}
+
+
 @app.get("/api/v2/organizations/{tenant_id}/integrations/livekit", tags=["supabase-business"])
 async def supabase_livekit_readiness(
     tenant_id: str, access: dict[str, Any] = Depends(supabase_tenant_access),
