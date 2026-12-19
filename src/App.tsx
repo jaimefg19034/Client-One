@@ -629,7 +629,7 @@ function App() {
         </div>)}
       </nav>
       <div className="sidebar-bottom">
-        <div className={'connection-card ' + (connected ? 'online' : '')}>
+        <div className={'connection-card ' + (connected ? 'online' : demoMode ? 'demo' : 'offline')}>
           <span className="status-light"/>{!collapsed && <span><b>{connected ? 'API conectada' : demoMode ? 'Modo demostración' : 'API sin conexión'}</b><small>{connected ? 'Datos sincronizados' : demoMode ? 'Datos ilustrativos' : 'Escrituras bloqueadas'}</small></span>}
           {!collapsed && <button className="tiny-icon" onClick={() => connected ? void loadData() : setModal('connect')} aria-label="Conectar o sincronizar">{connected ? <RefreshCw size={14}/> : <ArrowUpRight size={14}/>}</button>}
         </div>
@@ -660,7 +660,7 @@ function App() {
           <div className="breadcrumbs"><span>Client One</span><ChevronRight size={14}/><b>{titleMap[page]}</b></div>
         </div>
         <div className="topbar-actions">
-          <div className="system-state"><span className="status-light"/>{connected ? 'API conectada' : demoMode ? 'Vista de demostración' : 'API sin conexión'}</div>
+          <div className={'system-state ' + (connected ? 'online' : demoMode ? 'demo' : 'offline')}><span className="status-light"/>{connected ? 'API conectada' : demoMode ? 'Vista de demostración' : 'API sin conexión'}</div>
           <button className="account-shortcut" onClick={() => changePage('settings')} aria-label="Abrir configuración de cuenta" title="Configuración de cuenta"><span className="top-avatar">CO</span><span>Cuenta</span><ChevronDown size={13}/></button>
         </div>
       </header>
