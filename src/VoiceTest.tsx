@@ -174,7 +174,7 @@ export default function VoiceTest({ config, tenantId, connected, sessionReady, o
           <h3>Prueba de voz</h3>
           <p>Inicia una sesión privada para hablar con el recepcionista desde el navegador.</p>
         </div>
-        <span className={'voice-test-state ' + (status === 'active' ? 'is-active' : active ? 'is-pending' : '')}>
+        <span role="status" aria-live="polite" aria-atomic="true" className={'voice-test-state ' + (status === 'active' ? 'is-active' : active ? 'is-pending' : '')}>
           <i/>
           {status === 'starting' ? 'INICIANDO' : status === 'active' ? 'AGENTE CONECTADO' : status === 'waiting' ? 'ESPERANDO AL AGENTE' : status === 'ending' ? 'FINALIZANDO' : status === 'error' ? 'ERROR' : 'INACTIVA'}
         </span>
@@ -188,7 +188,7 @@ export default function VoiceTest({ config, tenantId, connected, sessionReady, o
           <button className="primary-button" disabled><LoaderCircle size={15} className="spin"/> Conectando…</button>
         ) : (
           <>
-            <button className="secondary-button" onClick={toggleMicrophone} disabled={status === 'ending'}>
+            <button className="secondary-button" onClick={toggleMicrophone} disabled={status === 'ending'} aria-pressed={micEnabled} aria-label={micEnabled ? 'Silenciar micrófono' : 'Activar micrófono'}>
               {micEnabled ? <Mic size={15}/> : <MicOff size={15}/>} {micEnabled ? 'Silenciar' : 'Activar micrófono'}
             </button>
             <button className="danger-button" onClick={stop} disabled={status === 'ending'}>
@@ -198,15 +198,15 @@ export default function VoiceTest({ config, tenantId, connected, sessionReady, o
         )}
       </div>
       {active && <div className="voice-test-live">
-        <div className="voice-test-indicator"><Radio size={15}/><span>{agentConnected ? 'El agente está en la sala. Ya puedes conversar.' : 'La sala está abierta. Esperando a que el agente se incorpore…'}</span></div>
+        <div className="voice-test-indicator" role="status" aria-live="polite"><Radio size={15}/><span>{agentConnected ? 'El agente está en la sala. Ya puedes conversar.' : 'La sala está abierta. Esperando a que el agente se incorpore…'}</span></div>
         <div className="voice-test-wave" aria-hidden="true">{Array.from({length:28},(_,index)=><i key={index}/>)}</div>
         <small>{micEnabled ? 'Micrófono activado' : 'Micrófono silenciado'}{callId ? ' · Sesión '+callId.slice(0,8) : ''}</small>
       </div>}
-      {(active || transcript.length > 0) && <div className="voice-test-transcript" aria-live="polite">
+      {(active || transcript.length > 0) && <div className="voice-test-transcript" aria-live="polite" aria-relevant="additions text">
         <div className="voice-test-transcript-heading"><b>{active ? 'Conversación en directo' : 'Transcripción de la prueba'}</b><span>{transcript.length} fragmentos</span></div>
         {transcript.length ? transcript.map((entry)=><div className={'voice-test-message '+(entry.speaker==='Tú'?'from-caller':'from-agent')} key={entry.id}><span>{entry.speaker}</span><p>{entry.text}</p></div>) : <p className="voice-test-empty-transcript">Si LiveKit publica la transcripción, aparecerá aquí durante la conversación.</p>}
       </div>}
-      {status === 'error' && <div className="voice-test-error"><AlertCircle size={15}/><span>{error}</span></div>}
+      {status === 'error' && <div className="voice-test-error" role="alert"><AlertCircle size={15}/><span>{error}</span></div>}
       {!connected && <small className="voice-test-hint">Conecta primero la API de Client One para iniciar una sesión.</small>}
       {connected && !sessionReady && <small className="voice-test-hint">Completa la configuración de sesiones LiveKit y el secreto de Agent Builder en el backend.</small>}
       <small className="voice-test-hint">La prueba crea una sesión LiveKit real y puede consumir créditos de inferencia. No realiza una llamada telefónica.</small>
