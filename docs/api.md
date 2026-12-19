@@ -32,6 +32,9 @@ The dashboard's core business modules now use the Supabase-backed v2 routes belo
 | PATCH | `/api/v2/organizations/{tenant_id}/requests/{request_id}/status` | Owner/admin/operator; validated transitions + outbox |
 | GET/POST | `/api/v2/organizations/{tenant_id}/services` | Member read; owner/admin writes |
 | PATCH | `/api/v2/organizations/{tenant_id}/services/{service_id}` | Owner/admin |
+| GET | `/api/v2/organizations/{tenant_id}/resources` | Tenant members |
+| POST | `/api/v2/organizations/{tenant_id}/resources` | Owner/admin; create technician, room, vehicle, equipment or capacity |
+| PATCH | `/api/v2/organizations/{tenant_id}/resources/{resource_id}` | Owner/admin; edit or activate/deactivate |
 | GET/POST | `/api/v2/organizations/{tenant_id}/appointments` | Member read; owner/admin/operator create with atomic resource assignment |
 | PATCH | `/api/v2/organizations/{tenant_id}/appointments/{appointment_id}` | Owner/admin/operator; reschedule preserving duration |
 | POST | `/api/v2/organizations/{tenant_id}/appointments/{appointment_id}/cancel` | Owner/admin/operator |
