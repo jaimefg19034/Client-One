@@ -79,3 +79,18 @@
 .voice-test-message>span{font-size:8px;letter-spacing:.4px;text-transform:uppercase;color:#7fa8d4}
 .voice-test-message p{margin:0;color:#d4dfed;font-size:10px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
 .voice-test-empty-transcript{margin:0;color:#71849d;font-size:9px;line-height:1.5}
+
+/* Actions committed during a receptionist call */
+.call-activity{margin-top:9px;border-top:1px solid #263446;padding-top:8px}
+.call-activity>summary{cursor:pointer;list-style:none;color:#91b8e9;font-size:9px;font-weight:650;display:flex;align-items:center;gap:6px}
+.call-activity>summary::-webkit-details-marker{display:none}
+.call-activity>summary:after{content:'+';font-size:13px;color:#7f9ec4;margin-left:2px}
+.call-activity[open]>summary:after{content:'−'}
+.call-activity-list{display:grid;gap:9px;padding:10px 0 2px}
+.call-activity-item{display:flex;align-items:flex-start;gap:9px;padding:9px 10px;background:#111d2b;border:1px solid #263548;border-radius:8px}
+.call-activity-mark{flex:none;font-size:7px;letter-spacing:.65px;font-weight:800;padding:4px 5px;border-radius:4px;background:#1a3047;color:#9bc5f5}
+.call-activity-mark.is-appointment{background:#2b2643;color:#c4b1ff}
+.call-activity-copy{min-width:0;display:grid;gap:3px}
+.call-activity-copy>b{font-size:10px;color:#dce7f5}
+.call-activity-copy>p{margin:0;color:#9ba9bc;font-size:9px;line-height:1.45;white-space:normal}
+.call-activity-copy>small{font-size:8px;color:#7789a2;text-transform:capitalize}
