@@ -1068,9 +1068,17 @@ async def lookup_builder_contact(
 ) -> dict[str, Any]:
     """Find an exact normalized phone match only inside the trusted tenant."""
     room_name = await verify_agent_builder_request(request)
-    result = await _livekit_admin_rpc(request, "client_one_livekit_lookup_contact", {
-        "p_room_name": room_name, "p_phone": payload.phone,
-    })
+    try:
+        result = await _livekit_admin_rpc(request, "client_one_livekit_lookup_contact", {
+            "p_room_name": room_name, "p_phone": payload.phone,
+        })
+    except HTTPException as exc:
+        if exc.status_code == 422:
+            await _record_supabase_agent_tool_event(
+                request, room_name, tool_name="contact_lookup",
+                outcome="invalid_input", summary={},
+            )
+        raise
     await _record_supabase_agent_tool_event(
         request, room_name, tool_name="contact_lookup",
         outcome="ambiguous" if result.get("ambiguous") else (
