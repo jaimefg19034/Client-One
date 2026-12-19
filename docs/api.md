@@ -184,17 +184,17 @@ This is the first booking primitive, not a complete calendar integration: busine
 
 `service_request.created`, `service_request.status_changed` and final call outcomes (`call.completed`, `call.failed`, `call.missed`) are written transactionally to the outbox. Status-change payloads contain the request ID and old/new states, not the request description or customer contact data. The worker bounds both delivery failures and repeated abandoned leases using its retry limit. Run `python -m app.automation_worker` as a separate process with the same `DATABASE_PATH` as the API and a configured signed webhook destination. See [automation.md](automation.md) for local setup, payload verification, retry behavior and deployment limits.
 
-## Not yet implemented
+## Still pending before production
 
-- Public signup/login, email verification, password recovery and abuse/rate controls.
-- Browser session cookie and CSRF strategy.
-- Audio/transcript retention controls and contact deletion/anonymization policy.
-- PostgreSQL, versioned migrations, audit log and production deployment.
-- Configuration of the two HTTP tools and `room_name` metadata field in LiveKit Agent Builder; end-to-end voice test.
-- Resource-specific calendars, atomic appointment-to-resource assignment and concurrent booking across distinct resources.
-- Telephony, external calendar/CRM integrations and a web dashboard.
+- Enable public signup only after Auth Site URL/Redirect URLs and reliable SMTP have been configured and tested. The endpoint and email confirmation flow exist; the feature flag remains off by default.
+- Move bearer tokens from `sessionStorage` to HttpOnly/Secure/SameSite cookies and add CSRF protection.
+- Move rate limiting from the local SQLite store to a shared store before horizontal scaling.
+- Migrate LiveKit room bindings, webhooks, dispatch, agent reports and tool events from SQLite to PostgreSQL.
+- Implement a Supabase-aware worker for the private PostgreSQL outbox; current worker only consumes SQLite events.
+- Add a Supabase availability endpoint, technician shifts/absences, calendar exceptions and travel-time logic. Appointment creation itself is already transactional and conflict-safe.
+- Finish real voice end-to-end tests, telephony/SIP, external calendar/CRM integrations, retention controls, backups and production observability.
 
-Do not expose this API to the public Internet until the production gates in [architecture.md](architecture.md) are completed and independently reviewed.
+Do not expose the backend publicly until the production gates in [architecture.md](architecture.md) are completed and independently reviewed.
 
 
 ## Resource-aware service bookings
@@ -209,6 +209,10 @@ Service availability previews merge the calendars of eligible resources and retu
 The contact DELETE route is an anonymization operation, not a physical row deletion. It replaces the display name with a neutral marker and clears phone and email so appointments and service-request history can retain referential integrity. It is tenant-scoped and restricted to owners/admins. Repeating the operation is safe. This endpoint alone is not a complete GDPR erasure workflow: retention schedules, backups, logs, external processors and any separately stored copies must be handled by the eventual production data-governance process.
 
 
-### Password change
+### Supabase password change and recovery
+
+`PUT /api/v2/auth/password` requires a valid Supabase bearer token plus `current_password` and `new_password`. It re-authenticates with the current password, updates the password, revokes the old bearer session and returns a fresh access/refresh token pair. `PUT /api/v2/auth/password/recovery` accepts a valid recovery session and a new password without requiring the old password.
+
+### Legacy SQLite password change
 
 `POST /api/v1/password/change` requires the current bearer session and a JSON body containing `current_password` and `new_password` (minimum 12 characters). The endpoint applies independent fixed-window limits per account and per client IP. On success it changes the scrypt hash, revokes every existing session and returns one new 12-hour bearer token; the browser must replace its stored token immediately. A wrong current password does not revoke the current session. If the request fails after the server commits but before the response reaches the browser, the user must sign in again with the new password. Do not retry the old bearer token indefinitely.
