@@ -26,6 +26,8 @@ export type Database = {
           id: string
           idempotency_key: string | null
           notes: string | null
+          occupied_end: string
+          occupied_start: string
           resource_id: string | null
           service_id: string | null
           service_name: string
@@ -46,6 +48,8 @@ export type Database = {
           id?: string
           idempotency_key?: string | null
           notes?: string | null
+          occupied_end: string
+          occupied_start: string
           resource_id?: string | null
           service_id?: string | null
           service_name: string
@@ -65,6 +69,8 @@ export type Database = {
           id?: string
           idempotency_key?: string | null
           notes?: string | null
+          occupied_end?: string
+          occupied_start?: string
           resource_id?: string | null
           service_id?: string | null
           service_name?: string
@@ -79,6 +85,13 @@ export type Database = {
             columns: ["call_id", "tenant_id"]
             isOneToOne: false
             referencedRelation: "calls"
+            referencedColumns: ["id", "tenant_id"]
+          },
+          {
+            foreignKeyName: "appointments_call_id_tenant_id_fkey"
+            columns: ["call_id", "tenant_id"]
+            isOneToOne: false
+            referencedRelation: "calls_with_contacts"
             referencedColumns: ["id", "tenant_id"]
           },
           {
@@ -372,6 +385,13 @@ export type Database = {
             referencedColumns: ["id", "tenant_id"]
           },
           {
+            foreignKeyName: "livekit_tool_events_call_id_tenant_id_fkey"
+            columns: ["call_id", "tenant_id"]
+            isOneToOne: false
+            referencedRelation: "calls_with_contacts"
+            referencedColumns: ["id", "tenant_id"]
+          },
+          {
             foreignKeyName: "livekit_tool_events_tenant_id_fkey"
             columns: ["tenant_id"]
             isOneToOne: false
@@ -593,6 +613,13 @@ export type Database = {
             referencedColumns: ["id", "tenant_id"]
           },
           {
+            foreignKeyName: "service_requests_call_id_tenant_id_fkey"
+            columns: ["call_id", "tenant_id"]
+            isOneToOne: false
+            referencedRelation: "calls_with_contacts"
+            referencedColumns: ["id", "tenant_id"]
+          },
+          {
             foreignKeyName: "service_requests_contact_id_tenant_id_fkey"
             columns: ["contact_id", "tenant_id"]
             isOneToOne: false
@@ -679,10 +706,352 @@ export type Database = {
       }
     }
     Views: {
-      [_ in never]: never
+      appointments_with_context: {
+        Row: {
+          buffer_after_minutes: number | null
+          buffer_before_minutes: number | null
+          call_id: string | null
+          call_summary: string | null
+          contact_id: string | null
+          contact_name: string | null
+          contact_phone: string | null
+          created_at: string | null
+          duration_minutes: number | null
+          ends_at: string | null
+          id: string | null
+          idempotency_key: string | null
+          notes: string | null
+          occupied_end: string | null
+          occupied_start: string | null
+          resource_id: string | null
+          service_id: string | null
+          service_name: string | null
+          starts_at: string | null
+          status: string | null
+          tenant_id: string | null
+          updated_at: string | null
+        }
+        ComputedFields: never
+        Relationships: [
+          {
+            foreignKeyName: "appointments_call_id_tenant_id_fkey"
+            columns: ["call_id", "tenant_id"]
+            isOneToOne: false
+            referencedRelation: "calls"
+            referencedColumns: ["id", "tenant_id"]
+          },
+          {
+            foreignKeyName: "appointments_call_id_tenant_id_fkey"
+            columns: ["call_id", "tenant_id"]
+            isOneToOne: false
+            referencedRelation: "calls_with_contacts"
+            referencedColumns: ["id", "tenant_id"]
+          },
+          {
+            foreignKeyName: "appointments_contact_id_tenant_id_fkey"
+            columns: ["contact_id", "tenant_id"]
+            isOneToOne: false
+            referencedRelation: "contacts"
+            referencedColumns: ["id", "tenant_id"]
+          },
+          {
+            foreignKeyName: "appointments_resource_id_tenant_id_fkey"
+            columns: ["resource_id", "tenant_id"]
+            isOneToOne: false
+            referencedRelation: "schedulable_resources"
+            referencedColumns: ["id", "tenant_id"]
+          },
+          {
+            foreignKeyName: "appointments_service_id_tenant_id_fkey"
+            columns: ["service_id", "tenant_id"]
+            isOneToOne: false
+            referencedRelation: "service_catalog"
+            referencedColumns: ["id", "tenant_id"]
+          },
+          {
+            foreignKeyName: "appointments_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      calls_with_contacts: {
+        Row: {
+          agent_context: Json | null
+          agent_context_updated_at: string | null
+          agent_job_id: string | null
+          agent_job_state_updated_at: number | null
+          agent_job_status: string | null
+          agent_results: Json | null
+          contact_id: string | null
+          contact_name: string | null
+          contact_phone: string | null
+          created_at: string | null
+          ended_at: string | null
+          id: string | null
+          livekit_room_id: string | null
+          outcome: string | null
+          started_at: string | null
+          summary: string | null
+          tenant_id: string | null
+        }
+        ComputedFields: never
+        Relationships: [
+          {
+            foreignKeyName: "calls_contact_id_tenant_id_fkey"
+            columns: ["contact_id", "tenant_id"]
+            isOneToOne: false
+            referencedRelation: "contacts"
+            referencedColumns: ["id", "tenant_id"]
+          },
+          {
+            foreignKeyName: "calls_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      service_requests_with_context: {
+        Row: {
+          call_id: string | null
+          call_summary: string | null
+          category: string | null
+          contact_id: string | null
+          contact_name: string | null
+          contact_phone: string | null
+          created_at: string | null
+          description: string | null
+          id: string | null
+          idempotency_key: string | null
+          preferred_contact_time: string | null
+          status: string | null
+          tenant_id: string | null
+          updated_at: string | null
+          urgency: string | null
+        }
+        ComputedFields: never
+        Relationships: [
+          {
+            foreignKeyName: "service_requests_call_id_tenant_id_fkey"
+            columns: ["call_id", "tenant_id"]
+            isOneToOne: false
+            referencedRelation: "calls"
+            referencedColumns: ["id", "tenant_id"]
+          },
+          {
+            foreignKeyName: "service_requests_call_id_tenant_id_fkey"
+            columns: ["call_id", "tenant_id"]
+            isOneToOne: false
+            referencedRelation: "calls_with_contacts"
+            referencedColumns: ["id", "tenant_id"]
+          },
+          {
+            foreignKeyName: "service_requests_contact_id_tenant_id_fkey"
+            columns: ["contact_id", "tenant_id"]
+            isOneToOne: false
+            referencedRelation: "contacts"
+            referencedColumns: ["id", "tenant_id"]
+          },
+          {
+            foreignKeyName: "service_requests_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Functions: {
-      [_ in never]: never
+      cancel_appointment: {
+        Args: { p_appointment_id: string; p_tenant_id: string }
+        Returns: {
+          buffer_after_minutes: number
+          buffer_before_minutes: number
+          call_id: string | null
+          contact_id: string | null
+          created_at: string
+          duration_minutes: number | null
+          ends_at: string
+          id: string
+          idempotency_key: string | null
+          notes: string | null
+          occupied_end: string
+          occupied_start: string
+          resource_id: string | null
+          service_id: string | null
+          service_name: string
+          starts_at: string
+          status: string
+          tenant_id: string
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "appointments"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      create_appointment: {
+        Args: {
+          p_call_id?: string
+          p_contact_id?: string
+          p_ends_at: string
+          p_idempotency_key?: string
+          p_notes?: string
+          p_service_id?: string
+          p_service_name: string
+          p_starts_at: string
+          p_tenant_id: string
+        }
+        Returns: {
+          buffer_after_minutes: number
+          buffer_before_minutes: number
+          call_id: string | null
+          contact_id: string | null
+          created_at: string
+          duration_minutes: number | null
+          ends_at: string
+          id: string
+          idempotency_key: string | null
+          notes: string | null
+          occupied_end: string
+          occupied_start: string
+          resource_id: string | null
+          service_id: string | null
+          service_name: string
+          starts_at: string
+          status: string
+          tenant_id: string
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "appointments"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      create_organization: {
+        Args: {
+          p_name: string
+          p_sector?: string
+          p_slug: string
+          p_timezone?: string
+        }
+        Returns: {
+          id: string
+          name: string
+          role: string
+          slug: string
+        }[]
+      }
+      create_service_request: {
+        Args: {
+          p_call_id?: string
+          p_category: string
+          p_contact_id?: string
+          p_description: string
+          p_idempotency_key?: string
+          p_preferred_contact_time?: string
+          p_tenant_id: string
+          p_urgency?: string
+        }
+        Returns: {
+          call_id: string | null
+          category: string
+          contact_id: string | null
+          created_at: string
+          description: string
+          id: string
+          idempotency_key: string | null
+          preferred_contact_time: string | null
+          status: string
+          tenant_id: string
+          updated_at: string
+          urgency: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "service_requests"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      get_my_organizations: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          created_at: string
+          id: string
+          name: string
+          role: string
+          slug: string
+        }[]
+      }
+      reschedule_appointment: {
+        Args: {
+          p_appointment_id: string
+          p_ends_at: string
+          p_notes?: string
+          p_starts_at: string
+          p_tenant_id: string
+        }
+        Returns: {
+          buffer_after_minutes: number
+          buffer_before_minutes: number
+          call_id: string | null
+          contact_id: string | null
+          created_at: string
+          duration_minutes: number | null
+          ends_at: string
+          id: string
+          idempotency_key: string | null
+          notes: string | null
+          occupied_end: string
+          occupied_start: string
+          resource_id: string | null
+          service_id: string | null
+          service_name: string
+          starts_at: string
+          status: string
+          tenant_id: string
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "appointments"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      update_service_request_status: {
+        Args: { p_request_id: string; p_status: string; p_tenant_id: string }
+        Returns: {
+          call_id: string | null
+          category: string
+          contact_id: string | null
+          created_at: string
+          description: string
+          id: string
+          idempotency_key: string | null
+          preferred_contact_time: string | null
+          status: string
+          tenant_id: string
+          updated_at: string
+          urgency: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "service_requests"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
     }
     Enums: {
       [_ in never]: never
