@@ -196,7 +196,8 @@ function App() {
   const toastTimer = useRef<number | null>(null);
   // Demo controls are enabled only when no authenticated workspace is configured.
   // During connection attempts or outages, fail closed instead of silently editing demo state.
-  const demoMode = !config.token.trim() || !config.tenantId.trim();
+  const hasSessionCredentials = Boolean(config.token.trim() || config.tenantId.trim());
+  const demoMode = !hasSessionCredentials;
   const canOperate = demoMode || (connected && ['owner', 'admin', 'operator'].includes(currentRole));
   const canManage = demoMode || (connected && ['owner', 'admin'].includes(currentRole));
 
