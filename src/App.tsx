@@ -186,20 +186,6 @@ function App() {
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
   const [modal, setModal] = useState<'connect' | 'request' | 'contact' | 'service' | 'appointment' | 'resource' | 'service-resources' | null>(null);
-  const [authMode, setAuthMode] = useState<'login' | 'signup' | 'recover'>('login');
-  const [authStep, setAuthStep] = useState<'credentials' | 'organization' | 'create-organization'>('credentials');
-  const [authEmail, setAuthEmail] = useState('');
-  const [authPassword, setAuthPassword] = useState('');
-  const [authConfirmPassword, setAuthConfirmPassword] = useState('');
-  const [recoveryToken, setRecoveryToken] = useState('');
-  const [authBusy, setAuthBusy] = useState(false);
-  const [authError, setAuthError] = useState('');
-  const [authMessage, setAuthMessage] = useState('');
-  const [organizations, setOrganizations] = useState<RecordItem[]>([]);
-  const [selectedOrganization, setSelectedOrganization] = useState('');
-  const [newOrganizationName, setNewOrganizationName] = useState('');
-  const [newOrganizationSector, setNewOrganizationSector] = useState('services');
-  const [newOrganizationTimezone, setNewOrganizationTimezone] = useState('Europe/Madrid');
   const [toast, setToast] = useState('');
   const [toastKind, setToastKind] = useState<'success'|'error'>('success');
   const [requestFilter, setRequestFilter] = useState('all');
@@ -213,18 +199,6 @@ function App() {
   }, []);
 
   useEffect(() => {
-    const hash = new URLSearchParams(window.location.hash.replace(/^#/, ''));
-    const token = hash.get('access_token') || '';
-    if (hash.get('type') === 'recovery' && token) {
-      setRecoveryToken(token);
-      setAuthMode('recover');
-      setAuthStep('credentials');
-      setModal('connect');
-      window.history.replaceState(null, '', window.location.pathname + window.location.search);
-    }
-  }, []);
-
-  useEffect(() => {
     const onTokenRefreshed = (event: Event) => {
       const accessToken = (event as CustomEvent<{access_token:string}>).detail?.access_token;
       if (accessToken) setConfig(current => ({ ...current, token: accessToken }));
@@ -232,7 +206,6 @@ function App() {
     const onSessionExpired = () => {
       setConnected(false);
       setConfig(current => ({ ...current, token: '', tenantId: '' }));
-      setAuthStep('credentials');
       setError('Tu sesión ha caducado. Inicia sesión de nuevo.');
     };
     window.addEventListener('client-one-token-refreshed', onTokenRefreshed);
@@ -348,147 +321,12 @@ function App() {
     try { if (connected) await api(config, '/api/v2/auth/logout', { method: 'POST' }); } catch { /* local sign-out remains available */ }
     sessionStorage.removeItem('co_token'); sessionStorage.removeItem('co_refresh'); sessionStorage.removeItem('co_expires_at'); sessionStorage.removeItem('co_tenant');
     setConfig({ ...config, token: '', tenantId: '' });
-    setAuthStep('credentials'); setAuthPassword(''); setOrganizations([]);
     setConnected(false); setLoading(false); setError(''); setProfile({});
     setCalls(demoCalls); setRequests(demoRequests); setContacts(demoContacts);
     setServices(demoServices); setAppointments(demoAppointments); setCalendarExceptions([]); setResources([]); setAutomationEvents([]); setCurrentRole('viewer');
     setPage('overview'); setQuery(''); setModal(null); setDraft({});
     notify('Sesión desconectada. Los datos de la empresa se han retirado de esta vista.');
   };
-  const signIn = async () => {
-    if (!config.baseUrl.trim() || !authEmail.trim() || !authPassword) {
-      setAuthError('Introduce la URL de la API, el correo y la contraseña.');
-      return;
-    }
-    setAuthBusy(true); setAuthError(''); setAuthMessage('');
-    const anonymousConfig: Config = { ...config, token: '', tenantId: '' };
-    try {
-      const session = await api<any>(anonymousConfig, '/api/v2/auth/login', {
-        method: 'POST',
-        body: JSON.stringify({ email: authEmail.trim(), password: authPassword }),
-      });
-      if (!session?.access_token || !session?.refresh_token) throw new Error('La API no devolvió una sesión completa.');
-      sessionStorage.setItem('co_token', session.access_token);
-      sessionStorage.setItem('co_refresh', session.refresh_token);
-      if (session.expires_in) sessionStorage.setItem('co_expires_at', String(Date.now() + session.expires_in * 1000));
-      localStorage.setItem('co_api', config.baseUrl);
-      const nextConfig: Config = { ...config, token: session.access_token, tenantId: '' };
-      setConfig(nextConfig);
-      const me = await api<any>(nextConfig, '/api/v2/me');
-      const items = rows<RecordItem>(me?.organizations);
-      setOrganizations(items);
-      if (items.length) {
-        setSelectedOrganization(String(items[0].id));
-        setAuthStep('organization');
-      } else {
-        setAuthStep('create-organization');
-      }
-    } catch (cause) {
-      sessionStorage.removeItem('co_token'); sessionStorage.removeItem('co_refresh'); sessionStorage.removeItem('co_expires_at');
-      setConfig(current => ({...current, token: '', tenantId: ''}));
-      setAuthError(cause instanceof Error ? cause.message : 'No se pudo iniciar sesión.');
-    } finally { setAuthBusy(false); }
-  };
-
-  const signUp = async () => {
-    if (!config.baseUrl.trim() || !authEmail.trim() || authPassword.length < 12) {
-      setAuthError('Introduce el correo y una contraseña de al menos 12 caracteres.');
-      return;
-    }
-    setAuthBusy(true); setAuthError(''); setAuthMessage('');
-    try {
-      const result = await api<any>({ ...config, token: '', tenantId: '' }, '/api/v2/auth/signup', {
-        method: 'POST',
-        body: JSON.stringify({ email: authEmail.trim(), password: authPassword }),
-      });
-      setAuthMessage(result?.message || 'Revisa tu correo para confirmar la cuenta.');
-      setAuthPassword('');
-    } catch (cause) {
-      setAuthError(cause instanceof Error ? cause.message : 'No se pudo completar el registro.');
-    } finally { setAuthBusy(false); }
-  };
-
-  const recoverPassword = async () => {
-    if (!config.baseUrl.trim() || !authEmail.trim()) {
-      setAuthError('Introduce la URL de la API y el correo de tu cuenta.');
-      return;
-    }
-    setAuthBusy(true); setAuthError(''); setAuthMessage('');
-    try {
-      const result = await api<any>({ ...config, token: '', tenantId: '' }, '/api/v2/auth/recover', {
-        method: 'POST', body: JSON.stringify({ email: authEmail.trim() }),
-      });
-      setAuthMessage(result?.message || 'Si la cuenta existe, recibirás instrucciones para recuperar el acceso.');
-    } catch (cause) {
-      setAuthError(cause instanceof Error ? cause.message : 'No se pudo solicitar la recuperación.');
-    } finally { setAuthBusy(false); }
-  };
-
-  const completePasswordRecovery = async () => {
-    if (!recoveryToken || authPassword.length < 12 || authPassword !== authConfirmPassword) {
-      setAuthError('Comprueba el enlace y asegúrate de que ambas contraseñas coinciden y tienen al menos 12 caracteres.');
-      return;
-    }
-    setAuthBusy(true); setAuthError(''); setAuthMessage('');
-    try {
-      const recoveryConfig: Config = { ...config, token: recoveryToken, tenantId: '' };
-      const result = await api<any>(recoveryConfig, '/api/v2/auth/recovery/complete', {
-        method: 'PUT', body: JSON.stringify({ new_password: authPassword }),
-      });
-      setRecoveryToken(''); setAuthPassword(''); setAuthConfirmPassword('');
-      setAuthMode('login');
-      setAuthMessage(result?.message || 'Contraseña actualizada. Inicia sesión de nuevo.');
-    } catch (cause) {
-      setAuthError(cause instanceof Error ? cause.message : 'No se pudo actualizar la contraseña.');
-    } finally { setAuthBusy(false); }
-  };
-
-  const openSelectedOrganization = async () => {
-    const selected = organizations.find(item => String(item.id) === selectedOrganization);
-    const token = sessionStorage.getItem('co_token') || config.token;
-    if (!selected || !token) { setAuthError('Selecciona una empresa válida.'); return; }
-    const nextConfig: Config = { ...config, token, tenantId: String(selected.id) };
-    setConfig(nextConfig);
-    const ok = await loadData(false, nextConfig);
-    if (ok) {
-      setModal(null); setAuthStep('credentials'); setAuthPassword('');
-      notify('Espacio de trabajo conectado.');
-    } else {
-      setAuthError('No se pudo abrir esta empresa. Comprueba los permisos y la conexión.');
-    }
-  };
-
-  const createOrganization = async () => {
-    const name = newOrganizationName.trim();
-    const slug = name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48);
-    if (!name || !slug) { setAuthError('Introduce el nombre de la empresa.'); return; }
-    const token = sessionStorage.getItem('co_token') || config.token;
-    if (!token) { setAuthError('Inicia sesión antes de crear una empresa.'); return; }
-    setAuthBusy(true); setAuthError('');
-    const nextConfig: Config = { ...config, token, tenantId: '' };
-    try {
-      await api<any>(nextConfig, '/api/v2/organizations', {
-        method: 'POST',
-        body: JSON.stringify({
-          name, slug, sector: newOrganizationSector.trim() || 'services',
-          timezone: newOrganizationTimezone,
-        }),
-      });
-      const me = await api<any>(nextConfig, '/api/v2/me');
-      const items = rows<RecordItem>(me?.organizations);
-      setOrganizations(items);
-      const created = items.find(item => String(item.slug) === slug) || items[0];
-      if (!created) throw new Error('La empresa se creó, pero no aparece en tus espacios disponibles.');
-      setSelectedOrganization(String(created.id));
-      setConfig({ ...nextConfig, tenantId: String(created.id) });
-      setAuthStep('organization');
-      setAuthMessage('Empresa creada. Ya puedes abrir su espacio de trabajo.');
-    } catch (cause) {
-      setAuthError(cause instanceof Error ? cause.message : 'No se pudo crear la empresa.');
-    } finally { setAuthBusy(false); }
-  };
-
   const save = async () => {
     if (!modal) return;
     setSaving(true);
@@ -710,7 +548,7 @@ function App() {
           catch(e) { notify(e instanceof Error ? e.message : 'No se pudo cancelar la cita.', 'error'); }
         }} connected={connected}/>} 
         {page === 'contacts' && <Contacts items={filteredContacts} query={query} setQuery={setQuery} onCreate={() => {setDraft({});setModal('contact')}} connected={connected}/>}
-        {page === 'assistant' && <Assistant profile={profile} connected={connected} livekitStatus={livekitStatus} config={config} tenantId={config.tenantId} onFinished={() => { void loadData(true); }} onConnect={() => {setAuthStep('credentials');setAuthError('');setAuthMessage('');setModal('connect')}} onSave={async (values) => {
+        {page === 'assistant' && <Assistant profile={profile} connected={connected} livekitStatus={livekitStatus} config={config} tenantId={config.tenantId} onFinished={() => { void loadData(true); }} onConnect={() => setModal('connect')} onSave={async (values) => {
           if (!connected) { notify('Conecta la API para guardar la configuración.'); return; }
           try { await api(config, path('/profile'), {method:'PATCH', body:JSON.stringify(values)}); await loadData(); notify('Perfil de empresa actualizado.'); }
           catch(e) { notify(e instanceof Error ? e.message : 'No se pudo guardar.', 'error'); }
@@ -755,36 +593,10 @@ function App() {
 
     {modal && <Modal title={modal === 'connect' ? 'Acceso a Client One' : modal === 'request' ? 'Nueva solicitud' : modal === 'contact' ? 'Nuevo contacto' : modal === 'service' ? (draft.id ? 'Editar servicio' : 'Crear servicio') : modal === 'resource' ? (draft.id ? 'Editar recurso' : 'Añadir recurso') : modal === 'service-resources' ? 'Asignación de técnicos' : 'Programar cita'} onClose={() => {setModal(null);setDraft({})}}>
       {modal === 'connect' ? <div className="form-stack">
-        <div className="modal-intro"><div className="modal-icon"><ShieldCheck size={20}/></div><div><b>Acceso seguro a tu empresa</b><p>Inicia sesión con tu cuenta de Client One. La sesión se conserva solo en este navegador.</p></div></div>
-        <Field label="URL de Client One API"><input value={config.baseUrl} onChange={e => setConfig({...config,baseUrl:e.target.value})} placeholder="https://api.tudominio.com"/></Field>
-        {authStep === 'credentials' && <>
-          {!recoveryToken && authMode!=='recover' && <div className="auth-mode-switch"><button type="button" className={authMode==='login'?'selected':''} onClick={()=>{setAuthMode('login');setAuthError('');setAuthMessage('')}}>Iniciar sesión</button><button type="button" className={authMode==='signup'?'selected':''} onClick={()=>{setAuthMode('signup');setAuthError('');setAuthMessage('')}}>Crear cuenta</button></div>}
-          {!recoveryToken && <Field label="Correo electrónico"><input type="email" autoComplete="email" value={authEmail} onChange={e=>setAuthEmail(e.target.value)} placeholder="tu@empresa.es"/></Field>}
-          {authMode!=='recover' || recoveryToken ? <Field label={recoveryToken?'Nueva contraseña':'Contraseña'}><input type="password" autoComplete={recoveryToken||authMode==='signup'?'new-password':'current-password'} value={authPassword} onChange={e=>setAuthPassword(e.target.value)} minLength={authMode==='signup'||recoveryToken?12:1} maxLength={1024} onKeyDown={e=>{if(e.key==='Enter'&&authMode==='login')void signIn()}}/></Field> : <div className="inline-note"><ShieldCheck size={15}/> Enviaremos un enlace de recuperación si la cuenta existe y el correo está configurado.</div>}
-          {recoveryToken && <Field label="Repite la nueva contraseña"><input type="password" autoComplete="new-password" value={authConfirmPassword} onChange={e=>setAuthConfirmPassword(e.target.value)} minLength={12} maxLength={1024}/></Field>}
-          {authMode==='signup' && <div className="inline-note"><AlertCircle size={15}/> El registro público está desactivado hasta completar la configuración de correo y alta segura. Si se habilita en el servidor, recibirás un email de confirmación.</div>}
-          {authMode==='login' && <button type="button" className="quiet-button full" onClick={()=>{setAuthMode('recover');setAuthError('');setAuthMessage('')}}>¿Has olvidado tu contraseña?</button>}
-          {authMode==='recover' && !recoveryToken && <button type="button" className="quiet-button full" onClick={()=>{setAuthMode('login');setAuthError('');setAuthMessage('')}}>Volver a iniciar sesión</button>}
-          <button type="button" className="primary-button full" onClick={()=>void (recoveryToken?completePasswordRecovery():authMode==='recover'?recoverPassword():authMode==='login'?signIn():signUp())} disabled={authBusy || !config.baseUrl.trim() || (recoveryToken ? authPassword.length<12 || authPassword!==authConfirmPassword : authMode==='recover' ? !authEmail.trim() : !authEmail.trim() || !authPassword || (authMode==='signup'&&authPassword.length<12))}>{authBusy?<LoaderCircle size={15} className="spin"/>:<ShieldCheck size={15}/>} {authBusy?'Procesando…':recoveryToken?'Actualizar contraseña':authMode==='recover'?'Enviar enlace de recuperación':authMode==='login'?'Iniciar sesión':'Solicitar cuenta'}</button>
-        </>}
-        {authStep === 'organization' && <>
-          <div className="modal-section-heading"><b>Selecciona tu empresa</b><small>Tu cuenta puede tener acceso a varios espacios de trabajo.</small></div>
-          <Field label="Espacio de trabajo"><select value={selectedOrganization} onChange={e=>setSelectedOrganization(e.target.value)}>{organizations.map(item=><option key={String(item.id)} value={String(item.id)}>{item.name} · {item.role}</option>)}</select></Field>
-          <button type="button" className="primary-button full" onClick={()=>void openSelectedOrganization()} disabled={authBusy || !selectedOrganization || loading}>{loading?<LoaderCircle size={15} className="spin"/>:<Building2 size={15}/>} Abrir espacio de trabajo</button>
-          <button type="button" className="secondary-button full" onClick={()=>{setAuthStep('create-organization');setAuthError('');setAuthMessage('')}}>Crear otra empresa</button>
-        </>}
-        {authStep === 'create-organization' && <>
-          <div className="modal-section-heading"><b>Configura tu empresa</b><small>Se creará un espacio aislado con tu cuenta como propietario.</small></div>
-          <Field label="Nombre de la empresa"><input value={newOrganizationName} maxLength={120} onChange={e=>setNewOrganizationName(e.target.value)} placeholder="Ej. Clima Norte"/></Field>
-          <Field label="Sector de actividad"><input value={newOrganizationSector} maxLength={80} onChange={e=>setNewOrganizationSector(e.target.value)} placeholder="Ej. climatización"/></Field>
-          <Field label="Zona horaria"><select value={newOrganizationTimezone} onChange={e=>setNewOrganizationTimezone(e.target.value)}><option value="Europe/Madrid">España peninsular · Europe/Madrid</option><option value="Atlantic/Canary">Islas Canarias · Atlantic/Canary</option><option value="Europe/London">Reino Unido · Europe/London</option></select></Field>
-          <button type="button" className="primary-button full" onClick={()=>void createOrganization()} disabled={authBusy||!newOrganizationName.trim()}>{authBusy?<LoaderCircle size={15} className="spin"/>:<Plus size={15}/>} Crear empresa</button>
-          {organizations.length>0&&<button type="button" className="quiet-button full" onClick={()=>setAuthStep('organization')}>Volver a mis empresas</button>}
-        </>}
-        {authError && <div className="alert-banner" role="alert"><AlertCircle size={15}/><span>{authError}</span></div>}
-        {authMessage && <div className="inline-note" role="status"><CheckCircle2 size={15}/>{authMessage}</div>}
-        <details className="advanced-connection"><summary>Conexión avanzada con token</summary><p>Solo para entornos de desarrollo o administradores. No compartas tu token.</p><Field label="ID de organización"><input value={config.tenantId} onChange={e=>setConfig({...config,tenantId:e.target.value})} placeholder="UUID de la organización"/></Field><Field label="Token de acceso"><input type="password" value={config.token} onChange={e=>setConfig({...config,token:e.target.value})} placeholder="Token Supabase"/></Field><button type="button" className="secondary-button full" onClick={async()=>{const ok=await loadData();if(ok){setModal(null);notify('Espacio de trabajo conectado.')}}} disabled={loading||!config.tenantId||!config.token}>Conectar con token</button></details>
-      </div>: <div className="form-stack">
+        <div className="modal-intro"><div className="modal-icon"><ShieldCheck size={20}/></div><div><b>Acceso seguro a tu empresa</b><p>El inicio de sesión, registro y recuperación de cuenta se gestionan desde el portal de acceso.</p></div></div>
+        <button type="button" className="primary-button full" onClick={()=>{const prefix=window.location.pathname.startsWith('/Client-One')?'/Client-One':'';window.location.assign(prefix+'/auth/')}}><ShieldCheck size={15}/> Abrir portal de acceso</button>
+        <details className="advanced-connection"><summary>Conexión avanzada con token</summary><p>Solo para entornos de desarrollo o administradores. No compartas tu token.</p><Field label="URL de la API"><input value={config.baseUrl} onChange={e=>setConfig({...config,baseUrl:e.target.value})} placeholder="http://127.0.0.1:8000"/></Field><Field label="ID de organización"><input value={config.tenantId} onChange={e=>setConfig({...config,tenantId:e.target.value})} placeholder="UUID de la organización"/></Field><Field label="Token de acceso"><input type="password" value={config.token} onChange={e=>setConfig({...config,token:e.target.value})} placeholder="Token Supabase"/></Field><button type="button" className="secondary-button full" onClick={async()=>{const ok=await loadData();if(ok){setModal(null);notify('Espacio de trabajo conectado.')}}} disabled={loading||!config.tenantId||!config.token}>Conectar con token</button></details>
+      </div> <div className="form-stack">
         {modal === 'request' && <><Field label="Categoría"><input value={draft.category || ''} onChange={e=>setDraft({...draft,category:e.target.value})} placeholder="Ej. Reparación"/></Field><Field label="Descripción"><textarea value={draft.description || ''} onChange={e=>setDraft({...draft,description:e.target.value})} placeholder="Describe qué necesita el cliente…" rows={4}/></Field><Field label="Prioridad"><select value={draft.urgency || 'normal'} onChange={e=>setDraft({...draft,urgency:e.target.value})}><option value="low">Baja</option><option value="normal">Normal</option><option value="high">Alta</option><option value="emergency">Emergencia</option></select></Field></>}
         {modal === 'contact' && <><Field label="Nombre completo"><input value={draft.display_name || ''} onChange={e=>setDraft({...draft,display_name:e.target.value})} placeholder="Nombre y apellidos"/></Field><Field label="Teléfono"><input value={draft.phone || ''} onChange={e=>setDraft({...draft,phone:e.target.value})} placeholder="+34…"/></Field><Field label="Correo electrónico"><input type="email" value={draft.email || ''} onChange={e=>setDraft({...draft,email:e.target.value})} placeholder="cliente@empresa.com"/></Field></>}
         {modal === 'service' && <><Field label="Nombre del servicio"><input value={draft.name || ''} onChange={e=>setDraft({...draft,name:e.target.value})} placeholder="Ej. Mantenimiento preventivo"/></Field><Field label="Descripción"><textarea value={draft.description || ''} onChange={e=>setDraft({...draft,description:e.target.value})} rows={3}/></Field><div className="form-grid"><Field label="Duración (min)"><input type="number" min="5" max="720" value={draft.duration_minutes} onChange={e=>setDraft({...draft,duration_minutes:e.target.value})}/></Field><Field label="Margen antes"><input type="number" min="0" max="240" value={draft.buffer_before_minutes} onChange={e=>setDraft({...draft,buffer_before_minutes:e.target.value})}/></Field><Field label="Margen después"><input type="number" min="0" max="240" value={draft.buffer_after_minutes} onChange={e=>setDraft({...draft,buffer_after_minutes:e.target.value})}/></Field></div></>}
