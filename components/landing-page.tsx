@@ -34,8 +34,8 @@ function Reveal({ children, className = '' }: { children: ReactNode; className?:
 function FeatureCard({ icon: Icon, eyebrow, title, copy, className = '', visual }: { icon: LucideIcon; eyebrow: string; title: string; copy: string; className?: string; visual?: React.ReactNode }) {
   const [spot, setSpot] = useState({ x: '50%', y: '50%' });
   return (
-    <article className={\`feature-card \${className}\`} style={{ '--mx': spot.x, '--my': spot.y } as CSSProperties}
-      onPointerMove={event => { const r = event.currentTarget.getBoundingClientRect(); setSpot({ x: \`\${event.clientX-r.left}px\`, y: \`\${event.clientY-r.top}px\` }); }}>
+    <article className={`feature-card ${className}`} style={{ '--mx': spot.x, '--my': spot.y } as CSSProperties}
+      onPointerMove={event => { const r = event.currentTarget.getBoundingClientRect(); setSpot({ x: `${event.clientX-r.left}px`, y: `${event.clientY-r.top}px` }); }}>
       <div className="feature-icon"><Icon size={18} /></div>
       <div className="eyebrow" style={{ marginTop: 21, fontSize: 7 }}>{eyebrow}</div>
       <h3>{title}</h3><p>{copy}</p>{visual}
@@ -78,7 +78,7 @@ function DemoTerminal() {
     <div className="terminal-body">
       <div className="terminal-label">SIMULACIÓN INTERACTIVA · RECEPCIÓN IA</div>
       <div className="terminal-conversation" aria-live="polite">
-        {messages.map((message, index) => <div className={\`terminal-line \${message.role === 'assistant' ? 'response' : ''}\`} key={index}><span className="prompt">{message.role === 'assistant' ? 'ALEX ›' : 'TÚ ›'}</span><span>{message.text}</span></div>)}
+        {messages.map((message, index) => <div className={`terminal-line ${message.role === 'assistant' ? 'response' : ''}`} key={index}><span className="prompt">{message.role === 'assistant' ? 'ALEX ›' : 'TÚ ›'}</span><span>{message.text}</span></div>)}
         {busy && <div className="terminal-line response"><span className="prompt">ALEX ›</span><span>Preparando respuesta…</span></div>}
       </div>
       <form className="terminal-input-row" onSubmit={submit}><input className="terminal-input" value={input} onChange={event => setInput(event.target.value)} aria-label="Escribe un mensaje para probar la demo" placeholder="Escribe una consulta…" maxLength={280}/><button className="terminal-send" type="submit" aria-label="Enviar mensaje" disabled={!input.trim() || busy}><Send size={15}/></button></form>
