@@ -200,6 +200,7 @@ function App() {
     };
     const onSessionExpired = () => {
       setConnected(false);
+      setConfig(current => ({ ...current, token: '', tenantId: '' }));
       setError('Tu sesión ha caducado. Inicia sesión de nuevo.');
     };
     window.addEventListener('client-one-token-refreshed', onTokenRefreshed);
