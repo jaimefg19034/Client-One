@@ -154,7 +154,7 @@ export default function LandingPage() {
       <div className="landing-container">
         <div className="footer-top">
           <div className="footer-brand"><a href="#inicio" className="brand-lockup"><span className="brand-symbol"><Command size={17}/></span><span>CLIENT ONE<small>INTELLIGENT FRONT DESK</small></span></a><p>La recepción inteligente que conecta conversaciones, clientes y operaciones en un único espacio.</p><div className="system-status"><i className="status-dot"/> Plataforma en evolución</div></div>
-          <div className="footer-col"><b>Plataforma</b><a href="#plataforma">Capacidades</a><a href="#experiencia">Cómo funciona</a><a href="#experiencia">Cómo funciona</a><a href="#preguntas">Preguntas frecuentes</a></div>
+          <div className="footer-col"><b>Plataforma</b><a href="#plataforma">Capacidades</a><a href="#experiencia">Cómo funciona</a><a href="#preguntas">Preguntas frecuentes</a></div>
           <div className="footer-col"><b>Producto</b><a href="#planes">Precios</a><a href="./dashboard/">Acceder al espacio</a></div>
           <div className="footer-col"><b>Información</b><a href="#experiencia">Cómo funciona</a><a href="#inicio">Volver arriba <ArrowDown size={10} style={{ transform: 'rotate(180deg)', display: 'inline' }}/></a></div>
         </div>
