@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowDownRight, ArrowUpRight, AudioLines, Bell, CalendarDays, Check,
+  ArrowDownRight, ArrowUpRight, AudioLines, CalendarDays, Check,
   CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, Clock3,
   ContactRound, LayoutDashboard, LogOut, Menu, MessageSquareText, MoreHorizontal,
   Phone, Plus, Search, Send, Settings2, ShieldCheck, Sparkles, Users, Workflow,
@@ -183,7 +183,6 @@ function App() {
   const [requestFilter, setRequestFilter] = useState('all');
   const [draft, setDraft] = useState<RecordItem>({});
   const [saving, setSaving] = useState(false);
-  const [showNotifications, setShowNotifications] = useState(false);
   const activeLoadController = useRef<AbortController | null>(null);
 
   const notify = (message: string) => { setToast(message); window.setTimeout(() => setToast(''), 3200); };
@@ -253,20 +252,16 @@ function App() {
     setMobileOpen(false);
     setQuery('');
     setError('');
-    setShowNotifications(false);
   };
 
   useEffect(() => {
-    if (!mobileOpen && !showNotifications) return;
+    if (!mobileOpen) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setMobileOpen(false);
-        setShowNotifications(false);
-      }
+      if (event.key === 'Escape') setMobileOpen(false);
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [mobileOpen, showNotifications]);
+  }, [mobileOpen]);
   const signOut = async () => {
     activeLoadController.current?.abort();
     try { if (connected) await api(config, '/api/v1/logout', { method: 'POST' }); } catch { /* local sign-out remains available */ }
@@ -351,9 +346,9 @@ function App() {
         {!collapsed && <div className="brand-word">client<span>one</span><small>OPERATIONS PLATFORM</small></div>}
         <button className="icon-button sidebar-toggle" onClick={() => setCollapsed(!collapsed)} aria-label={collapsed ? 'Expandir menú' : 'Contraer menú'} aria-expanded={!collapsed}>{collapsed ? <PanelLeftOpen size={17}/> : <PanelLeftClose size={17}/>}</button>
       </div>
-      <button className="workspace-switch" onClick={() => setModal('connect')}>
+      <button className="workspace-switch" onClick={() => changePage('settings')} title="Abrir configuración de empresa">
         <div className="workspace-avatar"><Building2 size={16}/></div>
-        {!collapsed && <><span><b>{companyName}</b><small>Espacio de trabajo</small></span><ChevronDown size={15}/></>}
+        {!collapsed && <><span><b>{companyName}</b><small>Empresa activa · Configuración</small></span></>}
       </button>
       <nav className="nav-scroll" aria-label="Navegación principal">
         {navigation.map(group => <div className="nav-group" key={group.group}>
@@ -362,7 +357,7 @@ function App() {
             <item.icon size={18}/>{!collapsed && <><span>{item.label}</span>{item.hint && <em>{item.hint}</em>}{item.id === 'requests' && activeRequests > 0 && <i>{activeRequests}</i>}</>}
           </button>)}
         </div>)}
-      </div>
+      </nav>
       <div className="sidebar-bottom">
         <div className={'connection-card ' + (connected ? 'online' : '')}>
           <span className="status-light"/>{!collapsed && <span><b>{connected ? 'API conectada' : 'Modo demostración'}</b><small>{connected ? 'Datos sincronizados' : 'Datos ilustrativos'}</small></span>}
@@ -384,7 +379,7 @@ function App() {
       ]).map(item => <button key={item.id} className={page === item.id ? 'active' : ''} onClick={() => changePage(item.id)} aria-current={page === item.id ? 'page' : undefined}>
         <item.icon size={19}/><span>{item.label}</span>
       </button>)}
-      <button className={mobileOpen ? 'active' : ''} onClick={() => setMobileOpen(true)} aria-label="Abrir todas las secciones" aria-expanded={mobileOpen}>
+      <button className={mobileOpen || !['overview','calls','requests','calendar'].includes(page) ? 'active' : ''} onClick={() => { setCollapsed(false); setMobileOpen(true); }} aria-label="Abrir todas las secciones" aria-expanded={mobileOpen}>
         <MoreHorizontal size={20}/><span>Más</span>
       </button>
     </nav>
@@ -396,10 +391,7 @@ function App() {
         </div>
         <div className="topbar-actions">
           <div className="system-state"><span className="status-light"/>{connected ? 'API conectada' : 'Vista de demostración'}</div>
-          <button className="icon-button notification-button" onClick={() => setShowNotifications(!showNotifications)} aria-label="Notificaciones"><Bell size={18}/><i/></button>
-          {showNotifications && <div className="notification-pop"><b>Centro de notificaciones</b><p>No hay notificaciones nuevas.</p></div>}
-          <button className="help-button" onClick={() => notify('Centro de ayuda: documentación próximamente.') }><CircleHelp size={17}/><span>Ayuda</span></button>
-          <div className="top-avatar">CO</div>
+          <button className="account-shortcut" onClick={() => changePage('settings')} aria-label="Abrir configuración de cuenta" title="Configuración de cuenta"><span className="top-avatar">CO</span><span>Cuenta</span><ChevronDown size={13}/></button>
         </div>
       </header>
 
