@@ -2,7 +2,6 @@ import type { Metadata, Viewport } from 'next';
 import './globals.css';
 
 export const metadata: Metadata = {
-  metadataBase: new URL('https://clientone.ai'),
   title: 'Client One — Cada llamada. Cada solicitud. Bajo control.',
   description: 'Recepción inteligente para empresas de servicios. Atiende llamadas, recoge solicitudes y conecta cada conversación con agenda y operaciones.',
   applicationName: 'Client One',
