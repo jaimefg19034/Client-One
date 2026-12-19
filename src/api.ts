@@ -40,6 +40,7 @@ function refreshSupabaseSession(base: string, refreshToken: string): Promise<str
         sessionStorage.removeItem('co_token');
         sessionStorage.removeItem('co_refresh');
         sessionStorage.removeItem('co_expires_at');
+        sessionStorage.removeItem('co_tenant');
         window.dispatchEvent(new Event('client-one-session-expired'));
         return null;
       }
