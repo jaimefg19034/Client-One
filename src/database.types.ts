@@ -1016,6 +1016,19 @@ export type Database = {
         }
         Returns: boolean
       }
+      get_automation_events: {
+        Args: { p_limit?: number; p_tenant_id: string }
+        Returns: {
+          attempts: number
+          available_at: string
+          created_at: string
+          event_type: string
+          id: string
+          last_error: string
+          status: string
+          updated_at: string
+        }[]
+      }
       get_my_organizations: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -1025,6 +1038,10 @@ export type Database = {
           role: string
           slug: string
         }[]
+      }
+      purge_automation_events: {
+        Args: { p_retention_days?: number }
+        Returns: number
       }
       reschedule_appointment: {
         Args: {
