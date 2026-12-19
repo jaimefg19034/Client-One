@@ -90,11 +90,11 @@ The dashboard reads `GET /api/v1/organizations/{tenant_id}/integrations/livekit`
 
 ## Agent tool audit trail
 
-Successful business-context, contact lookup/confirmation/capture and availability tool calls append a tenant-bound event to the active call. Events contain only an allowlisted tool name, coarse outcome and minimal non-personal metadata. Caller phone numbers, names, email, free-text, raw model output and full slot lists are deliberately excluded. The call detail joins these events to requests and appointments so operators can distinguish an attempted lookup from a committed business action.
+Successful business-context retrievals, contact lookup/confirmation/capture and availability tool calls append a tenant-bound event to the active call. Events contain only an allowlisted tool name, coarse outcome and minimal non-personal metadata. Caller phone numbers, names, email, free-text, raw model output and full slot lists are deliberately excluded. The call detail joins these events to requests and appointments so operators can distinguish an attempted lookup from a committed business action.
 
 ## Exact business context snapshot
 
-When the Builder calls `get_business_context`, Client One stores the exact JSON context returned to the agent on the room-bound call record. If the context is refreshed after a business-profile change, the stored snapshot is replaced with the latest delivered version and its timestamp. The Calls view exposes this snapshot so an operator can see which company facts, hours, instructions, service catalogue and business status were supplied. Snapshot storage is bounded and does not block a valid context response if the optional snapshot exceeds its size limit.
+When the Builder calls `get_business_context`, Client One stores the exact JSON context returned to the agent on the room-bound call record. If the context is refreshed after a business-profile change, the stored snapshot is replaced with the latest delivered version and its timestamp. Internal availability calculations explicitly disable snapshot persistence, so they cannot masquerade as context delivered to the model. The Calls view exposes this snapshot so an operator can see which company facts, hours, instructions, service catalogue and business status were supplied. Snapshot storage is best-effort: oversize context or a storage failure is logged and does not block a valid context response.
 
 ## Client One interface synchronization
 
