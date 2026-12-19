@@ -218,13 +218,85 @@ class SupabaseGateway:
         if function_name not in {
             "get_my_organizations", "create_organization",
             "create_service_request", "update_service_request_status",
-            "create_appointment", "cancel_appointment",
+            "create_appointment", "reschedule_appointment", "cancel_appointment",
         }:
             raise ValueError("unsupported Supabase RPC")
         return await self._request(
             "POST", "/rest/v1/rpc/" + function_name,
             access_token=access_token, json_body=arguments,
         )
+
+    async def create_service_request(
+        self, access_token: str, *, tenant_id: str, category: str, description: str,
+        urgency: str, contact_id: str | None = None, call_id: str | None = None,
+        preferred_contact_time: str | None = None, idempotency_key: str | None = None,
+    ) -> dict[str, Any]:
+        result = await self.rest_rpc(access_token, "create_service_request", {
+            "p_tenant_id": tenant_id, "p_category": category, "p_description": description,
+            "p_urgency": urgency, "p_contact_id": contact_id, "p_call_id": call_id,
+            "p_preferred_contact_time": preferred_contact_time, "p_idempotency_key": idempotency_key,
+        })
+        if isinstance(result, list) and result and isinstance(result[0], dict):
+            return result[0]
+        if isinstance(result, dict):
+            return result
+        raise SupabaseAuthError("database returned an invalid service request")
+
+    async def update_service_request_status(
+        self, access_token: str, *, tenant_id: str, request_id: str, status: str
+    ) -> dict[str, Any]:
+        result = await self.rest_rpc(access_token, "update_service_request_status", {
+            "p_tenant_id": tenant_id, "p_request_id": request_id, "p_status": status,
+        })
+        if isinstance(result, list) and result and isinstance(result[0], dict):
+            return result[0]
+        if isinstance(result, dict):
+            return result
+        raise SupabaseAuthError("database returned an invalid service request")
+
+    async def create_appointment(
+        self, access_token: str, *, tenant_id: str, service_name: str,
+        starts_at: str, ends_at: str, service_id: str | None = None,
+        contact_id: str | None = None, call_id: str | None = None,
+        notes: str | None = None, idempotency_key: str | None = None,
+    ) -> dict[str, Any]:
+        result = await self.rest_rpc(access_token, "create_appointment", {
+            "p_tenant_id": tenant_id, "p_service_name": service_name,
+            "p_starts_at": starts_at, "p_ends_at": ends_at, "p_service_id": service_id,
+            "p_contact_id": contact_id, "p_call_id": call_id, "p_notes": notes,
+            "p_idempotency_key": idempotency_key,
+        })
+        if isinstance(result, list) and result and isinstance(result[0], dict):
+            return result[0]
+        if isinstance(result, dict):
+            return result
+        raise SupabaseAuthError("database returned an invalid appointment")
+
+    async def reschedule_appointment(
+        self, access_token: str, *, tenant_id: str, appointment_id: str,
+        starts_at: str, ends_at: str, notes: str | None = None,
+    ) -> dict[str, Any]:
+        result = await self.rest_rpc(access_token, "reschedule_appointment", {
+            "p_tenant_id": tenant_id, "p_appointment_id": appointment_id,
+            "p_starts_at": starts_at, "p_ends_at": ends_at, "p_notes": notes,
+        })
+        if isinstance(result, list) and result and isinstance(result[0], dict):
+            return result[0]
+        if isinstance(result, dict):
+            return result
+        raise SupabaseAuthError("database returned an invalid appointment")
+
+    async def cancel_appointment(
+        self, access_token: str, *, tenant_id: str, appointment_id: str
+    ) -> dict[str, Any]:
+        result = await self.rest_rpc(access_token, "cancel_appointment", {
+            "p_tenant_id": tenant_id, "p_appointment_id": appointment_id,
+        })
+        if isinstance(result, list) and result and isinstance(result[0], dict):
+            return result[0]
+        if isinstance(result, dict):
+            return result
+        raise SupabaseAuthError("database returned an invalid appointment")
 
     async def get_membership(
         self, access_token: str, user_id: str, tenant_id: str
@@ -235,7 +307,13 @@ class SupabaseGateway:
         )
         if not rows:
             raise SupabaseAuthError("organization not found", 404)
-        return rows[0]
+        organizations = await self.rest_select(
+            access_token, "organizations",
+            {"select": "id,name,slug", "id": "eq." + tenant_id, "limit": "1"},
+        )
+        if not organizations:
+            raise SupabaseAuthError("organization not found", 404)
+        return {**organizations[0], "role": rows[0]["role"]}
 
     async def list_organizations(self, access_token: str) -> list[dict[str, Any]]:
         result = await self._request(
