@@ -269,3 +269,56 @@ def test_settings_accept_optional_server_secret_but_reject_wrong_key_type(monkey
     monkeypatch.setenv("SUPABASE_SECRET_KEY", "sb_publishable_" + "p" * 30)
     with pytest.raises(SupabaseNotConfigured):
         SupabaseSettings.from_env()
+
+
+def test_internal_service_select_uses_secret_key_and_table_allowlist():
+    seen = {}
+
+    def handler(request):
+        seen["authorization"] = request.headers.get("authorization")
+        seen["apikey"] = request.headers.get("apikey")
+        seen["url"] = str(request.url)
+        return httpx.Response(200, json=[{"id": "service-1"}])
+
+    async def run():
+        client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+        gateway = SupabaseGateway(
+            SupabaseSettings(
+                "https://example.supabase.co",
+                "sb_publishable_" + "p" * 30,
+                secret_key="sb_secret_" + "s" * 40,
+            ),
+            client,
+        )
+        result = await gateway.service_select("service_catalog", {
+            "select": "id", "tenant_id": "eq.tenant-1",
+        })
+        await client.aclose()
+        return result
+
+    assert asyncio.run(run()) == [{"id": "service-1"}]
+    assert seen["authorization"] is None
+    assert seen["apikey"].startswith("sb_secret_")
+    assert "/rest/v1/service_catalog?" in seen["url"]
+
+
+def test_internal_service_select_rejects_non_allowlisted_table():
+    async def run():
+        client = httpx.AsyncClient(transport=httpx.MockTransport(
+            lambda request: httpx.Response(200, json=[])
+        ))
+        gateway = SupabaseGateway(
+            SupabaseSettings(
+                "https://example.supabase.co",
+                "sb_publishable_" + "p" * 30,
+                secret_key="sb_secret_" + "s" * 40,
+            ),
+            client,
+        )
+        try:
+            await gateway.service_select("memberships", {"select": "*"})
+        finally:
+            await client.aclose()
+
+    with pytest.raises(SupabaseNotConfigured):
+        asyncio.run(run())
