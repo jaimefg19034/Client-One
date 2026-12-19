@@ -89,7 +89,7 @@ as $$ begin return private.fail_automation_event(p_event_id,p_locked_at,p_error_
 
 revoke all on function public.claim_automation_events(integer,integer,integer) from public,anon,authenticated;
 revoke all on function public.complete_automation_event(uuid,timestamptz,text) from public,anon,authenticated;
-revoke all on function public.fail_automation_event(uuid,uuid,text,integer,integer) from public,anon,authenticated;
+revoke all on function public.fail_automation_event(uuid,timestamptz,text,integer,integer) from public,anon,authenticated;
 grant execute on function public.claim_automation_events(integer,integer,integer) to service_role;
 grant execute on function public.complete_automation_event(uuid,timestamptz,text) to service_role;
-grant execute on function public.fail_automation_event(uuid,uuid,text,integer,integer) to service_role;
+grant execute on function public.fail_automation_event(uuid,timestamptz,text,integer,integer) to service_role;
