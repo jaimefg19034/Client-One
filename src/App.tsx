@@ -475,9 +475,11 @@ function App() {
         {page === 'team' && <Team connected={connected}/>}
         {page === 'automations' && <Automations connected={connected}/>}
         {page === 'settings' && <Settings profile={profile} connected={connected} config={config} onConnect={() => setModal('connect')} onDisconnect={signOut} onChangePassword={async (currentPassword, newPassword) => {
-          const result = await api<{access_token:string}>(config, '/api/v2/auth/password', {method:'POST', body:JSON.stringify({current_password:currentPassword,new_password:newPassword})});
+          const result = await api<{access_token:string;refresh_token:string;expires_in?:number}>(config, '/api/v2/auth/password', {method:'PUT', body:JSON.stringify({current_password:currentPassword,new_password:newPassword})});
           const nextConfig = {...config, token:result.access_token};
           sessionStorage.setItem('co_token', result.access_token);
+          sessionStorage.setItem('co_refresh', result.refresh_token);
+          if(result.expires_in) sessionStorage.setItem('co_expires_at', String(Date.now()+result.expires_in*1000));
           setConfig(nextConfig);
           setConnected(true);
           notify('Contraseña actualizada. Se han cerrado las demás sesiones.');
