@@ -659,8 +659,10 @@ async def get_builder_business_context(
         )
         return context
     except NotFoundError as exc:
+        _record_agent_tool_audit(request.app.state.store, room_name, tool_name="business_context", outcome="error")
         raise HTTPException(status_code=404, detail="room not found") from exc
     except ConflictError as exc:
+        _record_agent_tool_audit(request.app.state.store, room_name, tool_name="business_context", outcome="conflict")
         raise HTTPException(status_code=409, detail="call is no longer active") from exc
 
 
@@ -691,10 +693,13 @@ async def create_builder_contact(
         )
         return result
     except NotFoundError as exc:
+        _record_agent_tool_audit(request.app.state.store, room_name, tool_name="contact_capture", outcome="error")
         raise HTTPException(status_code=404, detail="room not found") from exc
     except ConflictError as exc:
+        _record_agent_tool_audit(request.app.state.store, room_name, tool_name="contact_capture", outcome="conflict")
         raise HTTPException(status_code=409, detail="contact cannot be linked to this call") from exc
     except ValueError as exc:
+        _record_agent_tool_audit(request.app.state.store, room_name, tool_name="contact_capture", outcome="invalid_input")
         raise HTTPException(status_code=422, detail="invalid caller contact") from exc
 
 
@@ -721,10 +726,13 @@ async def confirm_builder_contact(
             summary={"contact_linked": bool(result.get("linked"))},
         )
     except NotFoundError as exc:
+        _record_agent_tool_audit(request.app.state.store, room_name, tool_name="contact_confirmation", outcome="error")
         raise HTTPException(status_code=404, detail="room or contact not found") from exc
     except ConflictError as exc:
+        _record_agent_tool_audit(request.app.state.store, room_name, tool_name="contact_confirmation", outcome="conflict")
         raise HTTPException(status_code=409, detail="contact cannot be linked to this call") from exc
     except ValueError as exc:
+        _record_agent_tool_audit(request.app.state.store, room_name, tool_name="contact_confirmation", outcome="invalid_input")
         raise HTTPException(status_code=422, detail="invalid contact confirmation") from exc
     return result
 
@@ -753,10 +761,13 @@ async def lookup_builder_contact(
             ),
         )
     except NotFoundError as exc:
+        _record_agent_tool_audit(request.app.state.store, room_name, tool_name="contact_lookup", outcome="error")
         raise HTTPException(status_code=404, detail="room not found") from exc
     except ConflictError as exc:
+        _record_agent_tool_audit(request.app.state.store, room_name, tool_name="contact_lookup", outcome="conflict")
         raise HTTPException(status_code=409, detail="call is no longer active") from exc
     except ValueError as exc:
+        _record_agent_tool_audit(request.app.state.store, room_name, tool_name="contact_lookup", outcome="invalid_input")
         raise HTTPException(status_code=422, detail="invalid phone lookup") from exc
     return result
 
@@ -815,18 +826,23 @@ async def create_builder_service_request(
                 payload_data, sort_keys=True, ensure_ascii=False, separators=(",", ":")
             ).encode("utf-8")
         ).hexdigest()
-        return AgentOperations(
+        result = AgentOperations(
             request.app.state.store, room_name=room_name,
             service_catalog=request.app.state.services,
         ).create_service_request(
             operation_id="builder-" + fingerprint,
             **payload_data,
         )
+        _record_agent_tool_audit(request.app.state.store, room_name, tool_name="service_request_create", outcome="success")
+        return result
     except NotFoundError as exc:
+        _record_agent_tool_audit(request.app.state.store, room_name, tool_name="service_request_create", outcome="error")
         raise HTTPException(status_code=404, detail="room not found") from exc
     except ConflictError as exc:
+        _record_agent_tool_audit(request.app.state.store, room_name, tool_name="service_request_create", outcome="conflict")
         raise HTTPException(status_code=409, detail="operation conflicts with call state") from exc
     except ValueError as exc:
+        _record_agent_tool_audit(request.app.state.store, room_name, tool_name="service_request_create", outcome="invalid_input")
         raise HTTPException(status_code=422, detail="invalid agent operation") from exc
 
 
@@ -893,13 +909,18 @@ async def create_builder_appointment(
                 idempotency_key=idempotency_key,
             )
     except NotFoundError as exc:
+        _record_agent_tool_audit(request.app.state.store, room_name, tool_name="appointment_create", outcome="error")
         raise HTTPException(status_code=404, detail="room or active service not found") from exc
     except LookupError as exc:
+        _record_agent_tool_audit(request.app.state.store, room_name, tool_name="appointment_create", outcome="error")
         raise HTTPException(status_code=404, detail="room or active service not found") from exc
     except ConflictError as exc:
+        _record_agent_tool_audit(request.app.state.store, room_name, tool_name="appointment_create", outcome="conflict")
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except ValueError as exc:
+        _record_agent_tool_audit(request.app.state.store, room_name, tool_name="appointment_create", outcome="invalid_input")
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    _record_agent_tool_audit(request.app.state.store, room_name, tool_name="appointment_create", outcome="success")
     return {
         "created": True,
         "appointment_id": item["id"],
@@ -1817,12 +1838,16 @@ async def get_builder_availability(
                 buffer_after_minutes=buffer_after,
             )
     except NotFoundError as exc:
+        _record_agent_tool_audit(request.app.state.store, room_name, tool_name="availability_lookup", outcome="error")
         raise HTTPException(status_code=404, detail="room not found") from exc
     except LookupError as exc:
+        _record_agent_tool_audit(request.app.state.store, room_name, tool_name="availability_lookup", outcome="error")
         raise HTTPException(status_code=404, detail="room not found") from exc
     except ConflictError as exc:
+        _record_agent_tool_audit(request.app.state.store, room_name, tool_name="availability_lookup", outcome="conflict")
         raise HTTPException(status_code=409, detail="call is no longer active") from exc
     except ValueError as exc:
+        _record_agent_tool_audit(request.app.state.store, room_name, tool_name="availability_lookup", outcome="invalid_input")
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     _record_agent_tool_audit(
         request.app.state.store, room_name, tool_name="availability_lookup",
