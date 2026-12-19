@@ -235,7 +235,7 @@ class ResourceCreateV2(BaseModel):
         if value is None:
             return None
         value = value.strip()
-        if any(ord(char) < 32 and char not in "\\n\\t" or ord(char) == 127 for char in value):
+        if any(ord(char) < 32 or ord(char) == 127 for char in value):
             raise ValueError("resource description contains control characters")
         return value or None
 
@@ -263,7 +263,7 @@ class ResourceUpdateV2(BaseModel):
         if value is None:
             return None
         value = value.strip()
-        if any(ord(char) < 32 and char not in "\\n\\t" or ord(char) == 127 for char in value):
+        if any(ord(char) < 32 or ord(char) == 127 for char in value):
             raise ValueError("resource description contains control characters")
         return value or None
 
@@ -1888,8 +1888,8 @@ async def supabase_update_resource(
     if access["membership"]["role"] not in {"owner", "admin"}:
         raise HTTPException(status_code=403, detail="insufficient permissions")
     values = payload.model_dump(exclude_unset=True)
-    if not values:
-        raise HTTPException(status_code=422, detail="at least one resource field is required")
+    if not values or any(key in values and values[key] is None for key in ("name", "kind", "active")):
+        raise HTTPException(status_code=422, detail="provide a non-null resource field to update")
     try:
         resource = await _supabase_gateway(request).update_resource(
             access["token"], tenant_id=tenant_id, resource_id=resource_id,
