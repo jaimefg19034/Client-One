@@ -29,10 +29,12 @@ def test_readiness_checks_configured_supabase_gateway():
             return True
 
     previous = getattr(app.state, "supabase", None)
-    with TestClient(app) as client:
-        app.state.supabase = AvailableSupabase()
-        response = client.get("/health/ready")
-    app.state.supabase = previous
+    try:
+        with TestClient(app):
+            app.state.supabase = AvailableSupabase()
+            response = TestClient(app).get("/health/ready")
+    finally:
+        app.state.supabase = previous
     assert response.status_code == 200
     assert response.json()["database_provider"] == "supabase"
 
@@ -45,10 +47,12 @@ def test_readiness_fails_when_supabase_is_unavailable():
             raise SupabaseAuthError("provider unavailable")
 
     previous = getattr(app.state, "supabase", None)
-    with TestClient(app) as client:
-        app.state.supabase = UnavailableSupabase()
-        response = client.get("/health/ready")
-    app.state.supabase = previous
+    try:
+        with TestClient(app):
+            app.state.supabase = UnavailableSupabase()
+            response = TestClient(app).get("/health/ready")
+    finally:
+        app.state.supabase = previous
     assert response.status_code == 503
     assert response.json()["detail"] == "database not ready"
 
