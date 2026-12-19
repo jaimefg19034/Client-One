@@ -2082,8 +2082,15 @@ async def create_supabase_livekit_session(
     livekit_url = os.getenv("LIVEKIT_URL", "").strip()
     api_key = os.getenv("LIVEKIT_API_KEY", "").strip()
     api_secret = os.getenv("LIVEKIT_API_SECRET", "").strip()
-    if not all((agent_name, livekit_url, api_key, api_secret)) or not gateway.service_rpc_ready:
-        raise HTTPException(status_code=503, detail="voice sessions are not configured for this environment")
+    builder_secret_ready = len(os.getenv("CLIENT_ONE_AGENT_BUILDER_SECRET", "").encode("utf-8")) >= 32
+    deployment_verified = os.getenv("CLIENT_ONE_LIVEKIT_DEPLOYMENT_VERIFIED", "").strip().lower() == "true"
+    builder_cloud_verified = os.getenv("CLIENT_ONE_LIVEKIT_BUILDER_CONFIG_VERIFIED", "").strip().lower() == "true"
+    if (
+        not all((agent_name, livekit_url, api_key, api_secret))
+        or not gateway.service_rpc_ready or not builder_secret_ready
+        or not deployment_verified or not builder_cloud_verified
+    ):
+        raise HTTPException(status_code=503, detail="voice sessions are not fully configured for this environment")
     try:
         session = await start_supabase_livekit_session(
             gateway, tenant_id=tenant_id, agent_name=agent_name,
