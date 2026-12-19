@@ -8,7 +8,7 @@ The production-facing v2 identity flow is implemented through Supabase Auth:
 - Refresh-token rotation and logout.
 - Email signup endpoint exists but is disabled by default with `CLIENT_ONE_PUBLIC_SIGNUP_ENABLED=false`. It never creates an organization before the email is confirmed.
 - Recovery request uses a generic response to avoid account enumeration.
-- Recovery email redirects to the static app root. The auth page consumes the one-time recovery access token from the URL fragment, removes it from the address bar, and asks for a new password.
+- Recovery email redirects to the static `/auth/` route. The auth page consumes the one-time recovery access token from the URL fragment, removes it from the address bar, and asks for a new password.
 - `PUT /api/v2/auth/recovery/complete` validates the recovery token with Supabase Auth, updates the password and signs out the recovery session.
 - Authenticated users can create an organization; the owner membership and business profile are created atomically.
 - Password changes from Settings require the current password and return a renewed session.
