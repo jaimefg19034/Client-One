@@ -80,6 +80,11 @@ class SupabaseGateway:
         if self._owns_client:
             await self._client.aclose()
 
+    async def ping(self) -> bool:
+        """Check that the configured Supabase REST gateway is reachable."""
+        await self._request("GET", "/rest/v1/")
+        return True
+
     def _headers(self, access_token: str | None = None) -> dict[str, str]:
         headers = {"apikey": self.settings.publishable_key, "Accept": "application/json"}
         if access_token:
