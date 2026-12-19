@@ -2048,17 +2048,23 @@ async def supabase_livekit_readiness(
         and os.getenv("LIVEKIT_API_SECRET", "").strip())
     builder_secret_ready = len(os.getenv("CLIENT_ONE_AGENT_BUILDER_SECRET", "").encode("utf-8")) >= 32
     persistence_ready = gateway.service_rpc_ready
+    deployment_verified = os.getenv("CLIENT_ONE_LIVEKIT_DEPLOYMENT_VERIFIED", "").strip().lower() == "true"
+    builder_cloud_verified = os.getenv("CLIENT_ONE_LIVEKIT_BUILDER_CONFIG_VERIFIED", "").strip().lower() == "true"
     return {
         "organization": access["membership"],
-        "session_dispatch_ready": livekit_ready and persistence_ready,
+        "session_dispatch_ready": livekit_ready and persistence_ready and deployment_verified,
         "agent_name_configured": bool(agent_name),
         "supabase_livekit_persistence_ready": persistence_ready,
         "builder_tools_ready_on_api": persistence_ready and builder_secret_ready,
-        "builder_cloud_configuration_verified": False,
-        "deployment_status": "not_deployed",
-        "reason": None if livekit_ready and persistence_ready else (
+        "builder_cloud_configuration_verified": builder_cloud_verified,
+        "deployment_status": "deployed" if deployment_verified else "not_deployed",
+        "reason": (
             "Falta configurar la persistencia server-side de Supabase." if not persistence_ready
-            else "Faltan las credenciales de LiveKit o el nombre del agente."
+            else "Faltan las credenciales de LiveKit o el nombre del agente." if not livekit_ready
+            else "El agente todavía no está desplegado y verificado." if not deployment_verified
+            else "Falta configurar el secreto compartido de Agent Builder." if not builder_secret_ready
+            else "Las herramientas HTTP de LiveKit Cloud todavía no están verificadas." if not builder_cloud_verified
+            else None
         ),
     }
 
