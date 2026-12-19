@@ -1134,6 +1134,41 @@ class ClientOneStore:
             ).fetchone()
         return self._decode_call_row(row)
 
+    @staticmethod
+    def _attach_call_activity(
+        db: sqlite3.Connection, tenant_id: str, calls: list[dict[str, Any]]
+    ) -> None:
+        """Attach committed business actions to calls without exposing other tenant data."""
+        call_ids = [str(call["id"]) for call in calls]
+        if not call_ids:
+            return
+        placeholders = ",".join("?" for _ in call_ids)
+        request_rows = db.execute(
+            f"""SELECT id,call_id,'service_request' AS kind,category AS label,
+                       description,status,urgency,created_at,NULL AS starts_at,
+                       NULL AS ends_at
+                FROM service_requests
+                WHERE tenant_id=? AND call_id IN ({placeholders})""",
+            (tenant_id, *call_ids),
+        ).fetchall()
+        appointment_rows = db.execute(
+            f"""SELECT id,call_id,'appointment' AS kind,service_name AS label,
+                       notes AS description,status,NULL AS urgency,created_at,
+                       starts_at,ends_at
+                FROM appointments
+                WHERE tenant_id=? AND call_id IN ({placeholders})""",
+            (tenant_id, *call_ids),
+        ).fetchall()
+        grouped: dict[str, list[dict[str, Any]]] = {call_id: [] for call_id in call_ids}
+        for row in (*request_rows, *appointment_rows):
+            item = dict(row)
+            call_id = item.pop("call_id")
+            grouped.setdefault(call_id, []).append(item)
+        for call in calls:
+            activity = grouped.get(str(call["id"]), [])
+            activity.sort(key=lambda item: (item.get("created_at") or "", item["kind"], item["id"]))
+            call["activity"] = activity
+
     def get_call(self, tenant_id: str, call_id: str) -> dict[str, Any]:
         with self._connect() as db:
             row = db.execute(
@@ -1145,9 +1180,11 @@ class ClientOneStore:
                    WHERE calls.id=? AND calls.tenant_id=?""",
                 (call_id, tenant_id),
             ).fetchone()
-        if row is None:
-            raise NotFoundError("call not found")
-        return self._decode_call_row(row)
+            if row is None:
+                raise NotFoundError("call not found")
+            result = self._decode_call_row(row)
+            self._attach_call_activity(db, tenant_id, [result])
+        return result
 
     def list_calls(
         self, tenant_id: str, *, outcome: str | None = None, limit: int = 50
@@ -1158,7 +1195,7 @@ class ClientOneStore:
             self._require_tenant(db, tenant_id)
             base_query = """
                 SELECT calls.*, contacts.display_name AS contact_name,
-                       contacts.phone AS contact_phone, contacts.email AS contact_email
+                       contacts.phone AS contact_phone
                 FROM calls
                 LEFT JOIN contacts
                   ON contacts.id=calls.contact_id AND contacts.tenant_id=calls.tenant_id
@@ -1174,7 +1211,9 @@ class ClientOneStore:
                     base_query + " ORDER BY calls.started_at DESC LIMIT ?",
                     (tenant_id, limit),
                 ).fetchall()
-        return [self._decode_call_row(row) for row in rows]
+            results = [self._decode_call_row(row) for row in rows]
+            self._attach_call_activity(db, tenant_id, results)
+        return results
 
     def create_call(
         self, tenant_id: str, *, livekit_room_id: str | None = None,
