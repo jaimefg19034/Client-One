@@ -2,8 +2,8 @@
 
 import dynamic from 'next/dynamic';
 import { motion, useInView, useReducedMotion } from 'framer-motion';
-import { ArrowDown, ArrowRight, AudioLines, CalendarCheck, Check, ChevronRight, Command, Headphones, Layers3, MessageSquareText, Network, PhoneCall, Send, ShieldCheck, Workflow, Zap } from 'lucide-react';
-import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
+import { ArrowDown, ArrowRight, AudioLines, CalendarCheck, Check, ChevronRight, Command, Headphones, Layers3, MessageSquareText, Network, ShieldCheck, Workflow } from 'lucide-react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import type { Variants } from 'framer-motion';
 
@@ -50,45 +50,6 @@ function Metrics() {
   return <div className="metric-section"><div className="landing-container"><div className="metric-grid" ref={ref}>{items.map((item, index) => <motion.div className="metric" key={item.value + item.label} initial={reduce ? false : { opacity: 0, y: 18 }} animate={reduce ? { opacity: 1 } : visible ? { opacity: 1, y: 0 } : {}} transition={{ delay: reduce ? 0 : index * 0.12, duration: reduce ? 0 : 0.55 }}><strong>{item.value}</strong><span>{item.label}</span></motion.div>)}</div><p className="metric-note">Cuatro capas del producto. Las operaciones reales dependen de la configuración y de las integraciones activas.</p></div></div>;
 }
 
-function DemoTerminal() {
-  const [input, setInput] = useState('Quiero pedir una cita para revisar un equipo esta semana.');
-  const [messages, setMessages] = useState([{ role: 'system', text: 'Hola. Soy Alex, la recepción de Client One. ¿En qué puedo ayudarte?' }]);
-  const [busy, setBusy] = useState(false);
-  const responseTimer = useRef<number | null>(null);
-  useEffect(() => () => { if (responseTimer.current !== null) window.clearTimeout(responseTimer.current); }, []);
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    const text = input.trim();
-    if (!text || busy) return;
-    setMessages(current => [...current, { role: 'user', text }].slice(-12));
-    setInput('');
-    setBusy(true);
-    responseTimer.current = window.setTimeout(() => {
-      const normalized = text.toLowerCase();
-      let answer = 'Puedo ayudarte a preparar la solicitud. En una instalación conectada, la recepción recogería los datos necesarios con tu permiso para que el equipo pueda continuar. ¿Qué servicio necesitas?';
-      if (/cita|agenda|hora|mañana|tarde|disponib/.test(normalized)) answer = 'En una instalación conectada, la recepción puede consultar la agenda y ofrecer huecos reales. Esta demostración no consulta calendarios. ¿Qué servicio necesitas?';
-      else if (/avería|averia|urgente|roto|no funciona|fuga/.test(normalized)) answer = 'Entiendo. Voy a recoger los detalles para que el equipo valore la incidencia. ¿Qué equipo está dando problemas y desde cuándo?';
-      else if (/precio|presupuesto|coste|cuánto|cuanto/.test(normalized)) answer = 'Puedo registrar tu consulta de presupuesto y los datos necesarios para que la empresa te responda con información confirmada. ¿Qué servicio te interesa?';
-      else if (/horario|abierto|cerrado/.test(normalized)) answer = 'La recepción puede responder con el horario configurado por la empresa y adaptar el mensaje a si está abierta o fuera de horario.';
-      setMessages(current => [...current, { role: 'assistant', text: answer }].slice(-12));
-      setBusy(false);
-      responseTimer.current = null;
-    }, 650);
-  };
-  return <div className="terminal">
-    <div className="terminal-top"><div className="terminal-lights"><i/><i/><i/></div><span className="terminal-title">CLIENT ONE / CONVERSATION PREVIEW</span><span className="terminal-status"><i className="status-dot"/> DEMO</span></div>
-    <div className="terminal-body">
-      <div className="terminal-label">SIMULACIÓN INTERACTIVA · RECEPCIÓN IA</div>
-      <div className="terminal-conversation" aria-live="polite">
-        {messages.map((message, index) => <div className={`terminal-line ${message.role === 'assistant' ? 'response' : ''}`} key={index}><span className="prompt">{message.role === 'assistant' ? 'ALEX ›' : 'TÚ ›'}</span><span>{message.text}</span></div>)}
-        {busy && <div className="terminal-line response"><span className="prompt">ALEX ›</span><span>Preparando respuesta…</span></div>}
-      </div>
-      <form className="terminal-input-row" onSubmit={submit}><input className="terminal-input" value={input} onChange={event => setInput(event.target.value)} aria-label="Escribe un mensaje para probar la demo" placeholder="Escribe una consulta…" maxLength={280}/><button className="terminal-send" type="submit" aria-label="Enviar mensaje" disabled={!input.trim() || busy}><Send size={15}/></button></form>
-      <p className="terminal-disclaimer">Demostración guiada: las respuestas son simuladas y no crean citas, solicitudes ni contactos reales.</p>
-    </div>
-  </div>;
-}
-
 export default function LandingPage() {
   const [menuOpen, setMenuOpen] = useState(false);
   const reduce = useReducedMotion();
@@ -106,7 +67,7 @@ export default function LandingPage() {
     <header className="landing-nav-wrap"><nav className="landing-nav" aria-label="Navegación principal">
       <a href="#inicio" className="brand-lockup"><span className="brand-symbol"><Command size={17}/></span><span>CLIENT ONE<small>INTELLIGENT FRONT DESK</small></span></a>
       <div className="nav-links"><a href="#plataforma">Plataforma</a><a href="#experiencia">Experiencia</a><a href="#planes">Precios</a></div>
-      <div className="nav-actions"><a className="nav-login" href="./dashboard/">Acceder</a><MagneticLink className="nav-cta" href="#demo">Probar demo <ArrowRight size={13}/></MagneticLink><button className="mobile-menu" onClick={() => setMenuOpen(v => !v)} aria-label={menuOpen ? 'Cerrar menú' : 'Abrir menú'} aria-expanded={menuOpen} aria-controls="mobile-navigation"><Layers3 size={18}/></button></div>
+      <div className="nav-actions"><a className="nav-login" href="./dashboard/">Acceder</a><MagneticLink className="nav-cta" href="#plataforma">Ver plataforma <ArrowRight size={13}/></MagneticLink><button className="mobile-menu" onClick={() => setMenuOpen(v => !v)} aria-label={menuOpen ? 'Cerrar menú' : 'Abrir menú'} aria-expanded={menuOpen} aria-controls="mobile-navigation"><Layers3 size={18}/></button></div>
     </nav>
     {menuOpen && <div id="mobile-navigation" className="landing-nav" role="region" aria-label="Menú móvil" style={{ marginTop: 8, minHeight: 0, padding: 18, display: 'grid', gap: 16 }}><a href="#plataforma" onClick={() => setMenuOpen(false)}>Plataforma</a><a href="#experiencia" onClick={() => setMenuOpen(false)}>Experiencia</a><a href="#planes" onClick={() => setMenuOpen(false)}>Precios</a><a href="#preguntas" onClick={() => setMenuOpen(false)}>Preguntas frecuentes</a><a href="./dashboard/" onClick={() => setMenuOpen(false)}>Acceder al espacio</a></div>}
     </header>
@@ -118,7 +79,7 @@ export default function LandingPage() {
             <motion.div initial={reduce ? false : { opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: reduce ? 0 : .6 }} className="eyebrow">LA NUEVA CAPA DE ATENCIÓN AL CLIENTE</motion.div>
             <h1 className="hero-title"><motion.span className="metal" initial={reduce ? false : { opacity: 0, y: 26 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: reduce ? 0 : .12, duration: reduce ? 0 : .7 }}>Cada llamada.</motion.span><motion.span className="metal" initial={reduce ? false : { opacity: 0, y: 26 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: reduce ? 0 : .23, duration: reduce ? 0 : .7 }}>Cada solicitud.</motion.span><motion.span className="glow-word" initial={reduce ? false : { opacity: 0, y: 26 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: reduce ? 0 : .34, duration: reduce ? 0 : .7 }}>Bajo control.</motion.span></h1>
             <motion.p className="hero-subtitle" initial={reduce ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: reduce ? 0 : .55, duration: reduce ? 0 : .7 }}>Client One convierte la atención telefónica en <strong>operaciones coordinadas</strong>: recibe llamadas, entiende lo que necesita cada cliente y conecta cada conversación con solicitudes, agenda y equipo.</motion.p>
-            <motion.div className="hero-actions" initial={reduce ? false : { opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: reduce ? 0 : .68, duration: reduce ? 0 : .6 }}><MagneticLink className="button-primary" href="#demo">Explorar la experiencia <ArrowRight size={15}/></MagneticLink><a className="button-secondary" href="./dashboard/">Entrar a Client One <ChevronRight size={14}/></a></motion.div>
+            <motion.div className="hero-actions" initial={reduce ? false : { opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: reduce ? 0 : .68, duration: reduce ? 0 : .6 }}><MagneticLink className="button-primary" href="#plataforma">Explorar la plataforma <ArrowRight size={15}/></MagneticLink><a className="button-secondary" href="./dashboard/">Entrar a Client One <ChevronRight size={14}/></a></motion.div>
             <div className="hero-proof"><span className="proof-item"><ShieldCheck size={13}/> Control por empresa</span><i className="proof-divider"/><span className="proof-item"><AudioLines size={13}/> Conversación natural</span><i className="proof-divider"/><span className="proof-item"><Workflow size={13}/> Acciones conectadas</span></div>
           </div>
           <div className="hero-visual"><HeroOrb/><div className="orb-caption"><small>CLIENT ONE CORE</small><strong>Intelligence in motion</strong><span><i className="status-dot"/> Arquitectura modular</span></div></div>
@@ -152,16 +113,6 @@ export default function LandingPage() {
         </div>
       </section>
 
-      <section className="section" id="demo">
-        <div className="landing-container demo-layout">
-          <div><Reveal><div className="section-kicker">03 <span>/</span> PRUÉBALO EN PRIMERA PERSONA</div><h2 className="section-heading">Una recepción<br/><em>que puedes explorar.</em></h2><p className="section-intro">Escribe una consulta como lo haría un cliente. Descubre cómo una recepción inteligente puede conducir la conversación hacia el siguiente paso.</p></Reveal>
-            <div className="demo-points"><div className="demo-point"><span><PhoneCall size={13}/></span><div><b>Conversación orientada al cliente</b><p>Respuestas breves y preguntas que ayudan a avanzar.</p></div></div><div className="demo-point"><span><Zap size={13}/></span><div><b>Comprensión de la intención</b><p>Identifica citas, incidencias y consultas comerciales.</p></div></div><div className="demo-point"><span><ShieldCheck size={13}/></span><div><b>Sin acciones ficticias</b><p>Esta demo es simulada; las operaciones reales requieren conexión con el backend.</p></div></div></div>
-          </div>
-          <Reveal><DemoTerminal/></Reveal>
-        </div>
-      </section>
-
-
       <section className="section pricing-section" id="planes">
         <div className="landing-container">
           <Reveal><div className="section-kicker">04 <span>/</span> PLANES TRANSPARENTES</div><h2 className="section-heading">Empieza con lo esencial.<br/><em>Amplía cuando lo necesites.</em></h2><p className="section-intro">Dos niveles sencillos para empezar y crecer: recepción inteligente o recepción conectada con la operativa del equipo.</p></Reveal>
@@ -171,17 +122,17 @@ export default function LandingPage() {
               <div className="plan-label">PARA EMPEZAR</div><h3>Recepción</h3><p className="plan-description">Una recepción inteligente para atender consultas y organizar las primeras solicitudes.</p>
               <div className="plan-price"><strong>119 €</strong><span>/ mes</span></div><p className="plan-tax">por empresa · IVA no incluido</p>
               <ul><li><Check size={14}/> 1 empresa y perfil de recepción</li><li><Check size={14}/> Asistente IA personalizado</li><li><Check size={14}/> Servicios, horarios e instrucciones</li><li><Check size={14}/> Historial de llamadas y contactos</li><li><Check size={14}/> Registro y seguimiento de solicitudes</li></ul>
-              <a href="#demo" className="button-secondary">Probar la experiencia <ArrowRight size={14}/></a>
+              <a href="#plataforma" className="button-secondary">Ver capacidades <ArrowRight size={14}/></a>
             </article></Reveal>
             <Reveal><article className="plan-card featured">
               <div className="plan-popular">MÁS COMPLETO</div><div className="plan-label">PARA EQUIPOS EN MARCHA</div><h3>Operaciones</h3><p className="plan-description">Conecta recepción, agenda y equipo en un mismo centro de operaciones.</p>
               <div className="plan-price"><strong>249 €</strong><span>/ mes</span></div><p className="plan-tax">por empresa · IVA no incluido</p>
               <ul><li><Check size={14}/> Todo lo incluido en Recepción</li><li><Check size={14}/> Agenda y gestión de citas</li><li><Check size={14}/> Asignación de recursos y técnicos</li><li><Check size={14}/> Gestión de servicios y equipo</li><li><Check size={14}/> Automatizaciones e historial operativo</li></ul>
-              <MagneticLink href="#demo" className="button-primary">Ver demo de Operaciones <ArrowRight size={14}/></MagneticLink>
+              <MagneticLink href="#plataforma" className="button-primary">Ver capacidades <ArrowRight size={14}/></MagneticLink>
             </article></Reveal>
           </div>
           <p className="pricing-usage"><strong>Precios todavía provisionales:</strong> los importes visibles son una hipótesis de lanzamiento, no tarifas definitivas. Antes de activar la contratación calcularemos los costes reales de IA, voz, telefonía, infraestructura, soporte y pagos para fijar cuotas sostenibles. Las llamadas, minutos de voz y servicios de terceros no están incluidos; su coste dependerá del proveedor y del uso real. No ofrecemos minutos ilimitados ni cargos sorpresa.</p>
-          <div className="contact-strip"><div><h3>¿No tienes claro qué plan encaja?</h3><p>Primero entendemos cómo trabaja tu empresa. Después definimos la configuración y el coste real.</p></div><a href="#demo" className="button-primary">Explorar la demo <ArrowRight size={14}/></a></div>
+          <div className="contact-strip"><div><h3>¿No tienes claro qué plan encaja?</h3><p>Primero entendemos cómo trabaja tu empresa. Después definimos la configuración y el coste real.</p></div><a href="#preguntas" className="button-primary">Resolver dudas <ArrowRight size={14}/></a></div>
         </div>
       </section>
 
@@ -193,7 +144,7 @@ export default function LandingPage() {
             <details><summary>¿Puedo adaptar el recepcionista a mi sector?</summary><p>Sí. El perfil se configura con la información, servicios, horarios, tono y reglas de cada empresa. La disponibilidad de funciones concretas depende de la configuración contratada.</p></details>
             <details><summary>¿Tengo que contratar Operaciones desde el principio?</summary><p>No. Puedes empezar con Recepción y ampliar cuando necesites agenda, asignación de recursos y más coordinación interna.</p></details>
             <details><summary>¿Puedo cancelar la suscripción?</summary><p>La modalidad comercial y las condiciones de cancelación se mostrarán antes de activar cualquier suscripción. En esta fase la web presenta precios de lanzamiento y todavía no procesa pagos.</p></details>
-            <details><summary>¿Puedo contratarlo y empezar a usarlo hoy?</summary><p>Client One está en desarrollo. La web permite conocer el producto y probar una simulación, pero la contratación, el cobro y la activación automática todavía no están habilitados.</p></details>
+            <details><summary>¿Puedo contratarlo y empezar a usarlo hoy?</summary><p>Client One está en desarrollo. La web permite conocer el producto, pero la contratación, el cobro y la activación automática todavía no están habilitados.</p></details>
           </div>
         </div>
       </section>
@@ -203,9 +154,9 @@ export default function LandingPage() {
       <div className="landing-container">
         <div className="footer-top">
           <div className="footer-brand"><a href="#inicio" className="brand-lockup"><span className="brand-symbol"><Command size={17}/></span><span>CLIENT ONE<small>INTELLIGENT FRONT DESK</small></span></a><p>La recepción inteligente que conecta conversaciones, clientes y operaciones en un único espacio.</p><div className="system-status"><i className="status-dot"/> Plataforma en evolución</div></div>
-          <div className="footer-col"><b>Plataforma</b><a href="#plataforma">Capacidades</a><a href="#experiencia">Cómo funciona</a><a href="#demo">Demo interactiva</a><a href="#preguntas">Preguntas frecuentes</a></div>
+          <div className="footer-col"><b>Plataforma</b><a href="#plataforma">Capacidades</a><a href="#experiencia">Cómo funciona</a><a href="#experiencia">Cómo funciona</a><a href="#preguntas">Preguntas frecuentes</a></div>
           <div className="footer-col"><b>Producto</b><a href="#planes">Precios</a><a href="./dashboard/">Acceder al espacio</a></div>
-          <div className="footer-col"><b>Información</b><a href="#demo">Demo interactiva</a><a href="#inicio">Volver arriba <ArrowDown size={10} style={{ transform: 'rotate(180deg)', display: 'inline' }}/></a></div>
+          <div className="footer-col"><b>Información</b><a href="#experiencia">Cómo funciona</a><a href="#inicio">Volver arriba <ArrowDown size={10} style={{ transform: 'rotate(180deg)', display: 'inline' }}/></a></div>
         </div>
         <div className="footer-bottom"><span>© {new Date().getFullYear()} Client One. Todos los derechos reservados.</span><span>Diseñado para operaciones que no se detienen.</span></div>
         <div className="footer-wordmark" aria-hidden="true">CLIENT ONE</div>
