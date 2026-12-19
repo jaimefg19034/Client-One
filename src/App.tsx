@@ -307,8 +307,11 @@ function App() {
           setContacts(current => [{ id: demoId('CT'), display_name: String(draft.display_name).trim(), phone: draft.phone || '', email: draft.email || '' }, ...current]);
         } else if (modal === 'service') {
           const duration = Number(draft.duration_minutes);
-          if (!String(draft.name || '').trim() || !Number.isFinite(duration) || duration < 5) throw new Error('Indica un servicio y una duración válida de al menos 5 minutos.');
-          const values = { name: String(draft.name).trim(), description: draft.description || '', duration_minutes: duration, buffer_before_minutes: Number(draft.buffer_before_minutes || 0), buffer_after_minutes: Number(draft.buffer_after_minutes || 0) };
+          const bufferBefore = Number(draft.buffer_before_minutes || 0);
+          const bufferAfter = Number(draft.buffer_after_minutes || 0);
+          if (!String(draft.name || '').trim() || !Number.isInteger(duration) || duration < 5 || duration > 720) throw new Error('Indica un servicio y una duración entera entre 5 y 720 minutos.');
+          if (![bufferBefore,bufferAfter].every(value => Number.isInteger(value) && value >= 0 && value <= 240)) throw new Error('Los márgenes deben ser números enteros entre 0 y 240 minutos.');
+          const values = { name: String(draft.name).trim(), description: draft.description || '', duration_minutes: duration, buffer_before_minutes: bufferBefore, buffer_after_minutes: bufferAfter };
           if (draft.id) setServices(current => current.map(item => getId(item) === String(draft.id) ? { ...item, ...values } : item));
           else setServices(current => [{ id: demoId('SV'), ...values, active: true }, ...current]);
         } else if (modal === 'appointment') {
@@ -327,7 +330,12 @@ function App() {
       } else if (modal === 'contact') {
         await api(config, path('/contacts'), { method: 'POST', body: JSON.stringify({ display_name: draft.display_name, phone: draft.phone || null, email: draft.email || null }) });
       } else if (modal === 'service') {
-        const payload = { name: String(draft.name).trim(), description: draft.description || null, duration_minutes: Number(draft.duration_minutes), buffer_before_minutes: Number(draft.buffer_before_minutes || 0), buffer_after_minutes: Number(draft.buffer_after_minutes || 0) };
+        const duration = Number(draft.duration_minutes);
+        const bufferBefore = Number(draft.buffer_before_minutes || 0);
+        const bufferAfter = Number(draft.buffer_after_minutes || 0);
+        if (!String(draft.name || '').trim() || !Number.isInteger(duration) || duration < 5 || duration > 720) throw new Error('Indica un servicio y una duración entera entre 5 y 720 minutos.');
+        if (![bufferBefore,bufferAfter].every(value => Number.isInteger(value) && value >= 0 && value <= 240)) throw new Error('Los márgenes deben ser números enteros entre 0 y 240 minutos.');
+        const payload = { name: String(draft.name).trim(), description: draft.description || null, duration_minutes: duration, buffer_before_minutes: bufferBefore, buffer_after_minutes: bufferAfter };
         if (draft.id) await api(config, path('/services/' + encodeURIComponent(String(draft.id))), { method: 'PATCH', body: JSON.stringify(payload) });
         else await api(config, path('/services'), { method: 'POST', body: JSON.stringify(payload) });
       } else if (modal === 'appointment') {
