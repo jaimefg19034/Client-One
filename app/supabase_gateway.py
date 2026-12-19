@@ -1,8 +1,9 @@
 """Supabase Auth and PostgREST gateway used by the v2 API.
 
-Only the publishable key is configured here. User-scoped database calls always
-forward the caller's access token so PostgreSQL RLS remains the authorization
-boundary; no service-role key is accepted by this module.
+User-scoped calls forward the caller's Supabase access token so PostgreSQL RLS
+remains the authorization boundary. A separately configured sb_secret_* key
+is accepted only for narrowly scoped server-to-server LiveKit RPCs and is sent
+only in the apikey header; it is never returned to the frontend.
 """
 from __future__ import annotations
 
@@ -35,13 +36,15 @@ class SupabaseSettings:
     url: str
     publishable_key: str
     app_url: str | None = None
+    secret_key: str | None = None
 
     @classmethod
     def from_env(cls) -> "SupabaseSettings | None":
         url = os.getenv("SUPABASE_URL", "").strip().rstrip("/")
         key = os.getenv("SUPABASE_PUBLISHABLE_KEY", "").strip()
         app_url = os.getenv("CLIENT_ONE_APP_URL", "").strip() or None
-        if not url and not key:
+        secret_key = os.getenv("SUPABASE_SECRET_KEY", "").strip() or None
+        if not url and not key and not secret_key:
             return None
         if not url or not key:
             raise SupabaseNotConfigured("SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY must be configured together")
@@ -52,13 +55,15 @@ class SupabaseSettings:
             raise SupabaseNotConfigured("Only a Supabase publishable key may be used by this client")
         if len(key) < 20:
             raise SupabaseNotConfigured("SUPABASE_PUBLISHABLE_KEY is invalid")
+        if secret_key is not None and (not secret_key.startswith("sb_secret_") or len(secret_key) < 24):
+            raise SupabaseNotConfigured("SUPABASE_SECRET_KEY must be a Supabase sb_secret_ key")
         if app_url:
             app = urlsplit(app_url)
             local_http = app.scheme == "http" and app.hostname in {"localhost", "127.0.0.1", "::1"}
             if (app.scheme != "https" and not local_http) or not app.hostname or app.username or app.password or app.query or app.fragment:
                 raise SupabaseNotConfigured("CLIENT_ONE_APP_URL must be HTTPS (except localhost)")
             app_url = app_url.rstrip("/")
-        return cls(url=url, publishable_key=key, app_url=app_url)
+        return cls(url=url, publishable_key=key, app_url=app_url, secret_key=secret_key)
 
 
 class SupabaseGateway:
@@ -146,6 +151,24 @@ class SupabaseGateway:
             return response.json()
         except ValueError as exc:
             raise SupabaseAuthError("authentication service returned an invalid response") from exc
+
+    async def service_rpc(self, function_name: str, arguments: dict[str, Any]) -> Any:
+        """Call a server-only RPC with an sb_secret_* key and no bearer token."""
+        secret_key = self.settings.secret_key
+        if not secret_key:
+            raise SupabaseNotConfigured("SUPABASE_SECRET_KEY is required for LiveKit persistence")
+        if not re.fullmatch(r"[a-z][a-z0-9_]{0,62}", function_name):
+            raise SupabaseNotConfigured("invalid internal database function")
+        return await self._request(
+            "POST",
+            "/rest/v1/rpc/" + function_name,
+            json_body=arguments,
+            extra_headers={"apikey": secret_key},
+        )
+
+    @property
+    def service_rpc_ready(self) -> bool:
+        return bool(self.settings.secret_key)
 
     async def sign_up(self, email: str, password: str) -> dict[str, Any]:
         body: dict[str, Any] = {"email": email, "password": password}
