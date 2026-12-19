@@ -1243,11 +1243,11 @@ def _redact_agent_report_summary(value: str | None) -> str | None:
         return None
     summary = value[:2000]
     summary = re.sub(
-        r"(?i)\\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}\\b",
+        r"(?i)\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b",
         "[dato privado]", summary,
     )
     summary = re.sub(
-        r"(?<!\\w)(?:\\+?\\d[\\d\\s().-]{6,}\\d)(?!\\w)",
+        r"(?<!\w)(?:\+?\d[\d\s().-]{6,}\d)(?!\w)",
         "[dato privado]", summary,
     )
     return summary
