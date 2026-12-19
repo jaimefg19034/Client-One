@@ -1019,14 +1019,20 @@ async def change_password(
     """Change the password and rotate every session, returning one fresh bearer token."""
     user_id = identity["user"]["id"]
     client_ip = request.client.host if request.client else "unknown"
-    limit = request.app.state.store.consume_auth_rate_limit(
-        f"password-change:{user_id}:{client_ip}", limit=5,
+    account_limit = request.app.state.store.consume_auth_rate_limit(
+        f"password-change:account:{user_id}", limit=5,
         window_seconds=900, block_seconds=900,
     )
-    if not limit["allowed"]:
+    ip_limit = request.app.state.store.consume_auth_rate_limit(
+        f"password-change:ip:{client_ip}", limit=30,
+        window_seconds=900, block_seconds=900,
+    )
+    denied = [item for item in (account_limit, ip_limit) if not item["allowed"]]
+    if denied:
+        retry_after = max(item["retry_after_seconds"] for item in denied)
         raise HTTPException(
             status_code=429, detail="demasiados intentos; inténtalo más tarde",
-            headers={"Retry-After": str(limit["retry_after_seconds"])},
+            headers={"Retry-After": str(retry_after)},
         )
     try:
         result = request.app.state.store.change_password(
