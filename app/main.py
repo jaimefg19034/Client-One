@@ -1161,6 +1161,8 @@ async def anonymize_contact(
         membership = request.app.state.store.get_membership(
             identity["user"]["id"], tenant_id
         )
+        if membership["role"] not in {"owner", "admin"}:
+            raise HTTPException(status_code=403, detail="insufficient permissions")
         item = request.app.state.store.anonymize_contact(tenant_id, contact_id)
     except NotFoundError as exc:
         raise HTTPException(status_code=404, detail="contact not found") from exc
