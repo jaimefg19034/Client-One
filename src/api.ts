@@ -22,6 +22,43 @@ export class ApiError extends Error {
   constructor(message: string, status: number) { super(message); this.status = status; }
 }
 
+let refreshInFlight: Promise<string | null> | null = null;
+
+function refreshSupabaseSession(base: string, refreshToken: string): Promise<string | null> {
+  if (refreshInFlight) return refreshInFlight;
+  refreshInFlight = (async () => {
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 10000);
+    try {
+      const response = await fetch(base + '/api/v2/auth/refresh', {
+        method: 'POST',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refresh_token: refreshToken }),
+        signal: controller.signal,
+      });
+      if (!response.ok) {
+        sessionStorage.removeItem('co_token');
+        sessionStorage.removeItem('co_refresh');
+        sessionStorage.removeItem('co_expires_at');
+        window.dispatchEvent(new Event('client-one-session-expired'));
+        return null;
+      }
+      const session = await response.json();
+      if (!session?.access_token || !session?.refresh_token) {
+        throw new ApiError('La API devolvió una sesión incompleta.', 502);
+      }
+      sessionStorage.setItem('co_token', session.access_token);
+      sessionStorage.setItem('co_refresh', session.refresh_token);
+      if (session.expires_in) sessionStorage.setItem('co_expires_at', String(Date.now() + session.expires_in * 1000));
+      window.dispatchEvent(new CustomEvent('client-one-token-refreshed', { detail: { access_token: session.access_token } }));
+      return session.access_token as string;
+    } finally {
+      window.clearTimeout(timeout);
+    }
+  })().finally(() => { refreshInFlight = null; });
+  return refreshInFlight;
+}
+
 export async function api<T>(config: Config, path: string, init: RequestInit = {}): Promise<T> {
   if (!config.baseUrl.trim()) throw new ApiError('Indica una URL pública de Client One API antes de conectar.', 0);
   const base = clean(config.baseUrl);
@@ -47,27 +84,8 @@ export async function api<T>(config: Config, path: string, init: RequestInit = {
     const refreshToken = sessionStorage.getItem('co_refresh') || '';
     const authEndpoint = path.includes('/auth/login') || path.includes('/auth/refresh') || path.includes('/auth/logout');
     if (response.status === 401 && refreshToken && !authEndpoint) {
-      const refreshed = await fetch(base + '/api/v2/auth/refresh', {
-        method: 'POST',
-        headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-        body: JSON.stringify({ refresh_token: refreshToken }),
-        signal: controller.signal,
-      });
-      if (refreshed.ok) {
-        const session = await refreshed.json();
-        if (session?.access_token && session?.refresh_token) {
-          sessionStorage.setItem('co_token', session.access_token);
-          sessionStorage.setItem('co_refresh', session.refresh_token);
-          if (session.expires_in) sessionStorage.setItem('co_expires_at', String(Date.now() + session.expires_in * 1000));
-          window.dispatchEvent(new CustomEvent('client-one-token-refreshed', { detail: { access_token: session.access_token } }));
-          response = await send(session.access_token);
-        }
-      } else {
-        sessionStorage.removeItem('co_token');
-        sessionStorage.removeItem('co_refresh');
-        sessionStorage.removeItem('co_expires_at');
-        window.dispatchEvent(new Event('client-one-session-expired'));
-      }
+      const refreshedToken = await refreshSupabaseSession(base, refreshToken);
+      if (refreshedToken) response = await send(refreshedToken);
     }
     if (response.status === 204) return undefined as T;
     const raw = await response.text();
