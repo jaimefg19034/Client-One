@@ -169,7 +169,7 @@ export default function LandingPage() {
           <div className="pricing-panel pricing-two">
             <Reveal><article className="plan-card">
               <div className="plan-label">PARA EMPEZAR</div><h3>Recepción</h3><p className="plan-description">Una recepción inteligente para atender consultas y organizar las primeras solicitudes.</p>
-              <div className="plan-price"><strong>49 €</strong><span>/ mes</span></div><p className="plan-tax">por empresa · IVA no incluido</p>
+              <div className="plan-price"><strong>249 €</strong><span>/ mes</span></div><p className="plan-tax">por empresa · IVA no incluido</p>
               <ul><li><Check size={14}/> 1 empresa y perfil de recepción</li><li><Check size={14}/> Asistente IA personalizado</li><li><Check size={14}/> Servicios, horarios e instrucciones</li><li><Check size={14}/> Historial de llamadas y contactos</li><li><Check size={14}/> Registro y seguimiento de solicitudes</li></ul>
               <a href="#demo" className="button-secondary">Probar la experiencia <ArrowRight size={14}/></a>
             </article></Reveal>
