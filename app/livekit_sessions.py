@@ -168,6 +168,59 @@ async def start_supabase_livekit_session(
     if not isinstance(created, dict) or not created.get("call_id"):
         raise RuntimeError("Supabase did not return a persisted call")
 
+    try:
+        business = await gateway.service_rpc("client_one_livekit_get_context", {
+            "p_room_name": room_name,
+        })
+        if not isinstance(business, dict) or business.get("outcome") != "in_progress":
+            raise RuntimeError("Supabase could not resolve the active business context")
+        day_names = (
+            ("monday", "Lunes"), ("tuesday", "Martes"), ("wednesday", "Miércoles"),
+            ("thursday", "Jueves"), ("friday", "Viernes"), ("saturday", "Sábado"),
+            ("sunday", "Domingo"),
+        )
+        opening_hours = business.get("opening_hours") if isinstance(business.get("opening_hours"), dict) else {}
+        if set(opening_hours) == {day for day, _ in day_names}:
+            hours_lines = []
+            for day, label in day_names:
+                intervals = opening_hours.get(day) or []
+                hours_lines.append(label + ": " + (
+                    ", ".join(str(item.get("start")) + "–" + str(item.get("end")) for item in intervals)
+                    if intervals else "cerrado"
+                ))
+            hours_text = "; ".join(hours_lines)
+        else:
+            hours_text = "El horario de atención no está configurado."
+        services = business.get("services") if isinstance(business.get("services"), list) else []
+        services_text = "; ".join(
+            str(item.get("name") or "Servicio")
+            + (": " + str(item.get("description")) if item.get("description") else "")
+            + " (" + str(item.get("duration_minutes") or "?") + " min)"
+            for item in services[:30] if isinstance(item, dict)
+        ) or "Los servicios no están configurados."
+        metadata = {
+            "schema_version": 1,
+            "room_name": room_name,
+            "company": str(business.get("organization_name") or "Empresa")[:160],
+            "assistant_name": str(business.get("assistant_name") or "Alex")[:40],
+            "business_type": str(business.get("sector") or "empresa de servicios")[:120],
+            "services": services_text[:1800],
+            "business_hours": hours_text[:1200],
+            "service_area": str(business.get("service_area") or "La zona de servicio no está configurada.")[:500],
+            "booking_policy": "No hay herramientas de reserva conectadas en esta sesión de prueba. No confirmes citas ni disponibilidad.",
+            "contact_policy": "No hay herramientas de CRM o notificación conectadas en esta sesión de prueba. No afirmes que se ha registrado o enviado nada.",
+            "special_instructions": str(business.get("special_instructions") or "")[:1200],
+        }
+    except Exception:
+        try:
+            await gateway.service_rpc("client_one_livekit_finish_call", {
+                "p_room_name": room_name, "p_outcome": "failed",
+                "p_summary": "No se pudo cargar el contexto empresarial.",
+            })
+        except Exception:
+            pass
+        raise
+
     factory = api_client_factory or api_module.LiveKitAPI
     try:
         async with factory() as lkapi:
@@ -175,10 +228,7 @@ async def start_supabase_livekit_session(
                 api_module.CreateAgentDispatchRequest(
                     agent_name=clean_agent,
                     room=room_name,
-                    metadata=json.dumps(
-                        {"schema_version": 1, "room_name": room_name},
-                        separators=(",", ":"),
-                    ),
+                    metadata=json.dumps(metadata, ensure_ascii=False, separators=(",", ":")),
                 )
             )
     except Exception:
