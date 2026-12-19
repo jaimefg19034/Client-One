@@ -111,6 +111,9 @@ def test_agent_tool_retry_is_idempotent_and_conflicting_reuse_is_rejected(call_c
     retry = operations.create_service_request(**payload)
 
     assert first["request_id"] == retry["request_id"]
+    assert first["created"] is True
+    assert retry["created"] is False
+    assert retry["already_exists"] is True
     assert len(store.list_requests(tenant_id)) == 1
     with store._connect() as db:
         event_count = db.execute(
