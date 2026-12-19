@@ -24,7 +24,7 @@ The server-side dispatcher loads the current company context from Supabase befor
 
 ## Current base receptionist profile (19 December 2026)
 
-The primary Builder agent `Alex` has been updated to a reusable, Spanish-first receptionist profile. Its current configuration version is `abv_5vxyq2zdz3c`; it is **not deployed**.
+The primary Builder agent `Alex` has been updated to a reusable, Spanish-first receptionist profile. Its current configuration version is `abv_1486lackuhi`; it is **not deployed**.
 
 - Mode: cascaded pipeline.
 - LLM: `google/gemini-3.5-flash-lite`.
@@ -32,6 +32,7 @@ The primary Builder agent `Alex` has been updated to a reusable, Spanish-first r
 - TTS: `cartesia/sonic-3.6`, language `es-ES`, the previously tested Spanish voice ID is retained.
 - Noise cancellation: `krisp-bvc-telephony`.
 - Expressive speech and greeting interruption enabled.
+- The end-call tool closes the room for all participants (`deleteRoom: true`) so the browser session does not remain open after the receptionist says goodbye. The webhook still needs a public HTTPS URL before the call-completion event can reach Client One.
 - Company identity, assistant name, sector, services, hours, service area, booking/contact policies and special instructions are metadata variables, not hardcoded ClimaNova details. The default company and service values are neutral placeholders ("Empresa de demostración" and "Empresa de servicios") and explicitly indicate when hours, services or service area are not configured.
 
 The metadata keys are `company`, `assistant_name`, `greeting`, `business_type`, `services`, `business_hours`, `service_area`, `booking_policy`, `contact_policy`, `special_instructions` and `room_name`. The server-side dispatcher reads the current tenant context from Supabase and injects these values; the tenant ID is never passed in agent metadata. Defaults deliberately say that information is not configured rather than inventing company facts.
