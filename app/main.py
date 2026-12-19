@@ -689,20 +689,36 @@ async def receive_livekit_webhook(request: Request) -> dict[str, Any]:
         # Never log or return the signed token, raw payload, or SDK exception.
         raise HTTPException(status_code=401, detail="invalid LiveKit webhook") from exc
 
-    event_id = getattr(event, "id", "")
-    event_type = getattr(event, "event", "")
-    room = getattr(event, "room", None)
-    room_name = getattr(room, "name", None) if room is not None else None
-    job = getattr(event, "job", None)
-    job_id = getattr(job, "id", None) if job is not None else None
-    job_state = getattr(job, "state", None) if job is not None else None
-    job_state_updated_at = getattr(job_state, "updated_at", None) if job_state is not None else None
+    # The SDK has already verified the exact raw body and decoded the
+    # protobuf message. Read the verified JSON fields as well: protobuf field
+    # accessors can differ across generated SDK versions.
+    try:
+        event_data = json.loads(raw_body)
+    except json.JSONDecodeError as exc:
+        raise HTTPException(status_code=400, detail="invalid LiveKit event JSON") from exc
+    if not isinstance(event_data, dict):
+        raise HTTPException(status_code=400, detail="invalid LiveKit event JSON")
+    event_id = event_data.get("id")
+    event_type = event_data.get("event")
+    room_data = event_data.get("room")
+    room_name = room_data.get("name") if isinstance(room_data, dict) else None
+    job_data = event_data.get("job")
+    job_id = job_data.get("id") if isinstance(job_data, dict) else None
+    job_state = job_data.get("state") if isinstance(job_data, dict) else None
+    job_state_updated_at = None
+    if isinstance(job_state, dict):
+        raw_updated_at = job_state.get("updatedAt", job_state.get("updated_at"))
+        if raw_updated_at is not None:
+            try:
+                job_state_updated_at = int(raw_updated_at)
+            except (TypeError, ValueError) as exc:
+                raise HTTPException(status_code=400, detail="invalid LiveKit job timestamp") from exc
     job_status = {
         "agent_job_pending": "pending",
         "agent_job_started": "running",
         "agent_job_ended": "ended",
     }.get(event_type)
-    if not event_id or not event_type:
+    if not isinstance(event_id, str) or not event_id or not isinstance(event_type, str) or not event_type:
         raise HTTPException(status_code=400, detail="incomplete LiveKit event")
 
     try:
