@@ -29,7 +29,8 @@ function refreshSupabaseSession(base: string, refreshToken: string): Promise<str
   // A stale request for another account/API must never be reused.
   const key = base + "\n" + refreshToken;
   if (refreshInFlight?.key === key) return refreshInFlight.promise;
-  const promise = (async () => {
+  let promise!: Promise<string | null>;
+  promise = (async () => {
     const controller = new AbortController();
     const timeout = window.setTimeout(() => controller.abort(), 10000);
     try {
