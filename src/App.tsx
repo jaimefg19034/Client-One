@@ -127,13 +127,18 @@ const formatAgentResultLabel = (value: string) => ({
   contact_lookup: 'Búsqueda de contacto',
   contact_confirmation: 'Confirmación de identidad',
   contact_capture: 'Registro de contacto',
-  availability_lookup: 'Consulta de disponibilidad'
+  availability_lookup: 'Consulta de disponibilidad',
+  service_request_create: 'Registro de solicitud',
+  appointment_create: 'Creación de cita'
 } as Record<string,string>)[value] || value.replace(/_/g, ' ').replace(/^./, char => char.toUpperCase());
 const formatActivityStatus = (value: unknown) => ({
   success: 'Correcto',
   not_found: 'Sin coincidencias',
   ambiguous: 'Coincidencia ambigua',
   no_availability: 'Sin huecos disponibles',
+  error: 'Error de herramienta',
+  conflict: 'Operación en conflicto',
+  invalid_input: 'Datos no válidos',
   created: 'Registrado',
   scheduled: 'Programada',
   confirmed: 'Confirmada',
