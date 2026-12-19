@@ -349,9 +349,9 @@ function App() {
     try { if (connected) await api(config, '/api/v2/auth/logout', { method: 'POST' }); } catch { /* local sign-out remains available */ }
     sessionStorage.removeItem('co_token'); sessionStorage.removeItem('co_refresh'); sessionStorage.removeItem('co_expires_at'); sessionStorage.removeItem('co_tenant');
     setConfig({ ...config, token: '', tenantId: '' });
-    setConnected(false); setLoading(false); setError(''); setProfile({}); setAccountEmail('');
+    setConnected(false); setLoading(false); setError(''); setProfile({}); setLivekitStatus({}); setAccountEmail('');
     setCalls(demoCalls); setRequests(demoRequests); setContacts(demoContacts);
-    setServices(demoServices); setAppointments(demoAppointments); setCalendarExceptions([]); setResources([]); setAutomationEvents([]); setCurrentRole('viewer');
+    setServices(demoServices); setAppointments(demoAppointments); setCalendarExceptions([]); setResources([]); setServiceEligibility({}); setAutomationEvents([]); setCurrentRole('viewer');
     setPage('overview'); setQuery(''); setModal(null); setDraft({});
     notify('Sesión desconectada. Los datos de la empresa se han retirado de esta vista.');
   };
