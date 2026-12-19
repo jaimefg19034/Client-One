@@ -79,7 +79,7 @@ class AgentOperations:
             ]
         else:
             services = context["services"]
-        return {
+        agent_context = {
             "business_name": context["organization_name"],
             "public_phone": context["public_phone"],
             "public_address": context["public_address"],
@@ -105,6 +105,10 @@ class AgentOperations:
             ),
             "services": services,
         }
+        # The call record keeps the last exact context delivered to the model.
+        # Snapshot failures caused by oversized optional context never block reception.
+        self._store.save_livekit_context_snapshot(self._room_name, agent_context)
+        return agent_context
 
     def lookup_contact(self, *, phone: str) -> dict[str, Any]:
         """Look up one caller by an exact normalized phone within this room's tenant."""
