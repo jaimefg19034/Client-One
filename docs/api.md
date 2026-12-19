@@ -27,6 +27,7 @@ The token is resolved against a server-side SHA-256 hash. Expired and revoked se
 | --- | --- | --- |
 | GET | `/api/v1/me` | Any authenticated user |
 | POST | `/api/v1/logout` | Any authenticated user |
+| POST | `/api/v1/password/change` | Any authenticated user; verifies the current password, rotates the current session and revokes all other sessions |
 | GET | `/api/v1/organizations/{tenant_id}/profile` | Tenant members |
 | PATCH | `/api/v1/organizations/{tenant_id}/profile` | Owner/admin |
 | GET | `/api/v1/organizations/{tenant_id}/requests` | Tenant members |
@@ -167,3 +168,8 @@ Service availability previews merge the calendars of eligible resources and retu
 ### Contact privacy
 
 The contact DELETE route is an anonymization operation, not a physical row deletion. It replaces the display name with a neutral marker and clears phone and email so appointments and service-request history can retain referential integrity. It is tenant-scoped and restricted to owners/admins. Repeating the operation is safe. This endpoint alone is not a complete GDPR erasure workflow: retention schedules, backups, logs, external processors and any separately stored copies must be handled by the eventual production data-governance process.
+
+
+### Password change
+
+`POST /api/v1/password/change` requires the current bearer session and a JSON body containing `current_password` and `new_password` (minimum 12 characters). The endpoint applies a per-account-and-client-IP fixed-window limit. On success it changes the scrypt hash, revokes every existing session and returns one new 12-hour bearer token; the browser must replace its stored token immediately. A wrong current password does not revoke the current session. If the request fails after the server commits but before the response reaches the browser, the user must sign in again with the new password. Do not retry the old bearer token indefinitely.
