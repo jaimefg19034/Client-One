@@ -66,10 +66,10 @@ export default function LandingPage() {
   return <div className="landing-shell">
     <header className="landing-nav-wrap"><nav className="landing-nav" aria-label="Navegación principal">
       <a href="#inicio" className="brand-lockup"><span className="brand-symbol"><Command size={17}/></span><span>CLIENT ONE<small>INTELLIGENT FRONT DESK</small></span></a>
-      <div className="nav-links"><a href="#plataforma">Plataforma</a><a href="#experiencia">Cómo funciona</a><a href="#gestion">Qué incluye</a><a href="#planes">Precios</a></div>
+      <div className="nav-links"><a href="#plataforma">Plataforma</a><a href="#experiencia">Cómo funciona</a><a href="#casos-de-uso">Ejemplos</a><a href="#gestion">Qué incluye</a><a href="#planes">Precios</a></div>
       <div className="nav-actions"><a className="nav-login" href="./auth/">Acceder</a><MagneticLink className="nav-cta" href="#plataforma">Ver plataforma <ArrowRight size={13}/></MagneticLink><button type="button" className="mobile-menu" onClick={() => setMenuOpen(v => !v)} aria-label={menuOpen ? 'Cerrar menú' : 'Abrir menú'} aria-expanded={menuOpen} aria-controls="mobile-navigation"><span className="sr-only">{menuOpen ? 'Cerrar menú' : 'Abrir menú'}</span>{menuOpen ? <X size={19} strokeWidth={1.8}/> : <Menu size={20} strokeWidth={1.8}/>}</button></div>
     </nav>
-    {menuOpen && <div id="mobile-navigation" className="mobile-navigation" role="region" aria-label="Menú móvil"><a href="#plataforma" onClick={() => setMenuOpen(false)}>Plataforma</a><a href="#experiencia" onClick={() => setMenuOpen(false)}>Cómo funciona</a><a href="#gestion" onClick={() => setMenuOpen(false)}>Qué incluye</a><a href="#planes" onClick={() => setMenuOpen(false)}>Precios</a><a href="#preguntas" onClick={() => setMenuOpen(false)}>Preguntas frecuentes</a><a href="./auth/" onClick={() => setMenuOpen(false)}>Acceder al espacio</a></div>}
+    {menuOpen && <div id="mobile-navigation" className="mobile-navigation" role="region" aria-label="Menú móvil"><a href="#plataforma" onClick={() => setMenuOpen(false)}>Plataforma</a><a href="#experiencia" onClick={() => setMenuOpen(false)}>Cómo funciona</a><a href="#casos-de-uso" onClick={() => setMenuOpen(false)}>Ejemplos</a><a href="#gestion" onClick={() => setMenuOpen(false)}>Qué incluye</a><a href="#planes" onClick={() => setMenuOpen(false)}>Precios</a><a href="#preguntas" onClick={() => setMenuOpen(false)}>Preguntas frecuentes</a><a href="./auth/" onClick={() => setMenuOpen(false)}>Acceder al espacio</a></div>}
     </header>
     <main>
       <section className="hero-section" id="inicio">
@@ -113,6 +113,18 @@ export default function LandingPage() {
         </div>
       </section>
 
+      <section className="section use-cases-section" id="casos-de-uso">
+        <div className="landing-container">
+          <Reveal><div className="section-kicker">03 <span>/</span> EJEMPLOS DE USO</div><h2 className="section-heading">Cada negocio es distinto.<br/><em>La atención también.</em></h2><p className="section-intro">Client One parte de una misma base y se configura con los servicios, horarios y reglas de cada empresa. Estos ejemplos muestran cómo podría encajar en distintos equipos; no son integraciones sectoriales activadas automáticamente.</p></Reveal>
+          <div className="use-case-grid">
+            <article className="use-case-card"><span className="use-case-index">01 / INSTALACIÓN Y MANTENIMIENTO</span><h3>Una incidencia no debería perderse en una llamada.</h3><p>Una persona comunica que su equipo de climatización ha dejado de funcionar. El recepcionista recoge el tipo de incidencia, ubicación y datos de contacto, consulta las instrucciones configuradas y registra una solicitud para que el equipo la clasifique y asigne.</p><div className="use-case-flow"><span>Llamada recibida</span><i/><span>Incidencia registrada</span><i/><span>Equipo informado</span></div></article>
+            <article className="use-case-card"><span className="use-case-index">02 / TALLERES Y AUTOMOCIÓN</span><h3>La petición llega con los datos necesarios.</h3><p>Un cliente pregunta por una revisión o reparación. La recepción identifica el vehículo y el motivo, recoge la información acordada y puede orientar la petición hacia una cita si el catálogo, los horarios y la disponibilidad están configurados.</p><div className="use-case-flow"><span>Motivo identificado</span><i/><span>Datos recogidos</span><i/><span>Cita por validar</span></div></article>
+            <article className="use-case-card"><span className="use-case-index">03 / SERVICIOS PROFESIONALES</span><h3>Menos interrupciones, más contexto.</h3><p>Una persona solicita información o quiere concertar una primera reunión. La recepción responde con los datos autorizados de la empresa, recoge el motivo y deja el contacto y la solicitud organizados para su seguimiento.</p><div className="use-case-flow"><span>Consulta atendida</span><i/><span>Contacto creado</span><i/><span>Seguimiento</span></div></article>
+          </div>
+          <p className="use-case-note">Los ejemplos describen flujos posibles. Las reservas, asignaciones y respuestas concretas dependen de la configuración, los permisos y las integraciones que estén activas.</p>
+        </div>
+      </section>
+
       <section className="section detail-section" id="gestion">
         <div className="landing-container">
           <Reveal><div className="section-kicker">03 <span>/</span> EL TRABAJO DIARIO, EN ORDEN</div><h2 className="section-heading">De una llamada<br/><em>a una operación gestionada.</em></h2><p className="section-intro">La recepción es el principio. Client One está pensado para que el equipo pueda revisar qué ha ocurrido, qué necesita atención y cuál es el siguiente paso, sin perder el contexto.</p></Reveal>
@@ -130,7 +142,7 @@ export default function LandingPage() {
 
       <section className="section pricing-section" id="planes">
         <div className="landing-container">
-          <Reveal><div className="section-kicker">04 <span>/</span> PLANES TRANSPARENTES</div><h2 className="section-heading">Empieza con lo esencial.<br/><em>Amplía cuando lo necesites.</em></h2><p className="section-intro">Elige según el trabajo que quieras resolver. Recepción está pensado para centralizar la atención y las solicitudes. Operaciones añade coordinación de agenda, recursos y equipo. Los precios son orientativos y el alcance definitivo se concretará antes de activar la contratación.</p></Reveal>
+          <Reveal><div className="section-kicker">05 <span>/</span> PLANES TRANSPARENTES</div><h2 className="section-heading">Empieza con lo esencial.<br/><em>Amplía cuando lo necesites.</em></h2><p className="section-intro">Elige según el trabajo que quieras resolver. Recepción está pensado para centralizar la atención y las solicitudes. Operaciones añade coordinación de agenda, recursos y equipo. Los precios son orientativos y el alcance definitivo se concretará antes de activar la contratación.</p></Reveal>
           <div className="pricing-context"><span><i className="status-dot"/> PROPUESTA DE PRECIOS</span><span>Cuotas mensuales propuestas · IVA no incluido · contratación aún no activa</span></div>
           <div className="pricing-panel pricing-two">
             <Reveal><article className="plan-card">
@@ -153,7 +165,7 @@ export default function LandingPage() {
 
       <section className="section faq-section" id="preguntas">
         <div className="landing-container faq-layout">
-          <Reveal><div className="section-kicker">05 <span>/</span> PREGUNTAS FRECUENTES</div><h2 className="section-heading">Claro desde<br/><em>el primer día.</em></h2><p className="section-intro">Sin promesas ambiguas: esto es lo que debes saber antes de incorporar Client One.</p></Reveal>
+          <Reveal><div className="section-kicker">06 <span>/</span> PREGUNTAS FRECUENTES</div><h2 className="section-heading">Claro desde<br/><em>el primer día.</em></h2><p className="section-intro">Sin promesas ambiguas: esto es lo que debes saber antes de incorporar Client One.</p></Reveal>
           <div className="faq-list">
             <details><summary>¿El precio incluye llamadas, minutos o número de teléfono?</summary><p>No. Los precios mostrados son propuestas para el software, no incluyen número telefónico, minutos, consumo de voz ni servicios externos. Esos costes dependen del proveedor y del uso. Se detallarán por separado antes de contratar; no prometemos llamadas ilimitadas.</p></details>
             <details><summary>¿Cómo se adapta Client One a mi empresa?</summary><p>Se configura con el nombre y datos públicos del negocio, sector, catálogo de servicios, horarios, zona horaria, instrucciones, tono y reglas de atención. El producto comparte un núcleo común, pero cada empresa dispone de su propio perfil y datos aislados. No se debe dar por activa una integración hasta configurarla y probarla.</p></details>
@@ -173,7 +185,7 @@ export default function LandingPage() {
       <div className="landing-container">
         <div className="footer-top">
           <div className="footer-brand"><a href="#inicio" className="brand-lockup"><span className="brand-symbol"><Command size={17}/></span><span>CLIENT ONE<small>INTELLIGENT FRONT DESK</small></span></a><p>Recepción inteligente y coordinación operativa para que cada conversación tenga continuidad: del primer contacto al seguimiento del equipo.</p><div className="system-status"><i className="status-dot"/> Plataforma en evolución</div></div>
-          <div className="footer-col"><b>Plataforma</b><a href="#plataforma">Capacidades</a><a href="#experiencia">Cómo funciona</a><a href="#gestion">Qué incluye</a><a href="#preguntas">Preguntas frecuentes</a></div>
+          <div className="footer-col"><b>Plataforma</b><a href="#plataforma">Capacidades</a><a href="#experiencia">Cómo funciona</a><a href="#casos-de-uso">Ejemplos</a><a href="#gestion">Qué incluye</a><a href="#preguntas">Preguntas frecuentes</a></div>
           <div className="footer-col"><b>Producto</b><a href="#planes">Precios</a><a href="./auth/">Acceder al espacio</a></div>
           <div className="footer-col"><b>Información</b><a href="#experiencia">Cómo funciona</a><a href="#inicio">Volver arriba <ArrowDown size={10} style={{ transform: 'rotate(180deg)', display: 'inline' }}/></a></div>
         </div>
