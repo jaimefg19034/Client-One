@@ -78,6 +78,13 @@ class AgentBuilderAppointmentCreate(BaseModel):
             raise ValueError("service_id cannot be blank")
         return value
 
+    @field_validator("caller_confirmed")
+    @classmethod
+    def require_appointment_confirmation(cls, value: bool) -> bool:
+        if value is not True:
+            raise ValueError("caller confirmation is required")
+        return value
+
     @field_validator("starts_at")
     @classmethod
     def require_aware_start(cls, value: datetime) -> datetime:
@@ -103,6 +110,13 @@ class AgentBuilderServiceRequestCreate(BaseModel):
     caller_authorized: bool
     urgency: Literal["low", "normal", "high", "emergency"] = "normal"
     preferred_contact_time: str | None = Field(default=None, max_length=120)
+    @field_validator("caller_authorized")
+    @classmethod
+    def require_request_authorization(cls, value: bool) -> bool:
+        if value is not True:
+            raise ValueError("caller authorization is required")
+        return value
+
 
 
 class AgentBuilderContactLookup(BaseModel):
@@ -126,6 +140,13 @@ class AgentBuilderContactCreate(BaseModel):
     caller_consented: bool
     email: str | None = Field(default=None, max_length=254)
 
+    @field_validator("caller_consented")
+    @classmethod
+    def require_contact_consent(cls, value: bool) -> bool:
+        if value is not True:
+            raise ValueError("caller consent is required")
+        return value
+
     @field_validator("display_name", "phone")
     @classmethod
     def normalize_required_contact_values(cls, value: str) -> str:
@@ -147,6 +168,13 @@ class AgentBuilderContactConfirm(BaseModel):
     model_config = ConfigDict(extra="forbid")
     contact_id: str = Field(min_length=1, max_length=128)
     caller_confirmed: bool
+
+    @field_validator("caller_confirmed")
+    @classmethod
+    def require_contact_confirmation(cls, value: bool) -> bool:
+        if value is not True:
+            raise ValueError("caller confirmation is required")
+        return value
 
     @field_validator("contact_id")
     @classmethod
