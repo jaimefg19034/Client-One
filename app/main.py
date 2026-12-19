@@ -1295,15 +1295,21 @@ async def supabase_update_password(
         # prevents a stolen access token alone from silently changing credentials.
         fresh_session = await gateway.sign_in(identity["user"]["email"], payload.current_password)
         await gateway.update_password(fresh_session["access_token"], payload.new_password)
+        # Revoke the old bearer session only after the new password was accepted.
         try:
-            await gateway.sign_out(fresh_session["access_token"])
+            await gateway.sign_out(credentials.credentials)
         except SupabaseAuthError:
             pass
     except SupabaseAuthError as exc:
         code = exc.status_code if exc.status_code in {400, 401, 429} else 502
         message = "la contraseña actual no es correcta" if code in {400, 401} else str(exc)
         raise HTTPException(status_code=code, detail=message) from exc
-    return {"status": "password_updated"}
+    return {
+        "status": "password_updated",
+        "access_token": fresh_session["access_token"],
+        "refresh_token": fresh_session["refresh_token"],
+        "expires_in": fresh_session.get("expires_in"),
+    }
 
 
 @app.get("/api/v2/me", tags=["supabase-auth"])
