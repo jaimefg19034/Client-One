@@ -44,7 +44,7 @@ Estas vistas respetan las políticas RLS de las tablas base.
 ## Seguridad y reglas de negocio en PostgreSQL
 
 - RLS está activado en todas las tablas públicas.
-- Los helpers de autorización viven en `private`, usan `search_path=''` y comparan directamente `auth.uid()`. Las políticas de bootstrap usan el mismo contexto de identidad.
+- Los helpers de autorización viven en `private`, usan `search_path=''` y resuelven la identidad mediante `private.current_user_id()`, una función estable que evita reevaluar `auth.uid()` por fila en las políticas RLS.
 - El alta atómica de empresa se expone mediante un wrapper `SECURITY INVOKER`; su implementación privilegiada está en `private`, valida el usuario autenticado, crea organización/owner/perfil en una transacción y no acepta un owner arbitrario.
 - Las políticas diferencian owner/admin/operator/viewer. Un admin no puede asignar el rol owner.
 - Un trigger impide eliminar o degradar al último owner de una empresa.
@@ -56,7 +56,7 @@ Estas vistas respetan las políticas RLS de las tablas base.
 - Restricciones GiST impiden solapamientos por recurso y también entre citas sin recurso asignado.
 - Los wrappers RPC expuestos en `public` son `SECURITY INVOKER`; delegan en implementaciones `SECURITY DEFINER` ubicadas en `private`. Estas implementaciones comprueban `auth.uid()` y el rol tenant, fijan `search_path=''` y tienen EXECUTE revocado a `public/anon`.
 - La función privada de enqueue no es invocable directamente por usuarios autenticados.
-- Supabase Advisors no detecta avisos warning/critical; los checks de seguridad, rendimiento y salud están completos después de mover las implementaciones privilegiadas fuera del esquema expuesto.
+- Supabase Advisors devuelve cero avisos warning/critical; los checks de seguridad, rendimiento y salud están completos, incluidas las políticas de identidad tras optimizar su evaluación.
 
 ## Variables de entorno
 
