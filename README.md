@@ -52,6 +52,12 @@ Abre `/auth/`, introduce la URL HTTPS de la API, crea tu cuenta y confirma el co
 
 El flujo de `/auth/` utiliza la API v2 de Supabase Auth/PostgreSQL para login, selección/creación de empresa y recuperación completa de contraseña. El dashboard consume Supabase v2 para perfil, llamadas, solicitudes, contactos, servicios, agenda y recursos. El registro público permanece desactivado por defecto hasta configurar SMTP y las URLs de Auth. La API y las RPC internas de LiveKit ya tienen un puente PostgreSQL; requiere `SUPABASE_SECRET_KEY` en el backend. La conexión HTTP del Agent Builder todavía necesita una API pública desplegada y sus secretos compartidos. Consulta `docs/supabase.md` y `docs/agent-builder-setup.md` para los límites exactos.
 
+
+
+### Comprobar la conexión antes de iniciar sesión
+
+En la pantalla de acceso, utiliza **Comprobar API y base de datos** después de introducir la URL del backend. La comprobación consulta `GET /health/ready` y distingue entre una API disponible, una API que responde pero no puede acceder a su base de datos y una URL inaccesible. Si la API está alojada en un dominio distinto, su configuración `CLIENT_ONE_CORS_ORIGINS` debe incluir el origen exacto del frontend (en GitHub Pages, `https://jaimefg19034.github.io`). La URL del proyecto Supabase no es la URL de Client One API.
+
 ## Backend
 
 El backend FastAPI mantiene los datos multiempresa, permisos por rol, catálogo de servicios, solicitudes, contactos, llamadas, agenda y herramientas seguras para LiveKit. Consulta:
