@@ -15,6 +15,10 @@ Default lifetimes:
 
 Password reset updates the password hash, consumes the token and revokes every active session in a single SQLite write transaction. The user must sign in again with the new password.
 
+## Rate-limit foundation
+
+A SQLite-backed fixed-window limiter is available as a local service primitive. It hashes bucket identifiers before persistence, uses an atomic write transaction, returns a retry delay when blocked, and prunes stale buckets. Future login, registration and password-reset routes must consume limits using at least independent IP/network and normalized-account buckets. The local implementation is not a production distributed limiter: before multi-instance deployment, replace it with an atomic PostgreSQL implementation or a dedicated shared rate-limit service, and apply limits at the edge as defence in depth.
+
 ## Deliberately not enabled yet
 
 - Public registration, login, verification or password-reset HTTP endpoints.
