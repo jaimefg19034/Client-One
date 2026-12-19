@@ -239,7 +239,7 @@ class SupabaseGateway:
     async def rest_insert(
         self, access_token: str, table: str, row: dict[str, Any]
     ) -> dict[str, Any]:
-        if table not in {"contacts", "service_requests", "service_catalog", "schedulable_resources"}:
+        if table not in {"contacts", "service_requests", "service_catalog", "schedulable_resources", "calendar_exceptions"}:
             raise ValueError("unsupported Supabase insert target")
         result = await self._request(
             "POST", "/rest/v1/" + table, access_token=access_token,
@@ -261,6 +261,19 @@ class SupabaseGateway:
         )
         if not isinstance(result, list):
             raise SupabaseAuthError("database returned an invalid update result")
+        return result
+
+    async def rest_delete(
+        self, access_token: str, table: str, params: dict[str, str]
+    ) -> list[dict[str, Any]]:
+        if table not in {"calendar_exceptions", "schedulable_resources"}:
+            raise ValueError("unsupported Supabase delete target")
+        result = await self._request(
+            "DELETE", "/rest/v1/" + table, access_token=access_token,
+            params=params, extra_headers={"Prefer": "return=representation"},
+        )
+        if not isinstance(result, list):
+            raise SupabaseAuthError("database returned an invalid delete result")
         return result
 
     async def rest_rpc(
