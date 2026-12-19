@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { CheckCircle2, LoaderCircle, ShieldCheck } from 'lucide-react';
+import { CheckCircle2, ShieldCheck } from 'lucide-react';
 
 export default function ConfirmPage() {
   const [message, setMessage] = useState('Verificando el enlace de confirmación…');
