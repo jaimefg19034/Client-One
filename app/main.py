@@ -1984,7 +1984,7 @@ async def supabase_update_resource(
     try:
         resource = await _supabase_gateway(request).update_resource(
             access["token"], tenant_id=tenant_id, resource_id=resource_id,
-            user_id=access["identity"]["user"]["id"], values=values,
+            user_id=access["user"]["id"], values=values,
         )
     except SupabaseAuthError as exc:
         raise _supabase_error(exc) from exc
