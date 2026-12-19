@@ -79,7 +79,7 @@ export default function LandingPage() {
       window.requestAnimationFrame(() => {
         const nav = document.querySelector('.landing-nav');
         const navBottom = nav?.getBoundingClientRect().bottom ?? 0;
-        const destination = target.getBoundingClientRect().top + window.scrollY - navBottom - 12;
+        const destination = target.getBoundingClientRect().top + window.scrollY - navBottom + 8;
         window.scrollTo({ top: Math.max(0, destination), behavior: reduce ? 'auto' : 'smooth' });
       });
     }}><nav className="landing-nav" aria-label="Navegación principal">
