@@ -193,6 +193,23 @@ function App() {
     if (toastTimer.current !== null) window.clearTimeout(toastTimer.current);
   }, []);
 
+  useEffect(() => {
+    const onTokenRefreshed = (event: Event) => {
+      const accessToken = (event as CustomEvent<{access_token:string}>).detail?.access_token;
+      if (accessToken) setConfig(current => ({ ...current, token: accessToken }));
+    };
+    const onSessionExpired = () => {
+      setConnected(false);
+      setError('Tu sesión ha caducado. Inicia sesión de nuevo.');
+    };
+    window.addEventListener('client-one-token-refreshed', onTokenRefreshed);
+    window.addEventListener('client-one-session-expired', onSessionExpired);
+    return () => {
+      window.removeEventListener('client-one-token-refreshed', onTokenRefreshed);
+      window.removeEventListener('client-one-session-expired', onSessionExpired);
+    };
+  }, []);
+
   const notify = (message: string, kind: 'success'|'error' = 'success') => {
     if (toastTimer.current !== null) window.clearTimeout(toastTimer.current);
     setToastKind(kind);
