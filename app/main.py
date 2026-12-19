@@ -215,6 +215,22 @@ class SupabasePasswordRecoveryUpdate(BaseModel):
     new_password: str = Field(min_length=12, max_length=1024)
 
 
+class CalendarClosureCreateV2(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    exception_date: date
+    label: str | None = Field(default=None, max_length=160)
+
+    @field_validator("label")
+    @classmethod
+    def validate_label(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        if any(ord(char) < 32 or ord(char) == 127 for char in value):
+            raise ValueError("closure label contains control characters")
+        return value or None
+
+
 class ResourceCreateV2(BaseModel):
     model_config = ConfigDict(extra="forbid")
     name: str = Field(min_length=1, max_length=120)
@@ -1843,6 +1859,79 @@ async def supabase_cancel_appointment(
     except SupabaseAuthError as exc:
         raise _supabase_error(exc) from exc
     return {"organization": access["membership"], "item": item}
+
+
+@app.get("/api/v2/organizations/{tenant_id}/calendar/exceptions", tags=["supabase-business"])
+async def supabase_list_calendar_exceptions(
+    tenant_id: str,
+    request: Request,
+    date_from: date | None = Query(default=None),
+    date_to: date | None = Query(default=None),
+    access: dict[str, Any] = Depends(supabase_tenant_access),
+) -> dict[str, Any]:
+    if date_from and date_to and date_to < date_from:
+        raise HTTPException(status_code=422, detail="date_to must not be earlier than date_from")
+    params = {
+        "select": "exception_date,intervals,label,created_at,updated_at",
+        "tenant_id": "eq." + tenant_id,
+        "order": "exception_date.asc",
+        "limit": "180",
+    }
+    if date_from:
+        params["exception_date"] = "gte." + date_from.isoformat()
+    if date_to:
+        params["exception_date"] = (params.get("exception_date", "") + ("," if "exception_date" in params else "") + "lte." + date_to.isoformat())
+    try:
+        items = await _supabase_gateway(request).rest_select(access["token"], "calendar_exceptions", params)
+    except SupabaseAuthError as exc:
+        raise _supabase_error(exc) from exc
+    return {"organization": access["membership"], "items": items, "count": len(items)}
+
+
+@app.post("/api/v2/organizations/{tenant_id}/calendar/exceptions", status_code=201, tags=["supabase-business"])
+async def supabase_create_calendar_exception(
+    tenant_id: str,
+    payload: CalendarClosureCreateV2,
+    request: Request,
+    access: dict[str, Any] = Depends(supabase_tenant_access),
+) -> dict[str, Any]:
+    if access["membership"]["role"] not in {"owner", "admin"}:
+        raise HTTPException(status_code=403, detail="insufficient permissions")
+    try:
+        item = await _supabase_gateway(request).rest_insert(access["token"], "calendar_exceptions", {
+            "tenant_id": tenant_id,
+            "exception_date": payload.exception_date.isoformat(),
+            "intervals": [],
+            "label": payload.label,
+            "created_by": access["user"]["id"],
+            "updated_by": access["user"]["id"],
+        })
+    except SupabaseAuthError as exc:
+        if exc.status_code == 409:
+            raise HTTPException(status_code=409, detail="a calendar exception already exists for this date") from exc
+        raise _supabase_error(exc) from exc
+    return {"exception": item}
+
+
+@app.delete("/api/v2/organizations/{tenant_id}/calendar/exceptions/{exception_date}", tags=["supabase-business"])
+async def supabase_delete_calendar_exception(
+    tenant_id: str,
+    exception_date: date,
+    request: Request,
+    access: dict[str, Any] = Depends(supabase_tenant_access),
+) -> dict[str, Any]:
+    if access["membership"]["role"] not in {"owner", "admin"}:
+        raise HTTPException(status_code=403, detail="insufficient permissions")
+    try:
+        rows = await _supabase_gateway(request).rest_delete(
+            access["token"], "calendar_exceptions",
+            {"tenant_id": "eq." + tenant_id, "exception_date": "eq." + exception_date.isoformat()},
+        )
+    except SupabaseAuthError as exc:
+        raise _supabase_error(exc) from exc
+    if not rows:
+        raise HTTPException(status_code=404, detail="calendar exception not found")
+    return {"deleted": True, "exception_date": exception_date.isoformat()}
 
 
 @app.get("/api/v2/organizations/{tenant_id}/resources", tags=["supabase-business"])
