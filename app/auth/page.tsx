@@ -78,6 +78,10 @@ export default function AuthPage() {
     if (hash.get('type') === 'recovery' && resetToken) {
       setRecoveryToken(resetToken);
       setMode('complete-recovery');
+      sessionStorage.removeItem('co_token');
+      sessionStorage.removeItem('co_refresh');
+      sessionStorage.removeItem('co_expires_at');
+      sessionStorage.removeItem('co_tenant');
       window.history.replaceState(null, '', window.location.pathname + window.location.search);
       setApiUrl(defaultApiUrl());
       setBooting(false);
@@ -209,6 +213,7 @@ export default function AuthPage() {
             <label>Repite la nueva contraseña<span className="auth-input-wrap"><LockKeyhole size={16}/><input required type="password" autoComplete="new-password" minLength={12} maxLength={1024} value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)} placeholder="Repite la contraseña"/></span></label>
             <button className="auth-submit" disabled={!canSubmit || password.length<12 || password!==confirmPassword}>{busy?<LoaderCircle className="auth-spin" size={17}/>:null} Actualizar contraseña <ArrowRight size={16}/></button>
           </form>
+          <button type="button" className="auth-text-button" onClick={()=>{setRecoveryToken('');setPassword('');setConfirmPassword('');setMode('login');setError('');}}>Volver al inicio de sesión</button>
         </> : <>
           <h2 id="auth-title">{mode === 'signup' ? 'Crea tu cuenta' : mode === 'recover' ? 'Recupera el acceso' : mode === 'complete-recovery' ? 'Define una nueva contraseña' : 'Bienvenido de nuevo'}</h2>
           <p className="auth-subtitle">{mode === 'signup' ? 'Empieza creando la cuenta de tu empresa.' : mode === 'recover' ? 'Te enviaremos instrucciones si existe una cuenta con ese correo.' : mode === 'complete-recovery' ? 'Elige una contraseña nueva para recuperar el acceso a tu espacio.' : 'Accede al espacio de trabajo de tu empresa.'}</p>
