@@ -215,6 +215,11 @@ class SupabasePasswordRecoveryUpdate(BaseModel):
     new_password: str = Field(min_length=12, max_length=1024)
 
 
+class ServiceResourceEligibilityUpdateV2(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    resource_ids: list[UUID] = Field(default_factory=list, max_length=100)
+
+
 class CalendarClosureCreateV2(BaseModel):
     model_config = ConfigDict(extra="forbid")
     exception_date: date
@@ -1859,6 +1864,60 @@ async def supabase_cancel_appointment(
     except SupabaseAuthError as exc:
         raise _supabase_error(exc) from exc
     return {"organization": access["membership"], "item": item}
+
+
+@app.get("/api/v2/organizations/{tenant_id}/services/{service_id}/resources", tags=["supabase-business"])
+async def supabase_get_service_resources(
+    tenant_id: str,
+    service_id: str,
+    request: Request,
+    access: dict[str, Any] = Depends(supabase_tenant_access),
+) -> dict[str, Any]:
+    gateway = _supabase_gateway(request)
+    try:
+        services = await gateway.rest_select(access["token"], "service_catalog", {
+            "select": "id,name,tenant_id", "id": "eq." + service_id,
+            "tenant_id": "eq." + tenant_id, "limit": "1",
+        })
+        if not services:
+            raise HTTPException(status_code=404, detail="service not found")
+        eligible = await gateway.rest_select(access["token"], "service_resource_eligibility", {
+            "select": "resource_id", "tenant_id": "eq." + tenant_id,
+            "service_id": "eq." + service_id, "limit": "100",
+        })
+    except SupabaseAuthError as exc:
+        raise _supabase_error(exc) from exc
+    selected_ids = [str(row["resource_id"]) for row in eligible]
+    return {
+        "service": services[0],
+        "eligible_resource_ids": selected_ids,
+        "all_active_technicians": len(selected_ids) == 0,
+    }
+
+
+@app.put("/api/v2/organizations/{tenant_id}/services/{service_id}/resources", tags=["supabase-business"])
+async def supabase_set_service_resources(
+    tenant_id: str,
+    service_id: str,
+    payload: ServiceResourceEligibilityUpdateV2,
+    request: Request,
+    access: dict[str, Any] = Depends(supabase_tenant_access),
+) -> dict[str, Any]:
+    if access["membership"]["role"] not in {"owner", "admin"}:
+        raise HTTPException(status_code=403, detail="insufficient permissions")
+    try:
+        selected = await _supabase_gateway(request).rest_rpc(access["token"], "set_service_resource_eligibility", {
+            "p_tenant_id": tenant_id,
+            "p_service_id": service_id,
+            "p_resource_ids": [str(value) for value in payload.resource_ids],
+        })
+    except SupabaseAuthError as exc:
+        raise _supabase_error(exc) from exc
+    return {
+        "service_id": service_id,
+        "eligible_resource_ids": selected or [],
+        "all_active_technicians": not bool(selected),
+    }
 
 
 @app.get("/api/v2/organizations/{tenant_id}/calendar/exceptions", tags=["supabase-business"])
