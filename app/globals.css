@@ -414,10 +414,10 @@ img,svg,video,canvas{max-width:100%}
 }
 
 
-/* Anchor targets align the actual section title just below the fixed navigation. */
-.landing-shell .section-heading[id]{scroll-margin-top:86px}
+/* Anchor positions are calculated at click time from the actual fixed nav height. */
+.landing-shell .section-heading[id]{scroll-margin-top:0!important}
+.landing-shell #inicio{scroll-margin-top:0!important}
 @media(max-width:640px){
-  .landing-shell .section-heading[id]{scroll-margin-top:calc(env(safe-area-inset-top) + 66px)}
   .landing-nav-wrap{z-index:60}
   .landing-nav{position:relative}
   .landing-nav-wrap>.landing-nav{isolation:isolate}
