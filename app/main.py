@@ -1115,6 +1115,7 @@ async def create_builder_appointment(
         "created": bool(result.get("created")),
         "already_exists": bool(result.get("already_exists")),
         "appointment_id": result["appointment_id"],
+        "service_id": payload.service_id,
         "service_name": result["service_name"],
         "starts_at": result["starts_at"],
         "ends_at": result["ends_at"],
