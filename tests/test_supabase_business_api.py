@@ -590,7 +590,8 @@ def test_builder_side_effect_tools_require_explicit_caller_consent(monkeypatch, 
         assert all(response.status_code == 422 for response in (
             contact_denied, request_denied, appointment_denied, confirm_denied,
         ))
-        assert not any(call[0] == "service_rpc" for call in fake.calls)
+        rpc_names = [call[1] for call in fake.calls if call[0] == "service_rpc"]
+        assert rpc_names == ["client_one_livekit_record_tool_event"] * 4
     finally:
         client.__exit__(None, None, None)
 
