@@ -60,7 +60,7 @@ All tools use the two shared headers.
   - `description` string, required, max 2000
   - `urgency` string, optional: low, normal, high, emergency
   - `preferred_contact_time` string, optional, max 120
-- Use only when the caller clearly asks the business to take action. Success means the request was recorded, not that a technician was dispatched or the customer notified.
+- Use only when the caller clearly asks the business to take action. Success means the request was recorded, not that a technician was dispatched or the customer notified. The response distinguishes a new record (`created: true`) from an idempotent retry (`created: false`, `already_exists: true`); never describe a retry as a second request.
 
 ### get_service_availability
 - Method: GET
