@@ -21,7 +21,7 @@ function normalizeApiUrl(value: string) {
   return parsed.toString().replace(/\/+$/, '');
 }
 
-async function requestJson<T>(base: string, path: string, body?: unknown, token?: string): Promise<T> {
+async function requestJson<T>(base: string, path: string, body?: unknown, token?: string, method: 'POST' | 'PUT' = 'POST'): Promise<T> {
   const headers = new Headers({ Accept: 'application/json' });
   if (body !== undefined) headers.set('Content-Type', 'application/json');
   if (token) headers.set('Authorization', 'Bearer ' + token);
@@ -29,7 +29,7 @@ async function requestJson<T>(base: string, path: string, body?: unknown, token?
   const timeout = window.setTimeout(() => controller.abort(), 12000);
   try {
     const response = await fetch(normalizeApiUrl(base) + path, {
-      method: body === undefined ? 'GET' : 'POST',
+      method: body === undefined ? 'GET' : method,
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: controller.signal,
@@ -56,10 +56,12 @@ function slugFromName(value: string) {
 }
 
 export default function AuthPage() {
-  const [mode, setMode] = useState<'login' | 'signup' | 'recover' | 'organization' | 'choose'>('login');
+  const [mode, setMode] = useState<'login' | 'signup' | 'recover' | 'organization' | 'choose' | 'complete-recovery'>('login');
   const [apiUrl, setApiUrl] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [recoveryToken, setRecoveryToken] = useState('');
   const [company, setCompany] = useState('');
   const [slug, setSlug] = useState('');
   const [sector, setSector] = useState('servicios');
@@ -71,6 +73,16 @@ export default function AuthPage() {
   const [booting, setBooting] = useState(true);
 
   useEffect(() => {
+    const hash = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+    const resetToken = hash.get('access_token') || '';
+    if (hash.get('type') === 'recovery' && resetToken) {
+      setRecoveryToken(resetToken);
+      setMode('complete-recovery');
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+      setApiUrl(defaultApiUrl());
+      setBooting(false);
+      return;
+    }
     const base = defaultApiUrl();
     setApiUrl(base);
     const token = sessionStorage.getItem('co_token');
@@ -121,6 +133,22 @@ export default function AuthPage() {
       } else if (mode === 'recover') {
         const result = await requestJson<{ message: string }>(base, '/api/v2/auth/recover', { email });
         setNotice(result.message || 'Si la cuenta existe, recibirás instrucciones.');
+      } else if (mode === 'complete-recovery') {
+        if (!recoveryToken || password.length < 12 || password !== confirmPassword) {
+          throw new Error('Comprueba el enlace y asegúrate de que ambas contraseñas coinciden y tienen al menos 12 caracteres.');
+        }
+        const result = await requestJson<{ message: string }>(
+          base, '/api/v2/auth/recovery/complete', { new_password: password }, recoveryToken, 'PUT',
+        );
+        sessionStorage.removeItem('co_token');
+        sessionStorage.removeItem('co_refresh');
+        sessionStorage.removeItem('co_expires_at');
+        sessionStorage.removeItem('co_tenant');
+        setRecoveryToken('');
+        setPassword('');
+        setConfirmPassword('');
+        setMode('login');
+        setNotice(result.message || 'Contraseña actualizada. Inicia sesión de nuevo.');
       } else if (mode === 'login') {
         const result = await requestJson<Session>(base, '/api/v2/auth/login', { email, password });
         sessionStorage.setItem('co_token', result.access_token);
@@ -174,9 +202,16 @@ export default function AuthPage() {
             <label>Sector<select value={sector} onChange={e => setSector(e.target.value)}><option value="servicios">Servicios profesionales</option><option value="climatizacion">Climatización y mantenimiento</option><option value="salud">Salud y bienestar</option><option value="automocion">Automoción</option><option value="hosteleria">Hostelería</option><option value="inmobiliario">Inmobiliario</option><option value="general">Otro sector</option></select></label>
             <button className="auth-submit" disabled={!canSubmit || !company.trim() || !slug.trim()}>{busy ? <LoaderCircle className="auth-spin" size={17}/> : null} Crear espacio <ArrowRight size={16}/></button>
           </form>
+        </> : mode === 'complete-recovery' ? <>
+          <h2 id="auth-title">Define una nueva contraseña</h2><p className="auth-subtitle">El enlace de recuperación se utiliza una sola vez. Después tendrás que iniciar sesión de nuevo.</p>
+          <form onSubmit={handleSubmit} className="auth-form">
+            <label>Nueva contraseña<span className="auth-input-wrap"><LockKeyhole size={16}/><input required type="password" autoComplete="new-password" minLength={12} maxLength={1024} value={password} onChange={e=>setPassword(e.target.value)} placeholder="Mínimo 12 caracteres"/></span></label>
+            <label>Repite la nueva contraseña<span className="auth-input-wrap"><LockKeyhole size={16}/><input required type="password" autoComplete="new-password" minLength={12} maxLength={1024} value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)} placeholder="Repite la contraseña"/></span></label>
+            <button className="auth-submit" disabled={!canSubmit || password.length<12 || password!==confirmPassword}>{busy?<LoaderCircle className="auth-spin" size={17}/>:null} Actualizar contraseña <ArrowRight size={16}/></button>
+          </form>
         </> : <>
-          <h2 id="auth-title">{mode === 'signup' ? 'Crea tu cuenta' : mode === 'recover' ? 'Recupera el acceso' : 'Bienvenido de nuevo'}</h2>
-          <p className="auth-subtitle">{mode === 'signup' ? 'Empieza creando la cuenta de tu empresa.' : mode === 'recover' ? 'Te enviaremos instrucciones si existe una cuenta con ese correo.' : 'Accede al espacio de trabajo de tu empresa.'}</p>
+          <h2 id="auth-title">{mode === 'signup' ? 'Crea tu cuenta' : mode === 'recover' ? 'Recupera el acceso' : mode === 'complete-recovery' ? 'Define una nueva contraseña' : 'Bienvenido de nuevo'}</h2>
+          <p className="auth-subtitle">{mode === 'signup' ? 'Empieza creando la cuenta de tu empresa.' : mode === 'recover' ? 'Te enviaremos instrucciones si existe una cuenta con ese correo.' : mode === 'complete-recovery' ? 'Elige una contraseña nueva para recuperar el acceso a tu espacio.' : 'Accede al espacio de trabajo de tu empresa.'}</p>
           <form onSubmit={handleSubmit} className="auth-form">
             <label>Correo electrónico<span className="auth-input-wrap"><Mail size={16}/><input required type="email" autoComplete="email" maxLength={320} value={email} onChange={e => setEmail(e.target.value)} placeholder="nombre@empresa.com"/></span></label>
             {mode !== 'recover' && <label>Contraseña<span className="auth-input-wrap"><LockKeyhole size={16}/><input required type="password" autoComplete={mode === 'signup' ? 'new-password' : 'current-password'} minLength={mode === 'signup' ? 12 : 1} maxLength={1024} value={password} onChange={e => setPassword(e.target.value)} placeholder={mode === 'signup' ? 'Mínimo 12 caracteres' : 'Tu contraseña'}/></span>{mode === 'signup' && <small className="auth-field-hint">Utiliza al menos 12 caracteres.</small>}</label>}
