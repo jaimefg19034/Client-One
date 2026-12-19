@@ -188,7 +188,11 @@ function App() {
   const notify = (message: string) => { setToast(message); window.setTimeout(() => setToast(''), 3200); };
   const path = (suffix: string) => orgPath(config.tenantId, suffix);
   const loadData = useCallback(async (silent = false) => {
-    if (!config.token || !config.tenantId) { setConnected(false); return false; }
+    if (!config.token.trim() || !config.tenantId.trim()) {
+      setConnected(false);
+      if (!silent) setError('Completa el ID de organización y el token de sesión para conectar el espacio.');
+      return false;
+    }
     activeLoadController.current?.abort();
     const controller = new AbortController();
     activeLoadController.current = controller;
