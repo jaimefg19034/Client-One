@@ -18,6 +18,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Iterator
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+from urllib.parse import urlsplit
 
 
 class NotFoundError(LookupError):
@@ -636,15 +637,23 @@ class ClientOneStore:
                     raise ValueError(f"{key} exceeds {limits[key]} characters")
                 if any(ord(char) < 32 or ord(char) == 127 for char in value):
                     raise ValueError(f"{key} contains unsupported control characters")
-                if key == "public_email" and value and (
-                    value.count("@") != 1 or " " in value
-                    or "." not in value.rsplit("@", 1)[-1]
-                ):
-                    raise ValueError("public_email must be a valid email address")
-                if key == "website" and value and not re.fullmatch(
-                    r"https://[^\s/$.?#].[^\s]*", value, flags=re.IGNORECASE
-                ):
-                    raise ValueError("website must be an HTTPS URL")
+                if key == "public_email" and value:
+                    value = value.casefold()
+                    if (
+                        value.count("@") != 1 or any(char.isspace() for char in value)
+                        or "." not in value.rsplit("@", 1)[-1]
+                    ):
+                        raise ValueError("public_email must be a valid email address")
+                if key == "website" and value:
+                    parsed_url = urlsplit(value)
+                    if (
+                        parsed_url.scheme.lower() != "https"
+                        or not parsed_url.hostname
+                        or parsed_url.username is not None
+                        or parsed_url.password is not None
+                        or any(char.isspace() for char in value)
+                    ):
+                        raise ValueError("website must be an HTTPS URL without embedded credentials")
             if key == "timezone":
                 if not isinstance(value, str) or not value.strip():
                     raise ValueError("timezone must be a valid IANA timezone")
