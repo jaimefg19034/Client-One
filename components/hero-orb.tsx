@@ -80,6 +80,8 @@ export default function HeroOrb() {
   const [lowPower, setLowPower] = useState(false);
   const [ready, setReady] = useState(false);
   const [visible, setVisible] = useState(true);
+  const [inView, setInView] = useState(false);
+  const orbRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const motionPreference = window.matchMedia('(max-width: 700px), (prefers-reduced-motion: reduce)');
     const capabilities = navigator as Navigator & { deviceMemory?: number; connection?: { saveData?: boolean } };
@@ -100,11 +102,19 @@ export default function HeroOrb() {
       document.removeEventListener('visibilitychange', updateVisibility);
     };
   }, []);
+  useEffect(() => {
+    if (!ready || lowPower) return;
+    const node = orbRef.current;
+    if (!node || typeof IntersectionObserver === 'undefined') { setInView(true); return; }
+    const observer = new IntersectionObserver(([entry]) => setInView(entry.isIntersecting), { rootMargin: '120px', threshold: 0.01 });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [ready, lowPower]);
   if (!ready) return <div className="hero-orb-fallback" aria-hidden="true" />;
   if (lowPower) return <div className="hero-orb hero-orb-static" role="img" aria-label="Núcleo visual de Client One, optimizado para móviles"><div className="static-orb-core"><span/><i/><b/></div></div>;
   return (
-    <div className="hero-orb" aria-label="Visualización 3D interactiva del núcleo de Client One" role="img">
-      <Canvas camera={{ position: [0, 0, 4.6], fov: 42 }} dpr={[1, 1.25]} frameloop={visible ? 'always' : 'never'} gl={{ alpha: true, antialias: false, powerPreference: "low-power", stencil: false, depth: true }}>
+    <div ref={orbRef} className="hero-orb" aria-label="Visualización 3D interactiva del núcleo de Client One" role="img">
+      <Canvas camera={{ position: [0, 0, 4.6], fov: 42 }} dpr={[1, 1.25]} frameloop={visible && inView ? 'always' : 'never'} gl={{ alpha: true, antialias: false, powerPreference: "low-power", stencil: false, depth: true }}>
         <ambientLight intensity={0.7} />
         <pointLight position={[3, 2, 3]} intensity={3.5} color="#00eaff" />
         <pointLight position={[-3, -2, -2]} intensity={2.2} color="#794cff" />
