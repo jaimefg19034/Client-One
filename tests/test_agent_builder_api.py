@@ -207,7 +207,7 @@ def test_builder_call_report_is_room_bound_and_idempotent(monkeypatch, tmp_path)
         assert saved["summary"] == payload["summary"]
         assert saved["agent_job_id"] == payload["job_id"]
         assert saved["agent_results"] == {"intent": "maintenance", "requested_time": "mañana por la mañana"}
-        assert saved["ended_at"] == payload["ended_at"]
+        assert datetime.fromisoformat(saved["ended_at"]) == datetime.fromisoformat(payload["ended_at"].replace("Z", "+00:00"))
         assert saved["contact_id"] is None
         assert app.state.store.list_contacts(tenant_id) == []
         listed = app.state.store.list_calls(tenant_id)
