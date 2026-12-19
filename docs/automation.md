@@ -48,3 +48,24 @@ El receptor debe validar `X-Client-One-Signature` como `sha256=<hex HMAC-SHA256 
 - La entrega es al menos una vez, no exactamente una vez. Los consumidores deben ser idempotentes.
 - No se envían correos, SMS, citas ni notificaciones al cliente todavía. El evento solo confirma que Client One guardó el cambio operativo.
 - Si no hay webhook configurado, los eventos permanecen pendientes en la outbox; no se descartan.
+
+
+## Supabase PostgreSQL outbox worker
+
+The dashboard's v2 requests and appointments write events into `private.automation_events` in the same PostgreSQL transaction as the business change. The new worker is launched separately with:
+
+```bash
+python -m app.supabase_automation_worker
+```
+
+Required server-only settings:
+- `SUPABASE_URL`
+- `SUPABASE_SECRET_KEY` (`sb_secret_...`, backend only)
+- `AUTOMATION_WEBHOOK_URL` (HTTPS)
+- `AUTOMATION_WEBHOOK_SECRET` (minimum 32 bytes)
+
+Optional controls: `SUPABASE_OUTBOX_LEASE_SECONDS`, `SUPABASE_OUTBOX_MAX_ATTEMPTS`, `SUPABASE_OUTBOX_RETRY_DELAY_SECONDS`, `AUTOMATION_WEBHOOK_TIMEOUT_SECONDS` and `AUTOMATION_POLL_INTERVAL_SECONDS`.
+
+The secret API key is sent only in the `apikey` header; it is not a JWT and is never sent as a Bearer token. The worker claims one event at a time through service-role-only RPCs using `SKIP LOCKED`, a lease timestamp and an ownership check on completion/failure. Expired leases can be reclaimed; attempts are bounded; retries use exponential backoff capped at five minutes; event IDs are stable for downstream deduplication. Error records contain only a sanitized error class, never response bodies, credentials or URLs.
+
+The worker is implemented and its HTTP/RPC behavior has unit tests, but it is intentionally not running: no secret key, webhook URL or webhook signing secret has been configured in a server environment. The SQLite worker remains for legacy v1 events. n8n is optional; any HTTPS webhook receiver that verifies the HMAC signature can consume the events.
