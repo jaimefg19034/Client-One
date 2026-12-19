@@ -1,18 +1,18 @@
 # LiveKit integration contract
 
-Status: signed webhook receiver, idempotent room-finish processing, authenticated session provisioning, room-scoped Agent Builder HTTP-tool endpoints, authenticated end-of-call reporting, exact caller lookup, and an optional HMAC worker bridge are implemented. The Builder configuration itself is still pending. The Builder tools and secret are not yet configured in LiveKit Cloud; no public HTTPS deployment or webhook URL is configured.
+Status: Supabase PostgreSQL room bindings and server-only LiveKit RPCs, authenticated API v2 session provisioning, room-scoped Agent Builder HTTP-tool endpoints, caller consent/confirmation, availability and appointment operations, signed webhook processing, and end-of-call reporting are implemented. The LiveKit Builder configuration and deployment remain pending: no public HTTPS API deployment, Builder secret/tool URLs, or LiveKit webhook URL is configured. The older SQLite/HMAC path is retained only as a local-development compatibility adapter.
 
 ## Implemented now
 
 - `POST /webhooks/livekit` accepts only `application/webhook+json`, limits the body to 1 MiB, preserves raw UTF-8 bytes, and verifies the JWT/body hash with the official `livekit-api` SDK.
 - The endpoint fails closed with 503 when project credentials are absent and 401 for invalid signatures.
-- SQLite stores globally unique room-to-tenant/call bindings and unique webhook event IDs.
+- Production-path room-to-tenant/call bindings, webhook event IDs, call context snapshots, tool audit events and call reports are stored in Supabase PostgreSQL. The SQLite implementation is used only when the Supabase gateway is absent in local development.
 - Duplicate event IDs with identical event type and room are acknowledged without applying effects again. Reusing an event ID with a different event type or room is rejected with HTTP 409. Unknown room names are recorded but never assigned to a tenant.
 - A verified `room_finished` event closes a mapped in-progress call once and inserts a `call.completed` outbox event in the same transaction. Other verified event types are recorded without changing call state.
 - Webhook receipt and HMAC nonce tables are pruned at startup: webhook deduplication records are retained for 90 days and expired replay-protection nonces are removed. Raw payloads are never stored.
 - Automated tests cover signed success, duplicate and concurrent duplicate delivery, conflicting event-ID reuse, body tampering, wrong project secret, unknown rooms, content type, missing configuration, global room-name uniqueness, retention cleanup, and a race between backend finalization and a `room_finished` webhook. The race must leave exactly one terminal call outcome and one matching outbox event.
 
-The receiver is not publicly reachable until Client One has a secure HTTPS deployment and the webhook URL is configured in LiveKit Cloud. `POST /api/v1/organizations/{tenant_id}/livekit/session` now creates a server-side call/room binding, explicitly dispatches the configured `LIVEKIT_AGENT_NAME`, and returns a ten-minute participant token scoped to that room. The endpoint requires an authenticated owner, admin, or operator. Dispatch failures mark the call as failed and no token is returned. The endpoint remains unavailable until all four LiveKit environment variables are configured.
+The receiver is not publicly reachable until Client One has a secure HTTPS deployment and the webhook URL is configured in LiveKit Cloud. `POST /api/v2/organizations/{tenant_id}/livekit/session` creates the room binding through the Supabase service-role RPC bridge, loads the tenant's business context, explicitly dispatches the configured `LIVEKIT_AGENT_NAME`, and returns a ten-minute participant token scoped to that room. It requires an authenticated Supabase owner, admin or operator. Dispatch or context failures attempt to mark the persisted call as failed; no token is returned on failure. The route remains closed until the Supabase server-only secret, four LiveKit settings, Builder shared secret, deployed-agent verification and Builder-cloud-configuration verification are all present.
 
 ## Verified webhook protocol
 
@@ -43,7 +43,7 @@ Never trust a tenant ID supplied in an unsigned request body, participant identi
 
 Before a room can affect business data, Client One must create a server-side mapping from a generated LiveKit room identifier to exactly one tenant and one call record. Enforce global uniqueness of the LiveKit room identifier. Webhook processing must look up this mapping after signature verification; unknown rooms are acknowledged safely and recorded for investigation, not attached to a tenant by guesswork.
 
-The session provisioning path writes this mapping before dispatching the agent or allowing a caller to join. LiveKit's explicit dispatch API creates the room when needed. Dispatch metadata includes the generated room name (not a tenant ID) so Agent Builder can inject it into a server-side HTTP-tool header. If dispatch fails, the call is marked failed and a `call.failed` outbox event is created. The participant token is signed on the server and is limited to one room, publish/subscribe access, and a ten-minute lifetime.
+The session provisioning path writes this mapping to `private.livekit_room_bindings` in Supabase before dispatching the agent or allowing a caller to join. LiveKit's explicit dispatch API creates the room when needed. Dispatch metadata includes the generated room name (not a tenant ID) so Agent Builder can inject it into a server-side HTTP-tool header. If dispatch fails, the call is marked failed and a `call.failed` outbox event is created. The participant token is signed on the server and is limited to one room, publish/subscribe access, and a ten-minute lifetime.
 
 ## Event-to-domain behavior
 
@@ -66,8 +66,10 @@ Call summaries are trimmed, limited to 2,000 characters, and reject control char
 - [x] Implement raw-body signature verification using the official SDK.
 - [x] Add idempotent webhook receipt processing and tenant-bound call updates.
 - [x] Track LiveKit agent job pending/running/ended state using the provider's state-update timestamp to reject out-of-order events.
-- [x] Add authenticated session provisioning, room-scoped participant tokens, and explicit agent dispatch.
+- [x] Add authenticated session provisioning, Supabase-backed room-scoped participant tokens, and explicit agent dispatch.
 - [x] Add room-scoped Agent Builder HTTP-tool endpoints and a server-injected room-name metadata header contract.
+- [x] Add the Supabase service-role RPC bridge for room creation, context, contact consent/confirmation, requests, appointments, audit events, webhooks and end-of-call reports.
+- [x] Gate API v2 session dispatch on Supabase secret readiness, Builder secret readiness, and explicit verification flags for deployment and cloud tool configuration.
 - [x] Add exact tenant-scoped caller lookup by caller-supplied phone number.
 - [x] Add an authenticated, idempotent Agent Builder end-of-call report endpoint that persists summary and structured results onto the room-bound call.
 - [x] Add a signed HMAC bridge and Python client for a custom worker, if the Builder path is not used.
@@ -85,9 +87,9 @@ The browser voice test registers a handler for LiveKit's `lk.transcription` text
 
 ## Browser voice test
 
-The authenticated dashboard can request a short-lived participant token from `POST /api/v1/organizations/{tenant_id}/livekit/session` and connect from the browser using the LiveKit JavaScript SDK. The browser never receives the LiveKit API key or API secret. Starting a test is an explicit user action, requires microphone permission, and may consume LiveKit inference credits. It is a browser voice session, not a telephone call.
+The authenticated dashboard can request a short-lived participant token from `POST /api/v2/organizations/{tenant_id}/livekit/session` and connect from the browser using the LiveKit JavaScript SDK. The v2 route uses Supabase Auth and Supabase-backed room persistence; it does not silently fall back to SQLite when the Supabase service key is missing. The browser never receives the LiveKit API key or API secret. Starting a test is an explicit user action, requires microphone permission, and may consume LiveKit inference credits. It is a browser voice session, not a telephone call.
 
-The dashboard reads `GET /api/v1/organizations/{tenant_id}/integrations/livekit` to show non-secret readiness flags. `session_dispatch_ready` means the backend has the four dispatch settings; `builder_tools_ready_on_api` means the API has the shared Builder secret. Neither flag proves the Builder agent is deployed or that its Cloud HTTP tools and end-of-call endpoint have been configured. Those remain explicitly unverified until a real end-to-end call succeeds.
+The dashboard reads `GET /api/v2/organizations/{tenant_id}/integrations/livekit` to show non-secret readiness flags. `session_dispatch_ready` is true only when the Supabase server key, LiveKit dispatch settings, Builder shared secret, deployment-verification flag and Builder-cloud-configuration-verification flag are all present. `builder_tools_ready_on_api` confirms only the server-side API and secret prerequisites; it does not prove that the deployed Builder agent actually calls the tools. Those remain unverified until a real end-to-end call succeeds.
 
 ## Agent tool audit trail
 
