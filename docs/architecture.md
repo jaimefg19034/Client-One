@@ -66,6 +66,7 @@ The local auth service now supports the security primitives needed before public
 - Password reset changes the scrypt password hash in the same transaction that consumes the token and revokes every active session for that account.
 - Unknown email addresses produce no reset token. A future public endpoint must still return the same generic response and use rate limits/abuse controls so it does not become an account-enumeration oracle.
 - Expired and consumed records are pruned by the API startup cleanup.
+- A local SQLite fixed-window limiter hashes bucket identifiers and updates counters atomically. It is a development primitive only; production needs a shared atomic limiter and edge-level throttling.
 
 These methods are service-layer primitives only. There is no email provider, no public verification/reset endpoint and no outbound email delivery configured. Do not expose them until a trusted mail adapter, rate limiting, generic responses, origin-safe links, monitoring and abuse controls exist. Raw tokens must never appear in application logs, analytics, error reports or support tooling.
 
