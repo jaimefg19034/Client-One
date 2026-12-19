@@ -6,10 +6,14 @@ language model. Tenant identity is resolved only through the persisted room map.
 from __future__ import annotations
 
 from datetime import datetime
+import logging
 from typing import Any
 from zoneinfo import ZoneInfo
 
 from app.storage import ClientOneStore, ConflictError
+
+
+logger = logging.getLogger(__name__)
 
 
 _WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
@@ -105,9 +109,15 @@ class AgentOperations:
             ),
             "services": services,
         }
-        # The call record keeps the last exact context delivered to the model.
-        # Snapshot failures caused by oversized optional context never block reception.
-        self._store.save_livekit_context_snapshot(self._room_name, agent_context)
+        # The snapshot is observability, not a prerequisite for reception.
+        # A storage/telemetry failure must never suppress valid business context.
+        try:
+            self._store.save_livekit_context_snapshot(self._room_name, agent_context)
+        except Exception as exc:
+            logger.warning(
+                "Could not persist LiveKit context snapshot (%s)",
+                type(exc).__name__,
+            )
         return agent_context
 
     def lookup_contact(self, *, phone: str) -> dict[str, Any]:
