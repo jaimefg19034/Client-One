@@ -248,7 +248,25 @@ function App() {
     return () => { activeLoadController.current?.abort(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const changePage = (next: Page) => { setPage(next); setMobileOpen(false); setQuery(''); setError(''); };
+  const changePage = (next: Page) => {
+    setPage(next);
+    setMobileOpen(false);
+    setQuery('');
+    setError('');
+    setShowNotifications(false);
+  };
+
+  useEffect(() => {
+    if (!mobileOpen && !showNotifications) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setMobileOpen(false);
+        setShowNotifications(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mobileOpen, showNotifications]);
   const signOut = async () => {
     activeLoadController.current?.abort();
     try { if (connected) await api(config, '/api/v1/logout', { method: 'POST' }); } catch { /* local sign-out remains available */ }
@@ -326,20 +344,21 @@ function App() {
   const companyName = profile.company_name || profile.name || 'ClimaNova';
 
   return <div className="app-shell">
+    <a className="skip-link" href="#main-content">Saltar al contenido</a>
     <aside className={'sidebar ' + (collapsed ? 'sidebar-collapsed ' : '') + (mobileOpen ? 'sidebar-mobile-open' : '')}>
       <div className="brand-row">
         <div className="brand-mark"><AudioLines size={19} strokeWidth={2.2}/></div>
         {!collapsed && <div className="brand-word">client<span>one</span><small>OPERATIONS PLATFORM</small></div>}
-        <button className="icon-button sidebar-toggle" onClick={() => setCollapsed(!collapsed)} aria-label="Contraer menú">{collapsed ? <PanelLeftOpen size={17}/> : <PanelLeftClose size={17}/>}</button>
+        <button className="icon-button sidebar-toggle" onClick={() => setCollapsed(!collapsed)} aria-label={collapsed ? 'Expandir menú' : 'Contraer menú'} aria-expanded={!collapsed}>{collapsed ? <PanelLeftOpen size={17}/> : <PanelLeftClose size={17}/>}</button>
       </div>
       <button className="workspace-switch" onClick={() => setModal('connect')}>
         <div className="workspace-avatar"><Building2 size={16}/></div>
         {!collapsed && <><span><b>{companyName}</b><small>Espacio de trabajo</small></span><ChevronDown size={15}/></>}
       </button>
-      <div className="nav-scroll">
+      <nav className="nav-scroll" aria-label="Navegación principal">
         {navigation.map(group => <div className="nav-group" key={group.group}>
           {!collapsed && <div className="nav-caption">{group.group}</div>}
-          {group.items.map(item => <button key={item.id} className={'nav-item ' + (page === item.id ? 'active' : '')} onClick={() => changePage(item.id)} title={collapsed ? item.label : undefined}>
+          {group.items.map(item => <button key={item.id} className={'nav-item ' + (page === item.id ? 'active' : '')} onClick={() => changePage(item.id)} title={collapsed ? item.label : undefined} aria-current={page === item.id ? 'page' : undefined}>
             <item.icon size={18}/>{!collapsed && <><span>{item.label}</span>{item.hint && <em>{item.hint}</em>}{item.id === 'requests' && activeRequests > 0 && <i>{activeRequests}</i>}</>}
           </button>)}
         </div>)}
@@ -356,7 +375,20 @@ function App() {
     </aside>
 
     {mobileOpen && <button className="mobile-scrim" onClick={() => setMobileOpen(false)} aria-label="Cerrar menú"/>}
-    <main className="main-area">
+    <nav className="mobile-bottom-nav" aria-label="Accesos rápidos">
+      {([
+        { id: 'overview' as Page, label: 'Inicio', icon: LayoutDashboard },
+        { id: 'calls' as Page, label: 'Llamadas', icon: Phone },
+        { id: 'requests' as Page, label: 'Solicitudes', icon: MessageSquareText },
+        { id: 'calendar' as Page, label: 'Agenda', icon: CalendarDays }
+      ]).map(item => <button key={item.id} className={page === item.id ? 'active' : ''} onClick={() => changePage(item.id)} aria-current={page === item.id ? 'page' : undefined}>
+        <item.icon size={19}/><span>{item.label}</span>
+      </button>)}
+      <button className={mobileOpen ? 'active' : ''} onClick={() => setMobileOpen(true)} aria-label="Abrir todas las secciones" aria-expanded={mobileOpen}>
+        <MoreHorizontal size={20}/><span>Más</span>
+      </button>
+    </nav>
+    <main className="main-area" id="main-content" tabIndex={-1}>
       <header className="topbar">
         <div className="topbar-left">
           <button className="icon-button mobile-menu" onClick={() => setMobileOpen(true)} aria-label="Abrir menú"><Menu size={19}/></button>
