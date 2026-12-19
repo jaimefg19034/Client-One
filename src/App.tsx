@@ -306,12 +306,19 @@ function App() {
 
   // Close an open mutation dialog if a background membership refresh removes its permission.
   useEffect(() => {
-    if (!connected || !modal || modal === 'connect') return;
+    if (!modal || modal === 'connect') return;
+    if (!connected) {
+      // Keep local demo dialogs usable, but never turn an API outage into a demo write.
+      if (demoMode) return;
+      setModal(null);
+      setDraft({});
+      return;
+    }
     if (currentRole === 'owner' || currentRole === 'admin') return;
     if (currentRole === 'operator' && ['request', 'contact', 'appointment'].some(kind => kind === modal)) return;
     setModal(null);
     setDraft({});
-  }, [connected, currentRole, modal]);
+  }, [connected, currentRole, modal, demoMode]);
 
   // Keep the command centre aligned with the backend while a receptionist is active.
   // This is a lightweight polling bridge until a durable realtime event stream is added.
