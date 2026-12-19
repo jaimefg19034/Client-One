@@ -8,20 +8,20 @@ import * as THREE from 'three';
 function Core() {
   const group = useRef<THREE.Group>(null);
   const shell = useRef<THREE.Mesh>(null);
-  const [pointer, setPointer] = useState({ x: 0, y: 0 });
+  const pointer = useRef({ x: 0, y: 0 });
   useEffect(() => {
-    const move = (event: PointerEvent) => setPointer({
-      x: (event.clientX / window.innerWidth - 0.5) * 0.32,
-      y: (event.clientY / window.innerHeight - 0.5) * 0.2,
-    });
+    const move = (event: PointerEvent) => {
+      pointer.current.x = (event.clientX / window.innerWidth - 0.5) * 0.32;
+      pointer.current.y = (event.clientY / window.innerHeight - 0.5) * 0.2;
+    };
     window.addEventListener('pointermove', move, { passive: true });
     return () => window.removeEventListener('pointermove', move);
   }, []);
   useFrame((state, delta) => {
     if (!group.current || !shell.current) return;
     group.current.rotation.y += delta * 0.11;
-    group.current.rotation.x = THREE.MathUtils.damp(group.current.rotation.x, pointer.y + Math.sin(state.clock.elapsedTime * 0.18) * 0.08, 3, delta);
-    group.current.rotation.z = THREE.MathUtils.damp(group.current.rotation.z, -pointer.x, 3, delta);
+    group.current.rotation.x = THREE.MathUtils.damp(group.current.rotation.x, pointer.current.y + Math.sin(state.clock.elapsedTime * 0.18) * 0.08, 3, delta);
+    group.current.rotation.z = THREE.MathUtils.damp(group.current.rotation.z, -pointer.current.x, 3, delta);
     shell.current.rotation.y -= delta * 0.16;
     shell.current.rotation.x += delta * 0.08;
   });
@@ -87,7 +87,7 @@ export default function HeroOrb() {
   }, []);
   return (
     <div className="hero-orb" aria-label="Visualización 3D interactiva del núcleo de Client One" role="img">
-      <Canvas camera={{ position: [0, 0, 4.6], fov: 42 }} dpr={lowPower ? 0.8 : [1, 1.35]} frameloop="always" gl={{ alpha: true, antialias: !lowPower, powerPreference: 'low-power' }}>
+      <Canvas camera={{ position: [0, 0, 4.6], fov: 42 }} dpr={lowPower ? 0.8 : [1, 1.35]} frameloop={lowPower ? 'demand' : 'always'} gl={{ alpha: true, antialias: !lowPower, powerPreference: 'low-power' }}>
         <ambientLight intensity={0.7} />
         <pointLight position={[3, 2, 3]} intensity={3.5} color="#00eaff" />
         <pointLight position={[-3, -2, -2]} intensity={2.2} color="#794cff" />
