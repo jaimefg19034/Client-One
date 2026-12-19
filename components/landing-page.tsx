@@ -89,9 +89,9 @@ export default function LandingPage() {
 
       <Metrics/>
 
-      <section className="section" id="plataforma">
+      <section className="section">
         <div className="landing-container">
-          <Reveal><div className="section-kicker">01 <span>/</span> UNA PLATAFORMA, TODO CONECTADO</div><h2 className="section-heading">No es solo quien<br/><em>contesta el teléfono.</em></h2><p className="section-intro">Client One reúne recepción, información del negocio y gestión diaria en un mismo espacio. El objetivo no es únicamente responder: es evitar llamadas perdidas, reducir la captura manual de datos y dar a cada solicitud un seguimiento claro. La disponibilidad de cada canal depende de su configuración e integración.</p></Reveal>
+          <Reveal><div className="section-kicker">01 <span>/</span> UNA PLATAFORMA, TODO CONECTADO</div><h2 id="plataforma" className="section-heading">No es solo quien<br/><em>contesta el teléfono.</em></h2><p className="section-intro">Client One reúne recepción, información del negocio y gestión diaria en un mismo espacio. El objetivo no es únicamente responder: es evitar llamadas perdidas, reducir la captura manual de datos y dar a cada solicitud un seguimiento claro. La disponibilidad de cada canal depende de su configuración e integración.</p></Reveal>
           <div className="feature-grid">
             <FeatureCard icon={Headphones} eyebrow="01 / RECEPCIÓN" title="Atención que entiende" copy="Un agente de voz configurable con el nombre, tono, instrucciones, servicios, horarios y datos públicos de tu negocio. Puede identificar el motivo de contacto, responder con información autorizada y recoger los datos necesarios para que el equipo continúe. La atención telefónica real requiere conectar y configurar un proveedor de telefonía." className="wide" visual={<div className="feature-visual signal-lines">{[22,45,68,35,82,54,30,72,42,90,52,26].map((h,i)=><i key={i} style={{'--bar':h+'%'} as React.CSSProperties}/>)}</div>}/>
             <FeatureCard icon={CalendarCheck} eyebrow="02 / COORDINACIÓN" title="Agenda con contexto" copy="Consulta huecos a partir del horario, servicio, duración y recursos disponibles. La reserva se valida de nuevo al guardarse para evitar confirmar una cita que ya no está libre. La conexión del flujo de voz con la agenda debe habilitarse y probarse antes de ofrecer reservas automáticas a clientes." className="tall" visual={<div className="feature-visual route-visual"><i className="route-node one"/><i className="route-node two"/><i className="route-node three"/></div>}/>
@@ -102,9 +102,9 @@ export default function LandingPage() {
         </div>
       </section>
 
-      <section className="section workflow-section" id="experiencia">
+      <section className="section workflow-section">
         <div className="landing-container">
-          <Reveal><div className="section-kicker">02 <span>/</span> DEL PRIMER HOLA AL TRABAJO HECHO</div><h2 className="section-heading">La conversación<br/><em>no se queda en conversación.</em></h2><p className="section-intro">Un proceso diseñado para que la información no se pierda entre la conversación y el trabajo interno. La IA recoge el contexto; las reglas de negocio y el backend determinan qué se puede hacer y cuándo una acción está realmente confirmada.</p></Reveal>
+          <Reveal><div className="section-kicker">02 <span>/</span> DEL PRIMER HOLA AL TRABAJO HECHO</div><h2 id="experiencia" className="section-heading">La conversación<br/><em>no se queda en conversación.</em></h2><p className="section-intro">Un proceso diseñado para que la información no se pierda entre la conversación y el trabajo interno. La IA recoge el contexto; las reglas de negocio y el backend determinan qué se puede hacer y cuándo una acción está realmente confirmada.</p></Reveal>
           <div className="workflow-grid">
             <Reveal><article className="workflow-step"><small>STEP  /  01</small><h3>Escucha y comprende</h3><p>Identifica si la persona llama para pedir información, solicitar un servicio, comunicar una incidencia o concertar una cita. Utiliza el perfil de empresa y las instrucciones configuradas; si un dato no está disponible, debe reconocerlo en lugar de inventarlo.</p></article></Reveal>
             <Reveal><article className="workflow-step"><small>STEP  /  02</small><h3>Comprueba antes de actuar</h3><p>Antes de avanzar, comprueba los datos que exige el proceso. Para una cita, consulta el servicio y la disponibilidad y vuelve a validar el hueco al crearla. Para un contacto existente, evita asociar datos personales sin la confirmación correspondiente.</p></article></Reveal>
@@ -113,9 +113,9 @@ export default function LandingPage() {
         </div>
       </section>
 
-      <section className="section use-cases-section" id="casos-de-uso">
+      <section className="section use-cases-section">
         <div className="landing-container">
-          <Reveal><div className="section-kicker">03 <span>/</span> EJEMPLOS DE USO</div><h2 className="section-heading">Cada negocio es distinto.<br/><em>La atención también.</em></h2><p className="section-intro">Client One parte de una misma base y se configura con los servicios, horarios y reglas de cada empresa. Estos ejemplos muestran cómo podría encajar en distintos equipos; no son integraciones sectoriales activadas automáticamente.</p></Reveal>
+          <Reveal><div className="section-kicker">03 <span>/</span> EJEMPLOS DE USO</div><h2 id="casos-de-uso" className="section-heading">Cada negocio es distinto.<br/><em>La atención también.</em></h2><p className="section-intro">Client One parte de una misma base y se configura con los servicios, horarios y reglas de cada empresa. Estos ejemplos muestran cómo podría encajar en distintos equipos; no son integraciones sectoriales activadas automáticamente.</p></Reveal>
           <div className="use-case-grid">
             <article className="use-case-card"><span className="use-case-index">01 / INSTALACIÓN Y MANTENIMIENTO</span><h3>Una incidencia no debería perderse en una llamada.</h3><p>Una persona comunica que su equipo de climatización ha dejado de funcionar. El recepcionista recoge el tipo de incidencia, ubicación y datos de contacto, consulta las instrucciones configuradas y registra una solicitud para que el equipo la clasifique y asigne.</p><div className="use-case-flow"><span>Llamada recibida</span><i/><span>Incidencia registrada</span><i/><span>Equipo informado</span></div></article>
             <article className="use-case-card"><span className="use-case-index">02 / TALLERES Y AUTOMOCIÓN</span><h3>La petición llega con los datos necesarios.</h3><p>Un cliente pregunta por una revisión o reparación. La recepción identifica el vehículo y el motivo, recoge la información acordada y puede orientar la petición hacia una cita si el catálogo, los horarios y la disponibilidad están configurados.</p><div className="use-case-flow"><span>Motivo identificado</span><i/><span>Datos recogidos</span><i/><span>Cita por validar</span></div></article>
@@ -125,9 +125,9 @@ export default function LandingPage() {
         </div>
       </section>
 
-      <section className="section detail-section" id="gestion">
+      <section className="section detail-section">
         <div className="landing-container">
-          <Reveal><div className="section-kicker">03 <span>/</span> EL TRABAJO DIARIO, EN ORDEN</div><h2 className="section-heading">De una llamada<br/><em>a una operación gestionada.</em></h2><p className="section-intro">La recepción es el principio. Client One está pensado para que el equipo pueda revisar qué ha ocurrido, qué necesita atención y cuál es el siguiente paso, sin perder el contexto.</p></Reveal>
+          <Reveal><div className="section-kicker">03 <span>/</span> EL TRABAJO DIARIO, EN ORDEN</div><h2 id="gestion" className="section-heading">De una llamada<br/><em>a una operación gestionada.</em></h2><p className="section-intro">La recepción es el principio. Client One está pensado para que el equipo pueda revisar qué ha ocurrido, qué necesita atención y cuál es el siguiente paso, sin perder el contexto.</p></Reveal>
           <div className="feature-grid">
             <FeatureCard icon={ClipboardList} eyebrow="SOLICITUDES" title="Bandeja de trabajo" copy="Consulta las peticiones registradas, revisa su información y actualiza su estado a medida que el equipo avanza. Cada solicitud mantiene su relación con el cliente y la conversación de origen."/>
             <FeatureCard icon={Users} eyebrow="CLIENTES" title="Ficha de contacto" copy="Centraliza los datos de contacto y el historial asociado. Busca registros, crea nuevos contactos y conserva el contexto para que la persona no tenga que empezar de cero en cada interacción."/>
@@ -140,9 +140,9 @@ export default function LandingPage() {
         </div>
       </section>
 
-      <section className="section pricing-section" id="planes">
+      <section className="section pricing-section">
         <div className="landing-container">
-          <Reveal><div className="section-kicker">05 <span>/</span> PLANES TRANSPARENTES</div><h2 className="section-heading">Empieza con lo esencial.<br/><em>Amplía cuando lo necesites.</em></h2><p className="section-intro">Elige según el trabajo que quieras resolver. Recepción está pensado para centralizar la atención y las solicitudes. Operaciones añade coordinación de agenda, recursos y equipo. Los precios son orientativos y el alcance definitivo se concretará antes de activar la contratación.</p></Reveal>
+          <Reveal><div className="section-kicker">05 <span>/</span> PLANES TRANSPARENTES</div><h2 id="planes" className="section-heading">Empieza con lo esencial.<br/><em>Amplía cuando lo necesites.</em></h2><p className="section-intro">Elige según el trabajo que quieras resolver. Recepción está pensado para centralizar la atención y las solicitudes. Operaciones añade coordinación de agenda, recursos y equipo. Los precios son orientativos y el alcance definitivo se concretará antes de activar la contratación.</p></Reveal>
           <div className="pricing-context"><span><i className="status-dot"/> PROPUESTA DE PRECIOS</span><span>Cuotas mensuales propuestas · IVA no incluido · contratación aún no activa</span></div>
           <div className="pricing-panel pricing-two">
             <Reveal><article className="plan-card">
@@ -163,9 +163,9 @@ export default function LandingPage() {
         </div>
       </section>
 
-      <section className="section faq-section" id="preguntas">
+      <section className="section faq-section">
         <div className="landing-container faq-layout">
-          <Reveal><div className="section-kicker">06 <span>/</span> PREGUNTAS FRECUENTES</div><h2 className="section-heading">Claro desde<br/><em>el primer día.</em></h2><p className="section-intro">Sin promesas ambiguas: esto es lo que debes saber antes de incorporar Client One.</p></Reveal>
+          <Reveal><div className="section-kicker">06 <span>/</span> PREGUNTAS FRECUENTES</div><h2 id="preguntas" className="section-heading">Claro desde<br/><em>el primer día.</em></h2><p className="section-intro">Sin promesas ambiguas: esto es lo que debes saber antes de incorporar Client One.</p></Reveal>
           <div className="faq-list">
             <details><summary>¿El precio incluye llamadas, minutos o número de teléfono?</summary><p>No. Los precios mostrados son propuestas para el software, no incluyen número telefónico, minutos, consumo de voz ni servicios externos. Esos costes dependen del proveedor y del uso. Se detallarán por separado antes de contratar; no prometemos llamadas ilimitadas.</p></details>
             <details><summary>¿Cómo se adapta Client One a mi empresa?</summary><p>Se configura con el nombre y datos públicos del negocio, sector, catálogo de servicios, horarios, zona horaria, instrucciones, tono y reglas de atención. El producto comparte un núcleo común, pero cada empresa dispone de su propio perfil y datos aislados. No se debe dar por activa una integración hasta configurarla y probarla.</p></details>
