@@ -447,7 +447,7 @@ function App() {
         <button className="primary-button full" onClick={() => void save()} disabled={saving}><Check size={16}/>{saving ? 'Guardando…' : 'Guardar'}</button>
       </div>}
     </Modal>}
-    {toast && <div className="toast"><CheckCircle2 size={17}/>{toast}</div>}
+    {toast && <div className="toast" role="status" aria-live="polite" aria-atomic="true"><CheckCircle2 size={17}/>{toast}</div>}
   </div>;
 }
 
