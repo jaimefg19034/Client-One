@@ -19,12 +19,12 @@ Never expose room_name as a model-facing parameter. Replace `https://YOUR_PUBLIC
 
 ## Greeting configuration
 
-Do not hard-code a company-specific greeting in Agent Builder's static welcome-greeting field. Leave the static welcome greeting disabled/empty so the agent can first retrieve the current company context and then use the tenant's configured `greeting` and `assistant_name`. This prevents the Builder's static greeting from contradicting changes made in the Client One workspace.
+The server-side dispatcher loads the current company context from Supabase before explicit agent dispatch. The Builder greeting can therefore use `{{metadata.company}}`, `{{metadata.assistant_name}}` and `{{metadata.greeting}}`; do not hard-code a tenant name or a customer-specific greeting.
 
 
 ## Current base receptionist profile (19 December 2026)
 
-The primary Builder agent `Alex` has been updated to a reusable, Spanish-first receptionist profile. Its current configuration version is `abv_53ysxkks972`; it is **not deployed**.
+The primary Builder agent `Alex` has been updated to a reusable, Spanish-first receptionist profile. Its current configuration version is `abv_3cokrxnwdrw`; it is **not deployed**.
 
 - Mode: cascaded pipeline.
 - LLM: `google/gemini-3.5-flash-lite`.
@@ -34,9 +34,9 @@ The primary Builder agent `Alex` has been updated to a reusable, Spanish-first r
 - Expressive speech and greeting interruption enabled.
 - Company identity, assistant name, sector, services, hours, service area, booking/contact policies and special instructions are metadata variables, not hardcoded ClimaNova details. The default company and service values are neutral placeholders ("Empresa de demostración" and "Empresa de servicios") and explicitly indicate when hours, services or service area are not configured.
 
-The metadata keys are `company`, `assistant_name`, `business_type`, `services`, `business_hours`, `service_area`, `booking_policy`, `contact_policy` and `special_instructions`. Dispatch must provide the current tenant's values. Defaults deliberately say that information is not configured rather than inventing company facts.
+The metadata keys are `company`, `assistant_name`, `greeting`, `business_type`, `services`, `business_hours`, `service_area`, `booking_policy`, `contact_policy`, `special_instructions` and `room_name`. The server-side dispatcher reads the current tenant context from Supabase and injects these values; the tenant ID is never passed in agent metadata. Defaults deliberately say that information is not configured rather than inventing company facts.
 
-The current base agent has no HTTP tools and no end-of-call report endpoint configured. It must not claim to create requests, send notifications or book appointments until the corresponding authenticated Builder HTTP tools below are configured against a deployed HTTPS API. This is intentional: the current backend's internal Builder endpoints still use the legacy SQLite persistence path, while the dashboard's active v2 business data is Supabase-backed. Do not mark the agent as production-ready until that persistence boundary is migrated.
+The current base agent has no HTTP tools and no end-of-call report endpoint configured. It must not claim to create requests, send notifications or book appointments until the corresponding authenticated Builder HTTP tools below are configured against a deployed HTTPS API. The internal Builder endpoints and the v2 session dispatcher now use the Supabase service-role RPC bridge when `SUPABASE_SECRET_KEY` is configured. The HTTP tools are intentionally not yet enabled in LiveKit Cloud: the FastAPI backend still needs a public HTTPS deployment and the shared Builder secret must be installed in both environments. Do not mark the agent as production-ready until that is completed and a real end-to-end call is verified.
 
 ### Model and cost notes
 
