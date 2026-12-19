@@ -196,7 +196,7 @@ def test_profile_accepts_valid_weekly_opening_hours_and_normalizes_storage(api):
 ])
 def test_profile_rejects_invalid_receptionist_configuration(api, field, value):
     client, store = api
-    owner = register(store, "Empresa", "empresa-reception-" + field + "-" + str(len(value)), "reception-" + field + "-" + str(len(value)) + "@example.com")
+    owner = register(store, "Empresa", "empresa-reception-" + field.replace("_", "-") + "-" + str(len(value)), "reception-" + field + "-" + str(len(value)) + "@example.com")
     tenant_id = owner["organization"]["id"]
     headers = {"Authorization": f"Bearer {owner['access_token']}"}
     response = client.patch(
