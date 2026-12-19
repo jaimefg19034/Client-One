@@ -208,7 +208,7 @@ export default function VoiceTest({ config, tenantId, connected, sessionReady, o
       </div>}
       {status === 'error' && <div className="voice-test-error" role="alert"><AlertCircle size={15}/><span>{error}</span></div>}
       {!connected && <small className="voice-test-hint">Conecta primero la API de Client One para iniciar una sesión.</small>}
-      {connected && !sessionReady && <small className="voice-test-hint">Completa la configuración de sesiones LiveKit y el secreto de Agent Builder en el backend.</small>}
+      {connected && !sessionReady && <small className="voice-test-hint">La prueba se habilitará cuando la persistencia Supabase, el agente desplegado y las herramientas HTTP de LiveKit Cloud estén verificados.</small>}
       <small className="voice-test-hint">La prueba crea una sesión LiveKit real y puede consumir créditos de inferencia. No realiza una llamada telefónica.</small>
       <div ref={audioContainerRef} className="voice-test-audio" aria-hidden="true"/>
     </section>
