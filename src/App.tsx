@@ -432,6 +432,7 @@ function App() {
         <Field label="ID de organización (tenant)"><input value={config.tenantId} onChange={e => setConfig({...config,tenantId:e.target.value})} placeholder="Identificador de tu organización"/></Field>
         <Field label="Token de sesión"><input type="password" value={config.token} onChange={e => setConfig({...config,token:e.target.value})} placeholder="Pega tu token de acceso"/></Field>
         <div className="inline-note"><AlertCircle size={15}/> El backend todavía no dispone de un flujo público de registro e inicio de sesión. Necesitas una sesión válida creada por el servicio.</div>
+        {error && <div className="alert-banner" role="alert"><AlertCircle size={15}/><span>{error}</span></div>}
         <button className="primary-button full" onClick={async () => {const ok=await loadData(); if (ok) {setModal(null);notify('Espacio de trabajo conectado.');}}} disabled={loading}><RefreshCw size={16}/> {loading ? 'Conectando…' : 'Conectar y sincronizar'}</button>
       </div> : <div className="form-stack">
         {modal === 'request' && <><Field label="Categoría"><input value={draft.category || ''} onChange={e=>setDraft({...draft,category:e.target.value})} placeholder="Ej. Reparación"/></Field><Field label="Descripción"><textarea value={draft.description || ''} onChange={e=>setDraft({...draft,description:e.target.value})} placeholder="Describe qué necesita el cliente…" rows={4}/></Field><Field label="Prioridad"><select value={draft.urgency || 'normal'} onChange={e=>setDraft({...draft,urgency:e.target.value})}><option value="low">Baja</option><option value="normal">Normal</option><option value="high">Alta</option><option value="emergency">Emergencia</option></select></Field></>}
@@ -599,9 +600,12 @@ function Modal({title,children,onClose}:{title:string;children:any;onClose:()=>v
   onCloseRef.current = onClose;
   useEffect(() => {
     const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const dialog = dialogRef.current;
     const focusable = () => dialog?.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])');
-    (focusable()?.[0] || dialog)?.focus();
+    const firstField = dialog?.querySelector<HTMLElement>('input:not([disabled]), select:not([disabled]), textarea:not([disabled])');
+    (firstField || focusable()?.[0] || dialog)?.focus();
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') { event.preventDefault(); onCloseRef.current(); return; }
       if (event.key !== 'Tab') return;
@@ -612,7 +616,7 @@ function Modal({title,children,onClose}:{title:string;children:any;onClose:()=>v
       else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
     };
     document.addEventListener('keydown', onKeyDown);
-    return () => { document.removeEventListener('keydown', onKeyDown); previousFocus?.focus(); };
+    return () => { document.removeEventListener('keydown', onKeyDown); document.body.style.overflow = previousOverflow; previousFocus?.focus(); };
   }, []);
   return <div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)onClose()}}><div ref={dialogRef} className="modal-card" role="dialog" aria-modal="true" aria-labelledby="client-one-modal-title" tabIndex={-1}><div className="modal-heading"><div><div className="eyebrow">CLIENT ONE / WORKSPACE</div><h2 id="client-one-modal-title">{title}</h2></div><button className="icon-button" onClick={onClose} aria-label="Cerrar ventana"><X size={18}/></button></div>{children}</div></div>;
 }
