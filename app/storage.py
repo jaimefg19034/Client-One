@@ -327,6 +327,8 @@ class ClientOneStore:
                 "agent_job_id": "TEXT",
                 "agent_job_status": "TEXT",
                 "agent_job_state_updated_at": "INTEGER",
+                "agent_context_json": "TEXT",
+                "agent_context_updated_at": "TEXT",
                 "agent_results_json": "TEXT",
                 "contact_id": "TEXT",
             }
@@ -841,6 +843,8 @@ class ClientOneStore:
         item = dict(row)
         raw_results = item.pop("agent_results_json", None)
         item["agent_results"] = json.loads(raw_results) if raw_results else None
+        raw_context = item.pop("agent_context_json", None)
+        item["agent_context"] = json.loads(raw_context) if raw_context else None
         return item
 
     def create_livekit_contact(
@@ -1332,6 +1336,44 @@ class ClientOneStore:
         result["opening_hours"] = json.loads(result.pop("opening_hours_json"))
         result["services"] = json.loads(result.pop("services_json"))
         return result
+
+    def save_livekit_context_snapshot(
+        self, room_name: str, context: dict[str, Any]
+    ) -> bool:
+        """Persist the exact trusted business context last supplied to the agent."""
+        clean_room = room_name.strip()
+        if not clean_room or len(clean_room) > 128 or not isinstance(context, dict):
+            raise ValueError("invalid LiveKit context snapshot")
+        try:
+            encoded = json.dumps(context, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        except (TypeError, ValueError) as exc:
+            raise ValueError("agent context must be JSON serializable") from exc
+        if len(encoded.encode("utf-8")) > 65536:
+            # Observability must never make a valid context lookup fail.
+            return False
+        now = _now()
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            binding = db.execute(
+                """SELECT b.tenant_id,b.call_id,c.outcome,c.agent_context_json
+                   FROM livekit_room_bindings b
+                   JOIN calls c ON c.id=b.call_id AND c.tenant_id=b.tenant_id
+                   WHERE b.room_name=?""",
+                (clean_room,),
+            ).fetchone()
+            if binding is None:
+                raise NotFoundError("LiveKit room is not mapped")
+            if binding["outcome"] != "in_progress":
+                raise ConflictError("call is no longer active")
+            if binding["agent_context_json"] == encoded:
+                return True
+            db.execute(
+                """UPDATE calls
+                   SET agent_context_json=?,agent_context_updated_at=?
+                   WHERE id=? AND tenant_id=? AND outcome='in_progress'""",
+                (encoded, now, binding["call_id"], binding["tenant_id"]),
+            )
+        return True
 
     def create_livekit_service_request(
         self,
