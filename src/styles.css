@@ -264,3 +264,111 @@ button:focus-visible,a:focus-visible,select:focus-visible{outline:2px solid #9bc
 .toast-error{background:#321f25;border-color:#70404a;color:#ffc0c0}
 
 .field-hint{margin:-5px 0 2px;color:var(--muted);font-size:11px;line-height:1.55}.settings-panel .form-stack{max-width:620px}.settings-nav-item:focus-visible{outline:2px solid #78aaff;outline-offset:3px}
+
+
+/* Mobile workspace layout: compact hierarchy, safe-area aware navigation,
+   predictable scrolling and no accidental horizontal page overflow. */
+html,body,#__next{min-height:100%;width:100%;max-width:100%;overflow-x:clip}
+body{overscroll-behavior-x:none}
+.app-shell{width:100%;max-width:100%;min-width:0;overflow-x:clip}
+.main-area{min-width:0;width:calc(100% - 254px)}
+.content-wrap{min-width:0}
+.content-wrap>*{min-width:0}
+.sidebar{min-width:0}
+.nav-scroll{overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+button,a,input,select,textarea{-webkit-tap-highlight-color:transparent}
+button{touch-action:manipulation}
+@media(max-width:850px){
+  .main-area{width:100%;margin-left:0!important}
+  .sidebar{width:min(310px,88vw);max-width:88vw;padding:18px 13px calc(16px + env(safe-area-inset-bottom));padding-top:max(18px,env(safe-area-inset-top));}
+  .sidebar.sidebar-mobile-open{transform:translateX(0)}
+  .sidebar .brand-row{margin-bottom:18px}
+  .sidebar .workspace-switch{margin-bottom:19px}
+  .sidebar .nav-scroll{min-height:0;padding-bottom:8px}
+  .sidebar .nav-item{min-height:44px}
+  .mobile-scrim{inset:0;touch-action:pan-y}
+  .topbar{position:sticky;top:0;padding-top:env(safe-area-inset-top);height:calc(60px + env(safe-area-inset-top));min-width:0;gap:8px}
+  .topbar-left{min-width:0;flex:1;gap:6px}
+  .breadcrumbs{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+  .breadcrumbs b{overflow:hidden;text-overflow:ellipsis}
+  .topbar-actions{flex:none}
+  .account-shortcut{min-height:38px}
+  .content-wrap{width:100%;max-width:100%;padding:22px 18px calc(112px + env(safe-area-inset-bottom));}
+  .mobile-bottom-nav{
+    left:10px;right:10px;
+    bottom:max(8px,env(safe-area-inset-bottom));
+    padding:6px;
+    grid-template-columns:repeat(5,minmax(0,1fr));
+    gap:4px;
+    border-radius:17px;
+    background:rgba(11,19,30,.97);
+    box-shadow:0 10px 36px #000b,0 0 0 1px #ffffff08;
+  }
+  .mobile-bottom-nav button{min-width:0;min-height:51px;padding:5px 2px;gap:4px;font-size:9px}
+  .mobile-bottom-nav button svg{width:19px;height:19px;flex:none}
+  .mobile-bottom-nav button span{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+  .mobile-bottom-nav button:focus-visible,.mobile-menu:focus-visible,.sidebar button:focus-visible{outline:2px solid #8bc2ff;outline-offset:2px}
+  .modal-card{width:min(560px,calc(100vw - 28px));max-height:calc(100dvh - 36px - env(safe-area-inset-top) - env(safe-area-inset-bottom));overflow:auto;overscroll-behavior:contain}
+}
+@media(max-width:600px){
+  .topbar{height:calc(56px + env(safe-area-inset-top));padding-inline:10px}
+  .topbar-left{gap:4px}
+  .mobile-menu{width:36px;height:36px;flex:none}
+  .breadcrumbs{gap:5px;font-size:10px}
+  .breadcrumbs svg{width:12px;flex:none}
+  .account-shortcut{gap:5px;padding:3px 5px}
+  .account-shortcut>span:nth-child(2){display:none}
+  .top-avatar{width:28px;height:28px}
+  .content-wrap{padding:18px 13px calc(108px + env(safe-area-inset-bottom))}
+  .page-heading{gap:12px;margin:2px 0 19px}
+  .page-heading h1,.welcome-strip h1{font-size:clamp(22px,6vw,26px);line-height:1.15;overflow-wrap:anywhere}
+  .page-heading p,.welcome-strip p{font-size:11px;line-height:1.6}
+  .welcome-strip{margin:2px 0 19px}
+  .welcome-date{max-width:100%;white-space:normal}
+  .metric-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .metric-card{min-width:0;padding:12px 11px}
+  .metric-value{font-size:clamp(20px,6vw,25px)}
+  .metric-label{line-height:1.4;overflow-wrap:anywhere}
+  .overview-grid,.lower-grid,.assistant-layout,.settings-layout{grid-template-columns:minmax(0,1fr);min-width:0}
+  .panel,.metric-card,.request-card,.contact-card,.service-card,.table-panel,.performance-panel,.assistant-panel,.attention-panel{min-width:0;max-width:100%}
+  .panel{padding:14px 12px}
+  .panel-heading{gap:8px;align-items:flex-start}
+  .panel-heading h2{font-size:13px;line-height:1.35}
+  .toolbar{gap:9px}
+  .search-box{width:100%;min-width:0}
+  .filter-tabs{max-width:100%;padding-bottom:3px;scrollbar-width:none}
+  .filter-tabs::-webkit-scrollbar{display:none}
+  .request-grid,.contacts-grid,.service-grid,.feature-grid{grid-template-columns:minmax(0,1fr);min-width:0}
+  .quick-actions{gap:7px}
+  .quick-actions>button{min-width:0}
+  .calendar-week{grid-template-columns:repeat(7,minmax(0,1fr));gap:3px}
+  .calendar-day{min-width:0;padding:7px 1px}
+  .calendar-day small{font-size:7px;overflow:hidden;text-overflow:ellipsis}
+  .calendar-day b{font-size:12px}
+  .appointment-row{min-width:0;flex-wrap:wrap}
+  .appointment-info{min-width:0;flex:1}
+  .appointment-info small{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+  .call-results-grid{grid-template-columns:minmax(0,1fr)}
+  .form-grid{grid-template-columns:minmax(0,1fr)}
+  .field input,.field textarea,.field select{min-height:44px;font-size:16px}
+  .hours-day{grid-template-columns:58px minmax(0,1fr);gap:5px}
+  .hours-slot{flex-wrap:wrap}
+  .hours-slot input{width:calc((100% - 48px)/2);min-width:0;min-height:40px;font-size:14px}
+  .settings-nav{max-width:100%;scrollbar-width:none}
+  .settings-nav::-webkit-scrollbar{display:none}
+  .voice-test-heading{flex-direction:column}
+  .voice-test-controls>*{min-height:42px}
+  .toast{left:12px;right:12px;bottom:calc(84px + env(safe-area-inset-bottom));justify-content:center;text-align:center}
+  .page-footer{padding-bottom:8px}
+}
+@media(max-width:380px){
+  .content-wrap{padding-inline:10px}
+  .mobile-bottom-nav{left:6px;right:6px;gap:2px;padding:5px}
+  .mobile-bottom-nav button{font-size:8px}
+  .mobile-bottom-nav button svg{width:18px;height:18px}
+  .metric-card{padding:10px}
+  .topbar{padding-inline:7px}
+}
+@media(prefers-reduced-motion:reduce){
+  .sidebar,.main-area,.mobile-bottom-nav{transition:none!important}
+}
