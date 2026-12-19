@@ -189,7 +189,7 @@ export default function AuthPage() {
         <div className="auth-trust"><span><ShieldCheck size={15}/> Acceso protegido</span><span><LockKeyhole size={15}/> Datos aislados por empresa</span></div>
       </section>
       <section className="auth-card" aria-labelledby="auth-title">
-        <div className="auth-card-top"><div className="auth-card-icon">{mode === 'recover' ? <KeyRound size={19}/> : mode === 'organization' ? <Building2 size={19}/> : <ShieldCheck size={19}/>}</div><span className="auth-card-label">CLIENT ONE / WORKSPACE</span></div>
+        <div className="auth-card-top"><div className="auth-card-icon">{mode === 'recover' || mode === 'complete-recovery' ? <KeyRound size={19}/> : mode === 'organization' ? <Building2 size={19}/> : <ShieldCheck size={19}/>}</div><span className="auth-card-label">CLIENT ONE / WORKSPACE</span></div>
         {mode === 'choose' ? <>
           <h2 id="auth-title">Elige tu empresa</h2><p className="auth-subtitle">Tu cuenta tiene acceso a varios espacios de trabajo.</p>
           <div className="auth-org-list">{organizations.map(org => <button key={org.id} className="auth-org-option" onClick={() => chooseOrganization(org)}><span><b>{org.name}</b><small>{org.role === 'owner' ? 'Propietario' : org.role}</small></span><ArrowRight size={17}/></button>)}</div>
