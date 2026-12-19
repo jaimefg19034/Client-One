@@ -111,7 +111,7 @@ def test_recover_uses_redirect_query_parameter():
         await client.aclose()
 
     asyncio.run(run())
-    assert "/auth/v1/recover?redirect_to=https%3A%2F%2Fapp.example.com" in seen["url"]
+    assert "/auth/v1/recover?redirect_to=https%3A%2F%2Fapp.example.com%2Fauth%2F" in seen["url"]
     assert '"email":"person@example.com"' in seen["body"]
 
 
@@ -345,5 +345,5 @@ def test_password_recovery_redirects_to_single_page_app_root():
         await client.aclose()
 
     asyncio.run(run())
-    assert "redirect_to=https%3A%2F%2Fexample.github.io%2FClient-One" in seen["url"]
+    assert "redirect_to=https%3A%2F%2Fexample.github.io%2FClient-One%2Fauth%2F" in seen["url"]
     assert "/auth/reset-password" not in seen["url"]
