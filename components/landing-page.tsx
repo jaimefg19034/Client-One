@@ -2,21 +2,23 @@
 
 import dynamic from 'next/dynamic';
 import { motion, useInView } from 'framer-motion';
-import { ArrowDown, ArrowRight, AudioLines, Bot, CalendarCheck, Check, ChevronRight, Command, Headphones, Layers3, MessageSquareText, Network, PhoneCall, Send, ShieldCheck, Sparkles, Workflow, Zap } from 'lucide-react';
-import { FormEvent, useEffect, useRef, useState } from 'react';
+import { ArrowDown, ArrowRight, AudioLines, CalendarCheck, Check, ChevronRight, Command, Headphones, Layers3, MessageSquareText, Network, PhoneCall, Send, ShieldCheck, Workflow, Zap } from 'lucide-react';
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
+import type { LucideIcon } from 'lucide-react';
+import type { Variants } from 'framer-motion';
 
 const HeroOrb = dynamic(() => import('./hero-orb'), { ssr: false, loading: () => <div className="hero-orb-fallback" /> });
 
-const fadeUp = { hidden: { opacity: 0, y: 22 }, visible: { opacity: 1, y: 0, transition: { duration: 0.7, ease: [0.2, 0.7, 0.2, 1] } } };
+const fadeUp: Variants = { hidden: { opacity: 0, y: 22 }, visible: { opacity: 1, y: 0, transition: { duration: 0.7, ease: [0.2, 0.7, 0.2, 1] } } };
 
-function Reveal({ children, className = '' }: { children: React.ReactNode; className?: string }) {
+function Reveal({ children, className = '' }: { children: ReactNode; className?: string }) {
   return <motion.div className={className} variants={fadeUp} initial="hidden" whileInView="visible" viewport={{ once: true, amount: 0.16 }}>{children}</motion.div>;
 }
 
-function FeatureCard({ icon: Icon, eyebrow, title, copy, className = '', visual }: { icon: typeof PhoneCall; eyebrow: string; title: string; copy: string; className?: string; visual?: React.ReactNode }) {
+function FeatureCard({ icon: Icon, eyebrow, title, copy, className = '', visual }: { icon: LucideIcon; eyebrow: string; title: string; copy: string; className?: string; visual?: React.ReactNode }) {
   const [spot, setSpot] = useState({ x: '50%', y: '50%' });
   return (
-    <article className={\`feature-card \${className}\`} style={{ '--mx': spot.x, '--my': spot.y } as React.CSSProperties}
+    <article className={\`feature-card \${className}\`} style={{ '--mx': spot.x, '--my': spot.y } as CSSProperties}
       onPointerMove={event => { const r = event.currentTarget.getBoundingClientRect(); setSpot({ x: \`\${event.clientX-r.left}px\`, y: \`\${event.clientY-r.top}px\` }); }}>
       <div className="feature-icon"><Icon size={18} /></div>
       <div className="eyebrow" style={{ marginTop: 21, fontSize: 7 }}>{eyebrow}</div>
@@ -79,7 +81,7 @@ export default function LandingPage() {
     <div className="landing-nav-wrap"><nav className="landing-nav" aria-label="Navegación principal">
       <a href="#inicio" className="brand-lockup"><span className="brand-symbol"><Command size={17}/></span><span>CLIENT ONE<small>INTELLIGENT FRONT DESK</small></span></a>
       <div className="nav-links"><a href="#plataforma">Plataforma</a><a href="#experiencia">Experiencia</a><a href="#planes">Soluciones</a></div>
-      <div className="nav-actions"><a className="nav-login" href="/dashboard/">Acceder</a><a className="nav-cta" href="#demo">Solicitar demo <ArrowRight size={13}/></a><button className="mobile-menu" onClick={() => setMenuOpen(v => !v)} aria-label={menuOpen ? 'Cerrar menú' : 'Abrir menú'} aria-expanded={menuOpen}><Layers3 size={18}/></button></div>
+      <div className="nav-actions"><a className="nav-login" href="./dashboard/">Acceder</a><a className="nav-cta" href="#demo">Solicitar demo <ArrowRight size={13}/></a><button className="mobile-menu" onClick={() => setMenuOpen(v => !v)} aria-label={menuOpen ? 'Cerrar menú' : 'Abrir menú'} aria-expanded={menuOpen}><Layers3 size={18}/></button></div>
     </nav>
     {menuOpen && <div className="landing-nav" style={{ marginTop: 8, minHeight: 0, padding: 18, display: 'grid', gap: 16 }}><a href="#plataforma" onClick={() => setMenuOpen(false)}>Plataforma</a><a href="#experiencia" onClick={() => setMenuOpen(false)}>Experiencia</a><a href="#planes" onClick={() => setMenuOpen(false)}>Soluciones</a><a href="/dashboard/">Acceder al espacio</a></div>}
     </div>
