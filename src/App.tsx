@@ -165,7 +165,7 @@ function App() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [config, setConfig] = useState<Config>(() => ({
-    baseUrl: localStorage.getItem('co_api') || process.env.NEXT_PUBLIC_API_URL || '' || ((window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') ? 'http://127.0.0.1:8000' : ''),
+    baseUrl: localStorage.getItem('co_api') || process.env.NEXT_PUBLIC_API_URL || ((window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') ? 'http://127.0.0.1:8000' : ''),
     token: sessionStorage.getItem('co_token') || '',
     tenantId: sessionStorage.getItem('co_tenant') || ''
   }));
