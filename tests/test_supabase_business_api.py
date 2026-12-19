@@ -460,6 +460,9 @@ def test_v2_livekit_session_uses_supabase_auth_and_server_persistence(monkeypatc
     monkeypatch.setenv("LIVEKIT_URL", "wss://example.livekit.cloud")
     monkeypatch.setenv("LIVEKIT_API_KEY", "lk-test")
     monkeypatch.setenv("LIVEKIT_API_SECRET", "lk-secret")
+    monkeypatch.setenv("CLIENT_ONE_AGENT_BUILDER_SECRET", "builder-secret-" + "x" * 40)
+    monkeypatch.setenv("CLIENT_ONE_LIVEKIT_DEPLOYMENT_VERIFIED", "true")
+    monkeypatch.setenv("CLIENT_ONE_LIVEKIT_BUILDER_CONFIG_VERIFIED", "true")
     async def start_session(gateway, **kwargs):
         assert gateway is fake
         assert kwargs["tenant_id"] == "tenant-1"
