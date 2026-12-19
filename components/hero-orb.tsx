@@ -79,18 +79,32 @@ function Core() {
 export default function HeroOrb() {
   const [lowPower, setLowPower] = useState(false);
   const [ready, setReady] = useState(false);
+  const [visible, setVisible] = useState(true);
   useEffect(() => {
-    const mobile = window.matchMedia('(max-width: 700px), (prefers-reduced-motion: reduce)');
-    const update = () => { setLowPower(mobile.matches); setReady(true); };
-    update();
-    mobile.addEventListener?.('change', update);
-    return () => mobile.removeEventListener?.('change', update);
+    const motionPreference = window.matchMedia('(max-width: 700px), (prefers-reduced-motion: reduce)');
+    const capabilities = navigator as Navigator & { deviceMemory?: number; connection?: { saveData?: boolean } };
+    const updateCapabilities = () => {
+      const constrainedDevice = (capabilities.deviceMemory !== undefined && capabilities.deviceMemory <= 4)
+        || (navigator.hardwareConcurrency > 0 && navigator.hardwareConcurrency <= 4)
+        || capabilities.connection?.saveData === true;
+      setLowPower(motionPreference.matches || constrainedDevice);
+      setReady(true);
+    };
+    const updateVisibility = () => setVisible(document.visibilityState === 'visible');
+    updateCapabilities();
+    updateVisibility();
+    motionPreference.addEventListener?.('change', updateCapabilities);
+    document.addEventListener('visibilitychange', updateVisibility);
+    return () => {
+      motionPreference.removeEventListener?.('change', updateCapabilities);
+      document.removeEventListener('visibilitychange', updateVisibility);
+    };
   }, []);
   if (!ready) return <div className="hero-orb-fallback" aria-hidden="true" />;
   if (lowPower) return <div className="hero-orb hero-orb-static" role="img" aria-label="Núcleo visual de Client One, optimizado para móviles"><div className="static-orb-core"><span/><i/><b/></div></div>;
   return (
     <div className="hero-orb" aria-label="Visualización 3D interactiva del núcleo de Client One" role="img">
-      <Canvas camera={{ position: [0, 0, 4.6], fov: 42 }} dpr={[1, 1.25]} frameloop="always" gl={{ alpha: true, antialias: false, powerPreference: "low-power", stencil: false, depth: true }}>
+      <Canvas camera={{ position: [0, 0, 4.6], fov: 42 }} dpr={[1, 1.25]} frameloop={visible ? 'always' : 'never'} gl={{ alpha: true, antialias: false, powerPreference: "low-power", stencil: false, depth: true }}>
         <ambientLight intensity={0.7} />
         <pointLight position={[3, 2, 3]} intensity={3.5} color="#00eaff" />
         <pointLight position={[-3, -2, -2]} intensity={2.2} color="#794cff" />
