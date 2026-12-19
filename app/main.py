@@ -10,6 +10,7 @@ import time
 from datetime import date, datetime, timedelta, timezone
 from contextlib import asynccontextmanager
 from typing import Any, Literal
+from uuid import UUID
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from livekit.api import TokenVerifier, WebhookReceiver
