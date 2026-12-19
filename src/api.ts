@@ -40,6 +40,7 @@ function refreshSupabaseSession(base: string, refreshToken: string): Promise<str
         signal: controller.signal,
       });
       if (!response.ok) {
+        if (refreshInFlight?.promise !== promise) return null;
         sessionStorage.removeItem('co_token');
         sessionStorage.removeItem('co_refresh');
         sessionStorage.removeItem('co_expires_at');
@@ -51,6 +52,8 @@ function refreshSupabaseSession(base: string, refreshToken: string): Promise<str
       if (!session?.access_token || !session?.refresh_token) {
         throw new ApiError('La API devolvió una sesión incompleta.', 502);
       }
+      // Ignore a late response if a newer account/backend refresh superseded it.
+      if (refreshInFlight?.promise !== promise) return null;
       sessionStorage.setItem('co_token', session.access_token);
       sessionStorage.setItem('co_refresh', session.refresh_token);
       if (session.expires_in) sessionStorage.setItem('co_expires_at', String(Date.now() + session.expires_in * 1000));
