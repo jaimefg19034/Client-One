@@ -223,8 +223,10 @@ function App() {
     toastTimer.current = window.setTimeout(() => { setToast(''); toastTimer.current = null; }, 3200);
   };
   const path = (suffix: string) => orgPath(config.tenantId, suffix);
-  const loadData = useCallback(async (silent = false) => {
-    if (!config.token.trim() || !config.tenantId.trim()) {
+  const loadData = useCallback(async (silent = false, targetConfig?: Config) => {
+    const activeConfig = targetConfig || config;
+    const targetPath = (suffix: string) => orgPath(activeConfig.tenantId, suffix);
+    if (!activeConfig.token.trim() || !activeConfig.tenantId.trim()) {
       setConnected(false);
       if (!silent) setError('Completa el ID de organización y el token de sesión para conectar el espacio.');
       return false;
@@ -236,17 +238,17 @@ function App() {
     try {
       const requestOptions = { signal: controller.signal };
       const [me, p, c, r, co, s, a, exceptionRows, resourceRows, automation, livekit] = await Promise.all([
-        api<any>(config, '/api/v2/me', requestOptions),
-        api<any>(config, path('/profile'), requestOptions),
-        api<any>(config, path('/calls'), requestOptions),
-        api<any>(config, path('/requests'), requestOptions),
-        api<any>(config, path('/contacts'), requestOptions),
-        api<any>(config, path('/services?active_only=false'), requestOptions),
-        api<any>(config, path('/appointments'), requestOptions),
-        api<any>(config, path('/calendar/exceptions'), requestOptions),
-        api<any>(config, path('/resources'), requestOptions),
-        api<any>(config, path('/automation-events?limit=50'), requestOptions),
-        api<any>(config, path('/integrations/livekit'), requestOptions)
+        api<any>(activeConfig, '/api/v2/me', requestOptions),
+        api<any>(activeConfig, targetPath('/profile'), requestOptions),
+        api<any>(activeConfig, targetPath('/calls'), requestOptions),
+        api<any>(activeConfig, targetPath('/requests'), requestOptions),
+        api<any>(activeConfig, targetPath('/contacts'), requestOptions),
+        api<any>(activeConfig, targetPath('/services?active_only=false'), requestOptions),
+        api<any>(activeConfig, targetPath('/appointments'), requestOptions),
+        api<any>(activeConfig, targetPath('/calendar/exceptions'), requestOptions),
+        api<any>(activeConfig, targetPath('/resources'), requestOptions),
+        api<any>(activeConfig, targetPath('/automation-events?limit=50'), requestOptions),
+        api<any>(activeConfig, targetPath('/integrations/livekit'), requestOptions)
       ]);
       if (controller.signal.aborted) return false;
       setProfile(p?.profile ?? p ?? {});
@@ -255,10 +257,10 @@ function App() {
       const activeMembership = Array.isArray(me?.organizations) ? me.organizations.find((item: RecordItem) => String(item.id) === config.tenantId) : null;
       setCurrentRole(String(activeMembership?.role || 'viewer'));
       setConnected(true);
-      const activeToken = sessionStorage.getItem('co_token') || config.token;
+      const activeToken = sessionStorage.getItem('co_token') || activeConfig.token;
       sessionStorage.setItem('co_token', activeToken);
-      sessionStorage.setItem('co_tenant', config.tenantId);
-      localStorage.setItem('co_api', config.baseUrl);
+      sessionStorage.setItem('co_tenant', activeConfig.tenantId);
+      localStorage.setItem('co_api', activeConfig.baseUrl);
       void me;
       return true;
     } catch (e) {
