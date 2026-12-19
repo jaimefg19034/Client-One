@@ -239,7 +239,7 @@ class SupabaseGateway:
     async def rest_insert(
         self, access_token: str, table: str, row: dict[str, Any]
     ) -> dict[str, Any]:
-        if table not in {"contacts", "service_requests", "service_catalog"}:
+        if table not in {"contacts", "service_requests", "service_catalog", "schedulable_resources"}:
             raise ValueError("unsupported Supabase insert target")
         result = await self._request(
             "POST", "/rest/v1/" + table, access_token=access_token,
@@ -252,7 +252,7 @@ class SupabaseGateway:
     async def rest_update(
         self, access_token: str, table: str, params: dict[str, str], values: dict[str, Any]
     ) -> list[dict[str, Any]]:
-        if table not in {"business_profiles", "contacts", "service_requests", "service_catalog", "appointments"}:
+        if table not in {"business_profiles", "contacts", "service_requests", "service_catalog", "appointments", "schedulable_resources"}:
             raise ValueError("unsupported Supabase update target")
         result = await self._request(
             "PATCH", "/rest/v1/" + table, access_token=access_token,
@@ -277,6 +277,35 @@ class SupabaseGateway:
             "POST", "/rest/v1/rpc/" + function_name,
             access_token=access_token, json_body=arguments,
         )
+
+    async def list_resources(self, access_token: str, *, tenant_id: str) -> list[dict[str, Any]]:
+        return await self.rest_select(access_token, "schedulable_resources", {
+            "select": "id,name,kind,description,active,created_at,updated_at",
+            "tenant_id": "eq." + tenant_id,
+            "order": "kind.asc,name.asc",
+        })
+
+    async def create_resource(
+        self, access_token: str, *, tenant_id: str, user_id: str,
+        name: str, kind: str, description: str | None,
+    ) -> dict[str, Any]:
+        return await self.rest_insert(access_token, "schedulable_resources", {
+            "tenant_id": tenant_id, "created_by": user_id, "updated_by": user_id,
+            "name": name, "kind": kind, "description": description, "active": True,
+        })
+
+    async def update_resource(
+        self, access_token: str, *, tenant_id: str, resource_id: str, user_id: str,
+        values: dict[str, Any],
+    ) -> dict[str, Any]:
+        rows = await self.rest_update(
+            access_token, "schedulable_resources",
+            {"id": "eq." + resource_id, "tenant_id": "eq." + tenant_id},
+            {**values, "updated_by": user_id},
+        )
+        if len(rows) != 1:
+            raise SupabaseAuthError("resource not found", 404)
+        return rows[0]
 
     async def list_automation_events(
         self, access_token: str, *, tenant_id: str, limit: int = 50
