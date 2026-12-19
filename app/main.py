@@ -1028,6 +1028,7 @@ async def create_builder_contact(
     result = await _livekit_admin_rpc(request, "client_one_livekit_create_contact", {
         "p_room_name": room_name, "p_display_name": payload.display_name,
         "p_phone": payload.phone, "p_email": payload.email,
+        "p_caller_consented": payload.caller_consented,
     })
     await _record_supabase_agent_tool_event(
         request, room_name, tool_name="contact_capture",
@@ -1052,6 +1053,7 @@ async def confirm_builder_contact(
         raise HTTPException(status_code=422, detail="invalid contact confirmation") from exc
     result = await _livekit_admin_rpc(request, "client_one_livekit_confirm_contact", {
         "p_room_name": room_name, "p_contact_id": contact_id,
+        "p_caller_confirmed": payload.caller_confirmed,
     })
     await _record_supabase_agent_tool_event(
         request, room_name, tool_name="contact_confirmation", outcome="success",
@@ -1142,6 +1144,7 @@ async def create_builder_service_request(
         "p_urgency": payload.urgency,
         "p_preferred_contact_time": payload.preferred_contact_time,
         "p_idempotency_key": "builder-" + fingerprint,
+        "p_caller_authorized": payload.caller_authorized,
     })
     await _record_supabase_agent_tool_event(
         request, room_name, tool_name="service_request_create",
@@ -1168,6 +1171,7 @@ async def create_builder_appointment(
         "p_room_name": room_name, "p_service_id": payload.service_id,
         "p_starts_at": normalized_start, "p_notes": payload.notes,
         "p_idempotency_key": "builder-appointment:" + fingerprint,
+        "p_caller_confirmed": payload.caller_confirmed,
     })
     await _record_supabase_agent_tool_event(
         request, room_name, tool_name="appointment_create",
