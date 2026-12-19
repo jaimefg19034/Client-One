@@ -2080,7 +2080,7 @@ async def supabase_livekit_readiness(
     builder_cloud_verified = os.getenv("CLIENT_ONE_LIVEKIT_BUILDER_CONFIG_VERIFIED", "").strip().lower() == "true"
     return {
         "organization": access["membership"],
-        "session_dispatch_ready": livekit_ready and persistence_ready and deployment_verified,
+        "session_dispatch_ready": livekit_ready and persistence_ready and deployment_verified and builder_secret_ready and builder_cloud_verified,
         "agent_name_configured": bool(agent_name),
         "supabase_livekit_persistence_ready": persistence_ready,
         "builder_tools_ready_on_api": persistence_ready and builder_secret_ready,
