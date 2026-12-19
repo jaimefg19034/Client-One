@@ -897,6 +897,29 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      claim_automation_events: {
+        Args: {
+          p_lease_seconds?: number
+          p_limit?: number
+          p_max_attempts?: number
+        }
+        Returns: {
+          attempts: number
+          event_type: string
+          id: string
+          locked_at: string
+          payload: Json
+          tenant_id: string
+        }[]
+      }
+      complete_automation_event: {
+        Args: {
+          p_delivery_ref?: string
+          p_event_id: string
+          p_locked_at: string
+        }
+        Returns: boolean
+      }
       create_appointment: {
         Args: {
           p_call_id?: string
@@ -982,6 +1005,16 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      fail_automation_event: {
+        Args: {
+          p_error_code: string
+          p_event_id: string
+          p_locked_at: string
+          p_max_attempts?: number
+          p_retry_delay_seconds?: number
+        }
+        Returns: boolean
       }
       get_my_organizations: {
         Args: Record<PropertyKey, never>
