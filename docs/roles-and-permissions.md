@@ -1,0 +1,43 @@
+# Roles y permisos de Client One
+
+Esta matriz describe los permisos del espacio de trabajo en la API v2 de Supabase. La interfaz oculta o desactiva acciones que el rol no puede ejecutar, pero **la API y las políticas RLS son siempre la autoridad**: no se considera seguridad suficiente ocultar un botón.
+
+## Matriz funcional
+
+| Área | Propietario | Administrador | Operador | Solo lectura |
+| --- | --- | --- | --- | --- |
+| Consultar panel, llamadas, solicitudes, contactos y agenda | Sí | Sí | Sí | Sí |
+| Crear y actualizar solicitudes | Sí | Sí | Sí | No |
+| Crear contactos y actualizar datos operativos permitidos | Sí | Sí | Sí | No |
+| Crear, reprogramar y cancelar citas | Sí | Sí | Sí | No |
+| Consultar catálogo de servicios | Sí | Sí | Sí | Sí |
+| Crear, editar, activar y desactivar servicios | Sí | Sí | No | No |
+| Configurar identidad, horario e instrucciones del recepcionista | Sí | Sí | No | No |
+| Administrar técnicos y otros recursos | Sí | Sí | No | No |
+| Asignar recursos elegibles a servicios | Sí | Sí | No | No |
+| Crear o retirar cierres de calendario | Sí | Sí | No | No |
+| Consultar historial de automatizaciones | Sí | Sí | Sí | Sí |
+| Iniciar una sesión de prueba del agente | Sí | Sí | Sí | No |
+| Anonimizar un contacto | Sí | Sí | No | No |
+
+Los permisos de propietario y administrador son equivalentes en las áreas funcionales enumeradas aquí. La asignación de roles y la gestión de miembros no se exponen todavía como una pantalla de administración de usuarios; el módulo «Equipo y recursos» administra capacidad operativa (técnicos, salas, vehículos y equipos), no cuentas de acceso.
+
+## Comportamiento de la interfaz
+
+- Los controles de escritura de solicitudes, contactos y citas se muestran a propietario, administrador y operador.
+- El catálogo, la configuración del recepcionista, los recursos y los cierres de calendario solo son editables por propietario y administrador.
+- El usuario de solo lectura ve los datos, pero no botones de creación, edición, cancelación, cambio de estado ni lanzamiento de sesiones de voz.
+- En la vista de demostración sin una sesión autenticada, los controles siguen habilitados para permitir explorar el producto. Los cambios de esa vista no son datos persistentes de una empresa.
+
+## Reglas de seguridad
+
+1. El cliente nunca decide el rol. La API obtiene la identidad de Supabase Auth y la pertenencia a la organización.
+2. Cada operación incluye el `tenant_id` de la ruta y la API comprueba que la identidad pertenece a esa organización.
+3. Las consultas de usuario reenvían el JWT a PostgREST para que RLS aplique el aislamiento.
+4. Las operaciones de escritura sensibles usan comprobaciones de rol en backend y, cuando corresponde, RPC transaccionales.
+5. Una denegación del servidor debe seguir siendo segura aunque un cliente modificado vuelva a habilitar controles.
+
+## Límites conocidos
+
+- La gestión de invitaciones, altas, bajas y cambios de rol de usuarios todavía no tiene una interfaz completa.
+- No existe todavía una prueba E2E de dos usuarios reales en dos organizaciones distintas. La matriz describe las reglas implementadas y las comprobaciones unitarias existentes, no sustituye esa validación antes de producción.
