@@ -202,7 +202,8 @@ class AgentOperations:
             preferred_contact_time=preferred_contact_time,
         )
         return {
-            "created": True,
+            "created": not item.get("_idempotent_replay", False),
+            "already_exists": bool(item.get("_idempotent_replay", False)),
             "request_id": item["id"],
             "status": item["status"],
             "category": item["category"],
