@@ -596,3 +596,42 @@ def test_builder_availability_ignores_non_technician_resources_by_default(monkey
         assert response.status_code == 200, response.text
         assert response.json()["resource_scope"] == "tenant"
         assert response.json()["count"] > 0
+
+
+
+def test_builder_service_request_retry_reports_existing_without_duplicate_audit_payload(monkeypatch, tmp_path):
+    monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "builder-request-retry.sqlite3"))
+    monkeypatch.setenv("CLIENT_ONE_AGENT_BUILDER_SECRET", SECRET)
+
+    with TestClient(app) as client:
+        tenant_id, call = setup_room(app.state.store)
+        path = "/internal/v1/livekit/builder/requests"
+        payload = {
+            "category": "mantenimiento",
+            "description": "El equipo necesita una revisión anual",
+            "urgency": "normal",
+        }
+        first = client.post(path, headers=builder_headers(), json=payload)
+        retry = client.post(path, headers=builder_headers(), json=payload)
+
+        assert first.status_code == 201
+        assert first.json()["created"] is True
+        assert first.json()["already_exists"] is False
+        assert retry.status_code == 201
+        assert retry.json()["created"] is False
+        assert retry.json()["already_exists"] is True
+        assert retry.json()["request_id"] == first.json()["request_id"]
+        assert len(app.state.store.list_requests(tenant_id)) == 1
+
+        saved_call = app.state.store.get_call(tenant_id, call["id"])
+        events = [
+            item for item in saved_call["activity"]
+            if item["kind"] == "agent_tool"
+            and item["label"] == "service_request_create"
+        ]
+        assert [item["status"] for item in events] == ["success", "already_exists"]
+        assert all(item["description"] == {} for item in events)
+        assert all(
+            "El equipo necesita una revisión anual" not in str(item)
+            for item in events
+        )
