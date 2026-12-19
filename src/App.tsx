@@ -580,7 +580,7 @@ function App() {
   const pendingAppointments = appointments.filter(x => { const start = new Date(x.starts_at).getTime(); return Number.isFinite(start) && start >= Date.now() && !['cancelled', 'completed'].includes(getStatus(x)); }).length;
   const companyName = profile.company_name || profile.name || (connected ? 'Tu empresa' : 'Empresa de demostración');
   const roleLabels: Record<string,string> = { owner: 'Propietario', admin: 'Administrador', operator: 'Operador', viewer: 'Solo lectura' };
-  const accountLabel = connected ? (accountEmail || 'Cuenta conectada') : 'Vista de demostración';
+  const accountLabel = connected ? (accountEmail || 'Cuenta conectada') : demoMode ? 'Vista de demostración' : 'Sesión sin conexión';
   const accountRoleLabel = connected ? (roleLabels[currentRole] || 'Miembro') : 'Sin cuenta conectada';
   const accountInitials = accountEmail ? accountEmail.slice(0, 2).toUpperCase() : 'CO';
 
@@ -618,7 +618,7 @@ function App() {
       </nav>
       <div className="sidebar-bottom">
         <div className={'connection-card ' + (connected ? 'online' : '')}>
-          <span className="status-light"/>{!collapsed && <span><b>{connected ? 'API conectada' : 'Modo demostración'}</b><small>{connected ? 'Datos sincronizados' : 'Datos ilustrativos'}</small></span>}
+          <span className="status-light"/>{!collapsed && <span><b>{connected ? 'API conectada' : demoMode ? 'Modo demostración' : 'API sin conexión'}</b><small>{connected ? 'Datos sincronizados' : demoMode ? 'Datos ilustrativos' : 'Escrituras bloqueadas'}</small></span>}
           {!collapsed && <button className="tiny-icon" onClick={() => connected ? void loadData() : setModal('connect')} aria-label="Conectar o sincronizar">{connected ? <RefreshCw size={14}/> : <ArrowUpRight size={14}/>}</button>}
         </div>
         <button className="profile-button" onClick={() => changePage('settings')} aria-label="Abrir configuración de cuenta">
@@ -648,7 +648,7 @@ function App() {
           <div className="breadcrumbs"><span>Client One</span><ChevronRight size={14}/><b>{titleMap[page]}</b></div>
         </div>
         <div className="topbar-actions">
-          <div className="system-state"><span className="status-light"/>{connected ? 'API conectada' : 'Vista de demostración'}</div>
+          <div className="system-state"><span className="status-light"/>{connected ? 'API conectada' : demoMode ? 'Vista de demostración' : 'API sin conexión'}</div>
           <button className="account-shortcut" onClick={() => changePage('settings')} aria-label="Abrir configuración de cuenta" title="Configuración de cuenta"><span className="top-avatar">CO</span><span>Cuenta</span><ChevronDown size={13}/></button>
         </div>
       </header>
