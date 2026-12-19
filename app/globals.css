@@ -414,12 +414,10 @@ img,svg,video,canvas{max-width:100%}
 }
 
 
-/* Navigation and section rhythm */
-html{scroll-padding-top:118px}
-.landing-shell main section[id],.landing-shell footer[id]{scroll-margin-top:118px}
+/* Anchor targets align the actual section title just below the fixed navigation. */
+.landing-shell .section-heading[id]{scroll-margin-top:96px}
 @media(max-width:640px){
-  html{scroll-padding-top:calc(env(safe-area-inset-top) + 126px)}
-  .landing-shell main section[id],.landing-shell footer[id]{scroll-margin-top:calc(env(safe-area-inset-top) + 126px)}
+  .landing-shell .section-heading[id]{scroll-margin-top:calc(env(safe-area-inset-top) + 96px)}
   .landing-nav-wrap{z-index:60}
   .landing-nav{position:relative}
   .landing-nav-wrap>.landing-nav{isolation:isolate}
