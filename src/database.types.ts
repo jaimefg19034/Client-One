@@ -912,6 +912,98 @@ export type Database = {
           tenant_id: string
         }[]
       }
+      client_one_livekit_confirm_contact: {
+        Args: {
+          p_caller_confirmed: boolean
+          p_contact_id: string
+          p_room_name: string
+        }
+        Returns: Json
+      }
+      client_one_livekit_create_appointment: {
+        Args: {
+          p_caller_confirmed: boolean
+          p_idempotency_key: string
+          p_notes: string
+          p_room_name: string
+          p_service_id: string
+          p_starts_at: string
+        }
+        Returns: Json
+      }
+      client_one_livekit_create_call: {
+        Args: { p_room_name: string; p_tenant_id: string }
+        Returns: Json
+      }
+      client_one_livekit_create_contact: {
+        Args: {
+          p_caller_consented: boolean
+          p_display_name: string
+          p_email: string
+          p_phone: string
+          p_room_name: string
+        }
+        Returns: Json
+      }
+      client_one_livekit_create_request: {
+        Args: {
+          p_caller_authorized: boolean
+          p_category: string
+          p_description: string
+          p_idempotency_key: string
+          p_preferred_contact_time: string
+          p_room_name: string
+          p_urgency: string
+        }
+        Returns: Json
+      }
+      client_one_livekit_finish_call: {
+        Args: { p_outcome: string; p_room_name: string; p_summary?: string }
+        Returns: Json
+      }
+      client_one_livekit_get_context: {
+        Args: { p_room_name: string }
+        Returns: Json
+      }
+      client_one_livekit_lookup_contact: {
+        Args: { p_phone: string; p_room_name: string }
+        Returns: Json
+      }
+      client_one_livekit_process_webhook: {
+        Args: {
+          p_event_id: string
+          p_event_type: string
+          p_job_id?: string
+          p_job_state_updated_at?: number
+          p_job_status?: string
+          p_room_name: string
+        }
+        Returns: Json
+      }
+      client_one_livekit_record_report: {
+        Args: {
+          p_ended_at: string
+          p_job_id: string
+          p_results: Json
+          p_room_name: string
+          p_started_at: string
+          p_summary: string
+        }
+        Returns: Json
+      }
+      client_one_livekit_record_tool_event: {
+        Args: {
+          p_outcome: string
+          p_room_name: string
+          p_summary?: Json
+          p_tool_name: string
+        }
+        Returns: string
+      }
+      client_one_livekit_save_context: {
+        Args: { p_context: Json; p_room_name: string }
+        Returns: boolean
+      }
       complete_automation_event: {
         Args: {
           p_delivery_ref?: string
@@ -1078,6 +1170,14 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      set_service_resource_eligibility: {
+        Args: {
+          p_resource_ids: string[]
+          p_service_id: string
+          p_tenant_id: string
+        }
+        Returns: string[]
       }
       update_service_request_status: {
         Args: { p_request_id: string; p_status: string; p_tenant_id: string }
