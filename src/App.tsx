@@ -184,8 +184,17 @@ function App() {
   const [draft, setDraft] = useState<RecordItem>({});
   const [saving, setSaving] = useState(false);
   const activeLoadController = useRef<AbortController | null>(null);
+  const toastTimer = useRef<number | null>(null);
 
-  const notify = (message: string) => { setToast(message); window.setTimeout(() => setToast(''), 3200); };
+  useEffect(() => () => {
+    if (toastTimer.current !== null) window.clearTimeout(toastTimer.current);
+  }, []);
+
+  const notify = (message: string) => {
+    if (toastTimer.current !== null) window.clearTimeout(toastTimer.current);
+    setToast(message);
+    toastTimer.current = window.setTimeout(() => { setToast(''); toastTimer.current = null; }, 3200);
+  };
   const path = (suffix: string) => orgPath(config.tenantId, suffix);
   const loadData = useCallback(async (silent = false) => {
     if (!config.token.trim() || !config.tenantId.trim()) {
@@ -405,7 +414,7 @@ function App() {
 
       <div className="content-wrap">
         {!connected && <div className="inline-note"><Sparkles size={15}/><span><b>Vista previa temporal.</b> Los datos son ficticios. Puedes probar altas y cambios; se mantienen solo en la memoria de esta sesión y desaparecen al recargar. Nada se envía al servidor.</span></div>}
-        {error && <div className="alert-banner"><AlertCircle size={17}/><span>{error}</span><button onClick={() => setModal('connect')}>Revisar conexión</button></div>}
+        {error && <div className="alert-banner" role="alert"><AlertCircle size={17}/><span>{error}</span><button onClick={() => setModal('connect')}>Revisar conexión</button></div>}
         {loading && <div className="sync-line"><LoaderCircle size={14}/> Sincronizando datos con Client One API…</div>}
         {page === 'overview' && <Overview calls={calls} requests={requests} activeRequests={activeRequests} todayCalls={todayCalls} pendingAppointments={pendingAppointments} companyName={companyName} connected={connected} onNavigate={changePage} onCreate={() => setModal('request')}/>}
         {page === 'calls' && <Calls calls={calls} query={query} setQuery={setQuery} connected={connected}/>}
