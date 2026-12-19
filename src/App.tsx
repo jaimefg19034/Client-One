@@ -186,6 +186,18 @@ function App() {
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
   const [modal, setModal] = useState<'connect' | 'request' | 'contact' | 'service' | 'appointment' | 'resource' | 'service-resources' | null>(null);
+  const [authMode, setAuthMode] = useState<'login' | 'signup'>('login');
+  const [authStep, setAuthStep] = useState<'credentials' | 'organization' | 'create-organization'>('credentials');
+  const [authEmail, setAuthEmail] = useState('');
+  const [authPassword, setAuthPassword] = useState('');
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authError, setAuthError] = useState('');
+  const [authMessage, setAuthMessage] = useState('');
+  const [organizations, setOrganizations] = useState<RecordItem[]>([]);
+  const [selectedOrganization, setSelectedOrganization] = useState('');
+  const [newOrganizationName, setNewOrganizationName] = useState('');
+  const [newOrganizationSector, setNewOrganizationSector] = useState('services');
+  const [newOrganizationTimezone, setNewOrganizationTimezone] = useState('Europe/Madrid');
   const [toast, setToast] = useState('');
   const [toastKind, setToastKind] = useState<'success'|'error'>('success');
   const [requestFilter, setRequestFilter] = useState('all');
@@ -327,6 +339,104 @@ function App() {
     setPage('overview'); setQuery(''); setModal(null); setDraft({});
     notify('Sesión desconectada. Los datos de la empresa se han retirado de esta vista.');
   };
+  const signIn = async () => {
+    if (!config.baseUrl.trim() || !authEmail.trim() || !authPassword) {
+      setAuthError('Introduce la URL de la API, el correo y la contraseña.');
+      return;
+    }
+    setAuthBusy(true); setAuthError(''); setAuthMessage('');
+    const anonymousConfig: Config = { ...config, token: '', tenantId: '' };
+    try {
+      const session = await api<any>(anonymousConfig, '/api/v2/auth/login', {
+        method: 'POST',
+        body: JSON.stringify({ email: authEmail.trim(), password: authPassword }),
+      });
+      if (!session?.access_token || !session?.refresh_token) throw new Error('La API no devolvió una sesión completa.');
+      sessionStorage.setItem('co_token', session.access_token);
+      sessionStorage.setItem('co_refresh', session.refresh_token);
+      if (session.expires_in) sessionStorage.setItem('co_expires_at', String(Date.now() + session.expires_in * 1000));
+      localStorage.setItem('co_api', config.baseUrl);
+      const nextConfig: Config = { ...config, token: session.access_token, tenantId: '' };
+      setConfig(nextConfig);
+      const me = await api<any>(nextConfig, '/api/v2/me');
+      const items = rows<RecordItem>(me?.organizations);
+      setOrganizations(items);
+      if (items.length) {
+        setSelectedOrganization(String(items[0].id));
+        setAuthStep('organization');
+      } else {
+        setAuthStep('create-organization');
+      }
+    } catch (cause) {
+      sessionStorage.removeItem('co_token'); sessionStorage.removeItem('co_refresh'); sessionStorage.removeItem('co_expires_at');
+      setAuthError(cause instanceof Error ? cause.message : 'No se pudo iniciar sesión.');
+    } finally { setAuthBusy(false); }
+  };
+
+  const signUp = async () => {
+    if (!config.baseUrl.trim() || !authEmail.trim() || authPassword.length < 12) {
+      setAuthError('Introduce el correo y una contraseña de al menos 12 caracteres.');
+      return;
+    }
+    setAuthBusy(true); setAuthError(''); setAuthMessage('');
+    try {
+      const result = await api<any>({ ...config, token: '', tenantId: '' }, '/api/v2/auth/signup', {
+        method: 'POST',
+        body: JSON.stringify({ email: authEmail.trim(), password: authPassword }),
+      });
+      setAuthMessage(result?.message || 'Revisa tu correo para confirmar la cuenta.');
+      setAuthPassword('');
+    } catch (cause) {
+      setAuthError(cause instanceof Error ? cause.message : 'No se pudo completar el registro.');
+    } finally { setAuthBusy(false); }
+  };
+
+  const openSelectedOrganization = async () => {
+    const selected = organizations.find(item => String(item.id) === selectedOrganization);
+    const token = sessionStorage.getItem('co_token') || config.token;
+    if (!selected || !token) { setAuthError('Selecciona una empresa válida.'); return; }
+    const nextConfig: Config = { ...config, token, tenantId: String(selected.id) };
+    setConfig(nextConfig);
+    const ok = await loadData(false, nextConfig);
+    if (ok) {
+      setModal(null); setAuthStep('credentials'); setAuthPassword('');
+      notify('Espacio de trabajo conectado.');
+    } else {
+      setAuthError('No se pudo abrir esta empresa. Comprueba los permisos y la conexión.');
+    }
+  };
+
+  const createOrganization = async () => {
+    const name = newOrganizationName.trim();
+    const slug = name.normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48);
+    if (!name || !slug) { setAuthError('Introduce el nombre de la empresa.'); return; }
+    const token = sessionStorage.getItem('co_token') || config.token;
+    if (!token) { setAuthError('Inicia sesión antes de crear una empresa.'); return; }
+    setAuthBusy(true); setAuthError('');
+    const nextConfig: Config = { ...config, token, tenantId: '' };
+    try {
+      await api<any>(nextConfig, '/api/v2/organizations', {
+        method: 'POST',
+        body: JSON.stringify({
+          name, slug, sector: newOrganizationSector.trim() || 'services',
+          timezone: newOrganizationTimezone,
+        }),
+      });
+      const me = await api<any>(nextConfig, '/api/v2/me');
+      const items = rows<RecordItem>(me?.organizations);
+      setOrganizations(items);
+      const created = items.find(item => String(item.slug) === slug) || items[0];
+      if (!created) throw new Error('La empresa se creó, pero no aparece en tus espacios disponibles.');
+      setSelectedOrganization(String(created.id));
+      setConfig({ ...nextConfig, tenantId: String(created.id) });
+      setAuthStep('organization');
+      setAuthMessage('Empresa creada. Ya puedes abrir su espacio de trabajo.');
+    } catch (cause) {
+      setAuthError(cause instanceof Error ? cause.message : 'No se pudo crear la empresa.');
+    } finally { setAuthBusy(false); }
+  };
+
   const save = async () => {
     if (!modal) return;
     setSaving(true);
