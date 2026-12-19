@@ -70,8 +70,6 @@ class FakeSupabaseBusiness:
 
 def setup_client(monkeypatch, tmp_path, role="owner"):
     monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "supabase-business.sqlite3"))
-    monkeypatch.setenv("SUPABASE_URL", "https://example.supabase.co")
-    monkeypatch.setenv("SUPABASE_PUBLISHABLE_KEY", "sb_publishable_" + "x" * 30)
     client = TestClient(app)
     client.__enter__()
     fake = FakeSupabaseBusiness(role)
