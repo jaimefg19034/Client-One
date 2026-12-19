@@ -131,3 +131,8 @@ Resource assignment is currently one schedulable unit per appointment. A service
 ## Supabase PostgreSQL allocator
 
 The dashboard's v2 appointment API uses the PostgreSQL `create_appointment`, `reschedule_appointment` and `cancel_appointment` RPCs. Creation is transaction-scoped, uses a tenant/resource advisory lock, picks the least-loaded active eligible technician, honors service buffers and relies on GiST exclusion constraints as a final concurrency guard. If no active technician exists, the allocator uses a tenant-wide unassigned capacity mode; if technicians exist but none is free/eligible, it rejects the booking. Rescheduling preserves the original duration and the same resource; conflicting changes are rejected by the exclusion constraint. The current allocator does not yet evaluate individual working hours, holidays, travel time or calendar exceptions.
+
+
+## Resource management API
+
+Tenant owners/admins can create, edit and activate/deactivate technicians, rooms, vehicles, equipment and capacity resources through the Supabase v2 `/resources` endpoints. Members can read the resource list. Deactivation is used instead of hard deletion so historical appointment references remain valid. The current scheduler uses active technicians for automatic assignment; it does not yet support individual shifts, holidays, absences or travel-time windows.
