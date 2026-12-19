@@ -1235,7 +1235,9 @@ async def supabase_login(payload: SupabaseLogin, request: Request) -> dict[str, 
 
 @app.post("/api/v2/auth/refresh", tags=["supabase-auth"])
 async def supabase_refresh(payload: SupabaseRefresh, request: Request) -> dict[str, Any]:
-    _auth_rate_limit(request, f"supabase-refresh:ip:{_auth_ip(request)}", limit=60, window=900, block=900)
+    token_hash = hashlib.sha256(payload.refresh_token.encode("utf-8")).hexdigest()
+    _auth_rate_limit(request, f"supabase-refresh:token:{token_hash}", limit=30, window=900, block=900)
+    _auth_rate_limit(request, f"supabase-refresh:ip:{_auth_ip(request)}", limit=120, window=900, block=900)
     try:
         result = await _supabase_gateway(request).refresh(payload.refresh_token)
     except SupabaseAuthError as exc:
