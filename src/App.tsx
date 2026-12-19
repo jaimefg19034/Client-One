@@ -207,7 +207,17 @@ function App() {
     const onSessionExpired = () => {
       setConnected(false);
       setConfig(current => ({ ...current, token: '', tenantId: '' }));
-      setError('Tu sesión ha caducado. Inicia sesión de nuevo.');
+      sessionStorage.removeItem('co_token');
+      sessionStorage.removeItem('co_refresh');
+      sessionStorage.removeItem('co_expires_at');
+      sessionStorage.removeItem('co_tenant');
+      setProfile({});
+      setLivekitStatus({});
+      setCalls(demoCalls); setRequests(demoRequests); setContacts(demoContacts);
+      setServices(demoServices); setAppointments(demoAppointments);
+      setCalendarExceptions([]); setResources([]); setServiceEligibility({});
+      setAutomationEvents([]); setCurrentRole('viewer'); setAccountEmail('');
+      setError('Tu sesión ha caducado. Los datos de la empresa se han retirado de esta vista. Inicia sesión de nuevo.');
     };
     window.addEventListener('client-one-token-refreshed', onTokenRefreshed);
     window.addEventListener('client-one-session-expired', onSessionExpired);
@@ -267,8 +277,24 @@ function App() {
       return true;
     } catch (e) {
       if (controller.signal.aborted) return false;
-      setConnected(false);
-      setError(e instanceof Error ? e.message : 'No se pudo conectar con Client One API.');
+      const authRejected = e instanceof ApiError && [401, 403, 404].includes(e.status);
+      if (!silent || authRejected) setConnected(false);
+      if (authRejected) {
+        sessionStorage.removeItem('co_token');
+        sessionStorage.removeItem('co_refresh');
+        sessionStorage.removeItem('co_expires_at');
+        sessionStorage.removeItem('co_tenant');
+        setConfig(current => ({ ...current, token: '', tenantId: '' }));
+        setProfile({});
+        setLivekitStatus({});
+        setCalls(demoCalls); setRequests(demoRequests); setContacts(demoContacts);
+        setServices(demoServices); setAppointments(demoAppointments);
+        setCalendarExceptions([]); setResources([]); setServiceEligibility({});
+        setAutomationEvents([]); setCurrentRole('viewer'); setAccountEmail('');
+      }
+      setError(e instanceof Error
+        ? (silent && !authRejected ? 'No se ha podido sincronizar. Se mantienen los últimos datos cargados; vuelve a intentarlo cuando se recupere la conexión.' : e.message)
+        : 'No se pudo conectar con Client One API.');
       return false;
     } finally {
       if (activeLoadController.current === controller) {
