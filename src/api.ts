@@ -58,7 +58,7 @@ export async function api<T>(config: Config, path: string, init: RequestInit = {
 }
 
 export const orgPath = (tenantId: string, suffix: string) =>
-  '/api/v1/organizations/' + encodeURIComponent(tenantId) + suffix;
+  '/api/v2/organizations/' + encodeURIComponent(tenantId) + suffix;
 
 export function rows<T>(value: any): T[] {
   if (Array.isArray(value)) return value;
