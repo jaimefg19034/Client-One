@@ -206,6 +206,7 @@ class SupabaseRecover(BaseModel):
 
 class SupabasePasswordUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    current_password: str = Field(min_length=1, max_length=1024)
     new_password: str = Field(min_length=12, max_length=1024)
 
 
@@ -1288,10 +1289,19 @@ async def supabase_update_password(
     _auth_rate_limit(request, f"supabase-password:account:{identity['user']['id']}", limit=5, window=900, block=900)
     _auth_rate_limit(request, f"supabase-password:ip:{_auth_ip(request)}", limit=20, window=900, block=900)
     try:
-        await _supabase_gateway(request).update_password(credentials.credentials, payload.new_password)
+        gateway = _supabase_gateway(request)
+        # Re-authenticate with the current password before changing it. This
+        # prevents a stolen access token alone from silently changing credentials.
+        fresh_session = await gateway.sign_in(identity["user"]["email"], payload.current_password)
+        await gateway.update_password(fresh_session["access_token"], payload.new_password)
+        try:
+            await gateway.sign_out(fresh_session["access_token"])
+        except SupabaseAuthError:
+            pass
     except SupabaseAuthError as exc:
         code = exc.status_code if exc.status_code in {400, 401, 429} else 502
-        raise HTTPException(status_code=code, detail=str(exc)) from exc
+        message = "la contraseña actual no es correcta" if code in {400, 401} else str(exc)
+        raise HTTPException(status_code=code, detail=message) from exc
     return {"status": "password_updated"}
 
 
@@ -1428,7 +1438,7 @@ async def supabase_list_contacts(
     params = {"select": "*", "tenant_id": "eq." + tenant_id, "order": "created_at.desc", "limit": str(limit)}
     if q:
         clean = q.strip()
-        if not re.fullmatch(r"[\wÀ-ÿ @+().-]{1,120}", clean, flags=re.UNICODE):
+        if not re.fullmatch(r"[\wÀ-ÿ @+.-]{1,120}", clean, flags=re.UNICODE):
             raise HTTPException(status_code=422, detail="search contains unsupported characters")
         params["or"] = "(display_name.ilike.*" + clean + "*,phone.ilike.*" + clean + "*,email.ilike.*" + clean + "*)"
     try:
@@ -1669,7 +1679,7 @@ async def supabase_list_appointments(
     if end:
         if end.tzinfo is None or end.utcoffset() is None:
             raise HTTPException(status_code=422, detail="end must include a timezone")
-        params["starts_at"] = "lte." + end.isoformat() if "starts_at" not in params else "gte." + start.isoformat() + ",lte." + end.isoformat()
+        params["ends_at"] = "lte." + end.isoformat()
     try:
         items = await _supabase_gateway(request).rest_select(access["token"], "appointments_with_context", params)
     except SupabaseAuthError as exc:
