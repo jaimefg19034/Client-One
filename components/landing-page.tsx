@@ -177,17 +177,17 @@ export default function LandingPage() {
               <div className="plan-popular">MÁS COMPLETO</div><div className="plan-label">PARA EQUIPOS EN MARCHA</div><h3>Operaciones</h3><p className="plan-description">Conecta recepción, agenda y equipo en un mismo centro de operaciones.</p>
               <div className="plan-price"><strong>119 €</strong><span>/ mes</span></div><p className="plan-tax">por empresa · IVA no incluido</p>
               <ul><li><Check size={14}/> Todo lo incluido en Recepción</li><li><Check size={14}/> Agenda y gestión de citas</li><li><Check size={14}/> Asignación de recursos y técnicos</li><li><Check size={14}/> Gestión de servicios y equipo</li><li><Check size={14}/> Automatizaciones e historial operativo</li></ul>
-              <MagneticLink href="#demo" className="button-primary">Elegir Operaciones <ArrowRight size={14}/></MagneticLink>
+              <MagneticLink href="#demo" className="button-primary">Ver demo de Operaciones <ArrowRight size={14}/></MagneticLink>
             </article></Reveal>
             <Reveal><article className="plan-card">
               <div className="plan-label">PARA MAYOR COMPLEJIDAD</div><h3>Avanzado</h3><p className="plan-description">Una configuración adaptada a procesos, volumen e integraciones específicas.</p>
               <div className="plan-price"><strong>249 €</strong><span>/ mes</span></div><p className="plan-tax">desde · IVA no incluido</p>
               <ul><li><Check size={14}/> Todo lo incluido en Operaciones</li><li><Check size={14}/> Configuración operativa avanzada</li><li><Check size={14}/> Evaluación de integraciones a medida</li><li><Check size={14}/> Acompañamiento de puesta en marcha</li><li><Check size={14}/> Alcance y capacidad acordados previamente</li></ul>
-              <a href="#contacto" className="button-secondary">Solicitar propuesta <ArrowRight size={14}/></a>
+              <a href="#demo" className="button-secondary">Ver demo y alcance <ArrowRight size={14}/></a>
             </article></Reveal>
           </div>
           <p className="pricing-usage"><strong>Importante sobre el consumo:</strong> las llamadas telefónicas, minutos de voz y servicios de terceros no están incluidos en la cuota. Su coste depende del proveedor y del uso real; se detallará antes de contratar. No ofrecemos minutos ilimitados ni cargos sorpresa.</p>
-          <div className="contact-strip"><div><h3>¿No tienes claro qué plan encaja?</h3><p>Primero entendemos cómo trabaja tu empresa. Después definimos la configuración y el coste real.</p></div><a href="#demo" className="button-primary">Hablar sobre mi caso <ArrowRight size={14}/></a></div>
+          <div className="contact-strip"><div><h3>¿No tienes claro qué plan encaja?</h3><p>Primero entendemos cómo trabaja tu empresa. Después definimos la configuración y el coste real.</p></div><a href="#demo" className="button-primary">Explorar la demo <ArrowRight size={14}/></a></div>
         </div>
       </section>
 
