@@ -1177,7 +1177,6 @@ async def supabase_identity(
     gateway = _supabase_gateway(request)
     try:
         user = await gateway.get_user(credentials.credentials)
-        organizations = await gateway.list_organizations(credentials.credentials)
     except SupabaseAuthError as exc:
         code = exc.status_code if exc.status_code in {401, 429} else 502
         raise HTTPException(status_code=code, detail=str(exc)) from exc
@@ -1198,8 +1197,12 @@ async def supabase_signup(payload: SupabaseSignup, request: Request) -> dict[str
     try:
         result = await _supabase_gateway(request).sign_up(payload.email, payload.password)
     except SupabaseAuthError as exc:
-        code = exc.status_code if exc.status_code in {400, 409, 429} else 502
-        raise HTTPException(status_code=code, detail=str(exc)) from exc
+        if exc.status_code == 429:
+            raise HTTPException(status_code=429, detail=str(exc)) from exc
+        if exc.status_code >= 500:
+            raise HTTPException(status_code=502, detail="el servicio de registro no está disponible") from exc
+        # Same response for an existing, invalid or pending email to avoid
+        # disclosing whether an account is registered.
     # Signup deliberately never creates a tenant or returns a session before
     # email confirmation. Organization creation is a separate authenticated step.
     return {"status": "confirmation_required", "message": "Si la dirección puede registrarse, recibirás un correo para confirmar la cuenta."}
@@ -1296,8 +1299,18 @@ async def supabase_update_password(
 
 
 @app.get("/api/v2/me", tags=["supabase-auth"])
-async def supabase_me(identity: dict[str, Any] = Depends(supabase_identity)) -> dict[str, Any]:
-    return identity
+async def supabase_me(
+    request: Request,
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+    identity: dict[str, Any] = Depends(supabase_identity),
+) -> dict[str, Any]:
+    if credentials is None:
+        raise HTTPException(status_code=401, detail="authentication required")
+    try:
+        organizations = await _supabase_gateway(request).list_organizations(credentials.credentials)
+    except SupabaseAuthError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    return {**identity, "organizations": organizations}
 
 
 @app.post("/api/v2/organizations", tags=["supabase-auth"], status_code=status.HTTP_201_CREATED)
@@ -1326,9 +1339,17 @@ async def supabase_create_organization(
 
 @app.get("/api/v2/organizations", tags=["supabase-auth"])
 async def supabase_list_organizations(
+    request: Request,
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
     identity: dict[str, Any] = Depends(supabase_identity),
 ) -> dict[str, Any]:
-    return {"items": identity["organizations"], "count": len(identity["organizations"])}
+    if credentials is None:
+        raise HTTPException(status_code=401, detail="authentication required")
+    try:
+        items = await _supabase_gateway(request).list_organizations(credentials.credentials)
+    except SupabaseAuthError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    return {"items": items, "count": len(items)}
 
 
 @app.get("/api/v1/organizations/{tenant_id}/profile", tags=["organizations"])
