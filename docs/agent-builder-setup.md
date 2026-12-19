@@ -24,7 +24,7 @@ The server-side dispatcher loads the current company context from Supabase befor
 
 ## Current base receptionist profile (19 December 2026)
 
-The primary Builder agent `Alex` has been updated to a reusable, Spanish-first receptionist profile. Its current configuration version is `abv_3cokrxnwdrw`; it is **not deployed**.
+The primary Builder agent `Alex` has been updated to a reusable, Spanish-first receptionist profile. Its current configuration version is `abv_33lof6phecq`; it is **not deployed**.
 
 - Mode: cascaded pipeline.
 - LLM: `google/gemini-3.5-flash-lite`.
@@ -73,12 +73,13 @@ All tools use the two shared headers.
   - `display_name` string, required, max 160
   - `phone` string, required, max 40
   - `email` string, optional, max 254
+  - `caller_consented` boolean, required, must be `true`
 - Call only after the caller explicitly agrees to leave their details for follow-up. A new phone is created and linked to this call. If the phone matches an existing contact, the response asks for confirmation instead of linking it automatically.
 
 ### confirm_contact
 - Method: POST
 - URL: `https://YOUR_PUBLIC_API/internal/v1/livekit/builder/contacts/confirm`
-- JSON body: `contact_id` (string, required): the exact ID returned by lookup_contact.
+- JSON body: `contact_id` (string, required): the exact ID returned by lookup_contact; `caller_confirmed` boolean, required, must be `true`.
 - Call only after the caller confirms that the returned name belongs to them. This links the contact to the active call and to any earlier requests/bookings created in that call.
 
 ### create_service_request
@@ -87,6 +88,7 @@ All tools use the two shared headers.
 - JSON body:
   - `category` string, required, max 80
   - `description` string, required, max 2000
+  - `caller_authorized` boolean, required, must be `true`
   - `urgency` string, optional: low, normal, high, emergency
   - `preferred_contact_time` string, optional, max 120
 - Use only when the caller clearly asks the business to take action. Success means the request was recorded, not that a technician was dispatched or the customer notified. The response distinguishes a new record (`created: true`) from an idempotent retry (`created: false`, `already_exists: true`); never describe a retry as a second request.
@@ -107,6 +109,7 @@ All tools use the two shared headers.
 - JSON body:
   - `service_id` string, required, from active service catalogue
   - `starts_at` string, required, ISO-8601 datetime with timezone offset
+  - `caller_confirmed` boolean, required, must be `true`
   - `notes` string, optional, max 2000
 - Book only a slot returned by get_service_availability and explicitly accepted by the caller. Server derives duration, buffers, resource assignment, tenant, call and linked contact. Confirm booking only after success.
 
