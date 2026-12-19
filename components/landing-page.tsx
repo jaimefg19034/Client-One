@@ -9,7 +9,7 @@ import type { Variants } from 'framer-motion';
 
 const HeroOrb = dynamic(() => import('./hero-orb'), { ssr: false, loading: () => <div className="hero-orb-fallback" /> });
 
-const fadeUp: Variants = { hidden: { opacity: 0, y: 22 }, visible: { opacity: 1, y: 0, transition: { duration: 0.7, ease: [0.2, 0.7, 0.2, 1] } } };
+const fadeUp: Variants = { hidden: { opacity: 0 }, visible: { opacity: 1, transition: { duration: 0.7, ease: [0.2, 0.7, 0.2, 1] } } };
 
 function MagneticLink({ href, className, children }: { href: string; className: string; children: ReactNode }) {
   const linkRef = useRef<HTMLAnchorElement>(null);
