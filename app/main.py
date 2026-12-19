@@ -40,8 +40,12 @@ def _record_agent_tool_audit(
         store.record_livekit_tool_event(
             room_name, tool_name=tool_name, outcome=outcome, summary=summary
         )
-    except Exception:
-        logger.exception("Could not persist LiveKit tool audit event (%s)", tool_name)
+    except Exception as exc:
+        # Avoid logging exception messages that could contain database values.
+        logger.warning(
+            "Could not persist LiveKit tool audit event (%s; %s)",
+            tool_name, type(exc).__name__,
+        )
 
 
 class AgentServiceRequestCreate(BaseModel):
