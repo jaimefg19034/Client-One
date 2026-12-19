@@ -21,7 +21,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.storage import (AuthenticationError, ClientOneStore, ConflictError, NotFoundError, validate_opening_hours)
-from app.livekit_sessions import LiveKitNotConfigured, start_livekit_session
+from app.livekit_sessions import LiveKitNotConfigured, start_livekit_session, start_supabase_livekit_session
 from app.agent_tools import AgentOperations
 from app.scheduling import generate_available_slots, generate_resource_available_slots
 from app.calendar import CalendarExceptionStore, validate_daily_intervals
@@ -2069,17 +2069,62 @@ async def supabase_list_automation_events(
 
 @app.get("/api/v2/organizations/{tenant_id}/integrations/livekit", tags=["supabase-business"])
 async def supabase_livekit_readiness(
-    tenant_id: str, access: dict[str, Any] = Depends(supabase_tenant_access),
+    tenant_id: str, request: Request,
+    access: dict[str, Any] = Depends(supabase_tenant_access),
 ) -> dict[str, Any]:
+    gateway = _supabase_gateway(request)
+    agent_name = os.getenv("LIVEKIT_AGENT_NAME", "").strip()
+    livekit_url = os.getenv("LIVEKIT_URL", "").strip()
+    livekit_ready = bool(agent_name and livekit_url.startswith("wss://")
+        and os.getenv("LIVEKIT_API_KEY", "").strip()
+        and os.getenv("LIVEKIT_API_SECRET", "").strip())
+    builder_secret_ready = len(os.getenv("CLIENT_ONE_AGENT_BUILDER_SECRET", "").encode("utf-8")) >= 32
+    persistence_ready = gateway.service_rpc_ready
     return {
         "organization": access["membership"],
-        "session_dispatch_ready": False,
-        "agent_name_configured": False,
-        "builder_tools_ready_on_api": False,
+        "session_dispatch_ready": livekit_ready and persistence_ready,
+        "agent_name_configured": bool(agent_name),
+        "supabase_livekit_persistence_ready": persistence_ready,
+        "builder_tools_ready_on_api": persistence_ready and builder_secret_ready,
         "builder_cloud_configuration_verified": False,
-        "deployment_status": "not_verified",
-        "reason": "La persistencia de sesiones LiveKit aún no se ha migrado a PostgreSQL.",
+        "deployment_status": "not_deployed",
+        "reason": None if livekit_ready and persistence_ready else (
+            "Falta configurar la persistencia server-side de Supabase." if not persistence_ready
+            else "Faltan las credenciales de LiveKit o el nombre del agente."
+        ),
     }
+
+
+@app.post("/api/v2/organizations/{tenant_id}/livekit/session", tags=["supabase-business"], status_code=status.HTTP_201_CREATED)
+async def create_supabase_livekit_session(
+    tenant_id: str,
+    request: Request,
+    access: dict[str, Any] = Depends(supabase_tenant_access),
+) -> dict[str, Any]:
+    if access["membership"]["role"] not in {"owner", "admin", "operator"}:
+        raise HTTPException(status_code=403, detail="insufficient permissions")
+    gateway = _supabase_gateway(request)
+    agent_name = os.getenv("LIVEKIT_AGENT_NAME", "").strip()
+    livekit_url = os.getenv("LIVEKIT_URL", "").strip()
+    api_key = os.getenv("LIVEKIT_API_KEY", "").strip()
+    api_secret = os.getenv("LIVEKIT_API_SECRET", "").strip()
+    if not all((agent_name, livekit_url, api_key, api_secret)) or not gateway.service_rpc_ready:
+        raise HTTPException(status_code=503, detail="voice sessions are not configured for this environment")
+    try:
+        session = await start_supabase_livekit_session(
+            gateway, tenant_id=tenant_id, agent_name=agent_name,
+            livekit_url=livekit_url, api_key=api_key, api_secret=api_secret,
+        )
+    except LiveKitNotConfigured as exc:
+        raise HTTPException(status_code=503, detail="voice sessions are not configured") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="invalid LiveKit configuration") from exc
+    except SupabaseAuthError as exc:
+        raise _supabase_error(exc) from exc
+    except Exception as exc:
+        logger.error("Supabase-backed LiveKit session failed (%s)", type(exc).__name__)
+        raise HTTPException(status_code=502, detail="could not start voice session") from exc
+    return {"organization": access["membership"], "session": session}
 
 
 @app.get("/api/v1/organizations/{tenant_id}/profile", tags=["organizations"])
