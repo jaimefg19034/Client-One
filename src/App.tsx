@@ -507,7 +507,7 @@ function App() {
           try { await api(config,path('/services/'+encodeURIComponent(getId(item))),{method:'PATCH',body:JSON.stringify({active})}); await loadData(); notify(active?'Servicio activado.':'Servicio desactivado.'); }
           catch(e) { notify(e instanceof Error ? e.message : 'No se pudo actualizar el servicio.', 'error'); }
         }} connected={connected}/>} 
-        {page === 'team' && <Team connected={connected} resources={resources} canManage={currentRole === 'owner' || currentRole === 'admin'} onCreate={() => {setDraft({kind:'technician',description:''});setModal('resource');}} onEdit={(item: RecordItem) => {setDraft({...item});setModal('resource');}} onToggle={toggleResource}/>}/>}
+        {page === 'team' && <Team connected={connected} resources={resources} canManage={!connected || currentRole === 'owner' || currentRole === 'admin'} onCreate={() => {setDraft({kind:'technician',description:''});setModal('resource');}} onEdit={(item: RecordItem) => {setDraft({...item});setModal('resource');}} onToggle={toggleResource}/>}/>}
         {page === 'automations' && <Automations connected={connected} events={automationEvents}/>}
         {page === 'settings' && <Settings profile={profile} connected={connected} config={config} onConnect={() => setModal('connect')} onDisconnect={signOut} onChangePassword={async (currentPassword, newPassword) => {
           const result = await api<{access_token:string;refresh_token:string;expires_in?:number}>(config, '/api/v2/auth/password', {method:'PUT', body:JSON.stringify({current_password:currentPassword,new_password:newPassword})});
