@@ -1,5 +1,7 @@
 'use client';
 
+import '../../src/styles.css';
+
 import dynamic from 'next/dynamic';
 
 const Workspace = dynamic(() => import('../../src/App'), {
