@@ -139,6 +139,7 @@ const formatActivityStatus = (value: unknown) => ({
   error: 'Error de herramienta',
   conflict: 'Operación en conflicto',
   invalid_input: 'Datos no válidos',
+  already_exists: 'Ya estaba registrada',
   created: 'Registrado',
   scheduled: 'Programada',
   confirmed: 'Confirmada',
