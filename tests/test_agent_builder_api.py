@@ -635,3 +635,29 @@ def test_builder_service_request_retry_reports_existing_without_duplicate_audit_
             "El equipo necesita una revisión anual" not in str(item)
             for item in events
         )
+
+
+
+def test_builder_tool_input_failure_is_audited_without_storing_caller_input(monkeypatch, tmp_path):
+    monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "builder-tool-failure-audit.sqlite3"))
+    monkeypatch.setenv("CLIENT_ONE_AGENT_BUILDER_SECRET", SECRET)
+
+    with TestClient(app) as client:
+        tenant_id, call = setup_room(app.state.store)
+        response = client.post(
+            "/internal/v1/livekit/builder/contacts/lookup",
+            headers=builder_headers(),
+            json={"phone": "123"},
+        )
+        assert response.status_code == 422
+
+        saved_call = app.state.store.get_call(tenant_id, call["id"])
+        failures = [
+            item for item in saved_call["activity"]
+            if item["kind"] == "agent_tool"
+            and item["label"] == "contact_lookup"
+        ]
+        assert len(failures) == 1
+        assert failures[0]["status"] == "invalid_input"
+        assert failures[0]["description"] == {}
+        assert "123" not in str(failures[0])
