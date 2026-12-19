@@ -116,6 +116,12 @@ class SupabaseOutboxClient:
             raise SupabaseOutboxError("Supabase outbox event payload is invalid")
         return event
 
+    def purge_old(self, retention_days: int = 90) -> int:
+        result = self._rpc("purge_automation_events", {"p_retention_days": retention_days})
+        if not isinstance(result, int) or result < 0:
+            raise SupabaseOutboxError("Supabase outbox cleanup returned an invalid response")
+        return result
+
     def complete(self, event: dict[str, Any], delivery_ref: str | None) -> bool:
         safe_ref = delivery_ref if isinstance(delivery_ref, str) and len(delivery_ref) <= 160 and all(
             char.isalnum() or char in "._:-" for char in delivery_ref
@@ -180,7 +186,12 @@ def run_worker_loop(
 ) -> None:
     if not 0.1 <= poll_interval <= 60:
         raise ValueError("poll interval must be between 0.1 and 60 seconds")
+    last_purge = time.monotonic()
     while not should_stop():
+        if time.monotonic() - last_purge >= 86400:
+            purged = worker.store.purge_old(90)
+            logger.info("Supabase automation retention cleanup", extra={"purged_events": purged})
+            last_purge = time.monotonic()
         result = worker.run_once()
         if result is None:
             sleep(poll_interval)
@@ -228,6 +239,8 @@ def main() -> None:
     signal.signal(signal.SIGTERM, request_stop)
     logger.info("Supabase automation worker started")
     try:
+        purged = store.purge_old(90)
+        logger.info("Supabase automation retention cleanup", extra={"purged_events": purged})
         run_worker_loop(worker, should_stop=lambda: stopping, poll_interval=poll_interval)
     finally:
         store.close()
