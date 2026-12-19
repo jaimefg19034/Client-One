@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import signal
 import time
 from dataclasses import dataclass
@@ -44,10 +45,10 @@ class SupabaseOutboxSettings:
         if not url or not secret:
             raise RuntimeError("configure SUPABASE_URL and server-only SUPABASE_SECRET_KEY")
         parsed = urlsplit(url)
-        if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment:
+        if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password or parsed.path not in ("", "/") or parsed.query or parsed.fragment:
             raise RuntimeError("SUPABASE_URL must be a clean HTTPS project URL")
-        if not secret.startswith("sb_secret_") or len(secret) < 30:
-            raise RuntimeError("SUPABASE_SECRET_KEY must be a Supabase secret API key")
+        if not re.fullmatch(r"sb_secret_[A-Za-z0-9_-]{22}_[A-Za-z0-9_-]{8}", secret):
+            raise RuntimeError("SUPABASE_SECRET_KEY must be a valid Supabase secret API key")
         try:
             timeout = float(os.getenv("AUTOMATION_WEBHOOK_TIMEOUT_SECONDS", "5"))
             lease = int(os.getenv("SUPABASE_OUTBOX_LEASE_SECONDS", "300"))
