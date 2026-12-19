@@ -383,7 +383,7 @@ function App() {
       ]).map(item => <button key={item.id} className={page === item.id ? 'active' : ''} onClick={() => changePage(item.id)} aria-current={page === item.id ? 'page' : undefined}>
         <item.icon size={19}/><span>{item.label}</span>
       </button>)}
-      <button className={mobileOpen || !['overview','calls','requests','calendar'].includes(page) ? 'active' : ''} onClick={() => { setCollapsed(false); setMobileOpen(true); }} aria-label="Abrir todas las secciones" aria-expanded={mobileOpen}>
+      <button className={mobileOpen || !['overview','calls','requests','calendar'].includes(page) ? 'active' : ''} onClick={() => { setCollapsed(false); setMobileOpen(true); }} aria-label="Abrir todas las secciones" aria-expanded={mobileOpen} aria-current={!['overview','calls','requests','calendar'].includes(page) ? 'page' : undefined}>
         <MoreHorizontal size={20}/><span>Más</span>
       </button>
     </nav>
