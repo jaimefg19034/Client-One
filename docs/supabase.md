@@ -1,69 +1,114 @@
 # Supabase — Client One
 
 ## Proyecto conectado
+
 - Proyecto: `Client-One`
 - Ref: `wtopmknjqvnvgkxqzzre`
 - Región: `eu-west-1` (Europa)
 - PostgreSQL: 17
-- Estado en el momento de la integración: `ACTIVE_HEALTHY`
-- Plan elegido: Free (no activar recursos de pago sin aprobación).
+- Estado consultado: `ACTIVE_HEALTHY`
+- Plan: Free. No activar recursos de pago sin aprobación.
 
-## Arquitectura
-Supabase es la base PostgreSQL y el proveedor de identidad previsto para producción. Supabase Auth gestiona identidades, verificación de correo, restablecimiento y sesiones. `memberships` es la fuente de autorización por empresa; nunca se toman roles desde `user_metadata`. Cada tabla de negocio lleva `tenant_id` y RLS aplica aislamiento por pertenencia y rol.
+## Arquitectura actual
 
-El frontend nunca recibe una clave secreta. La publishable key puede estar en el navegador cuando se integre el SDK; una secret/service-role key solo podrá existir en el backend como variable de entorno. El backend mantiene SQLite para las rutas de negocio v1 y desarrollo local. Se ha añadido una pasarela v2 que valida usuarios con Supabase Auth y realiza llamadas PostgREST con el JWT del usuario y la publishable key, por lo que PostgreSQL aplica RLS. El dashboard actual aún consume v1; no se ha hecho un cambio parcial ni un shadow-write que pueda desincronizar ambas bases.
+Supabase es el proveedor de identidad y la base de datos principal de las operaciones que ya se han migrado a la API v2. Supabase Auth verifica credenciales y sesiones. `memberships` es la fuente de autorización por empresa; nunca se toman roles de `user_metadata`.
 
-## Esquema creado
-- Identidad/perfiles: `user_profiles` enlazada a `auth.users`.
+El backend FastAPI utiliza la publishable key únicamente para identificar el proyecto y reenvía el JWT del usuario a Auth/PostgREST. PostgreSQL aplica RLS. El gateway no acepta ni almacena claves `service_role` o `sb_secret_`.
+
+El dashboard ya utiliza `/api/v2/*` para:
+- Perfil y configuración de empresa.
+- Contactos y anonimización.
+- Historial y resumen de llamadas (sin devolver campos internos de contexto ni resultados estructurados sensibles).
+- Solicitudes y transiciones de estado.
+- Catálogo de servicios.
+- Agenda: listar, crear, reprogramar y cancelar citas.
+
+Las rutas antiguas `/api/v1/*` siguen disponibles para compatibilidad/desarrollo local, pero no se deben mezclar sus tokens SQLite con sesiones Supabase. Los webhooks y la integración interna de LiveKit todavía dependen de la persistencia SQLite; no se ha conectado LiveKit Cloud al almacenamiento Supabase.
+
+## Esquema
+
+- Identidad: `user_profiles` enlazada a `auth.users`.
 - Multiempresa: `organizations`, `memberships`, `business_profiles`.
 - Operación: `contacts`, `calls`, `service_requests`, `appointments`.
-- Catálogo y capacidad: `service_catalog`, `schedulable_resources`, `service_resource_eligibility`, `calendar_exceptions`.
+- Capacidad: `service_catalog`, `schedulable_resources`, `service_resource_eligibility`, `calendar_exceptions`.
 - Auditoría: `livekit_tool_events`.
-- Datos internos no expuestos en Data API: `private.livekit_room_bindings`, `private.livekit_webhook_events`, `private.agent_api_nonces`, `private.automation_events`, `private.auth_rate_limit_buckets`.
+- Datos privados: `private.livekit_room_bindings`, `private.livekit_webhook_events`, `private.agent_api_nonces`, `private.automation_events`, `private.auth_rate_limit_buckets`.
 
-## Seguridad
-- RLS activado en todas las tablas del esquema público.
-- Los helpers de RLS se pueden ejecutar desde el rol `authenticated` gracias a `USAGE` limitado sobre `private`; las tablas privadas siguen sin permisos de acceso para usuarios finales.
-- Las políticas de lectura/escritura se separaron para evitar solapamientos innecesarios; el alta inicial de owner y la gestión de miembros comparten una sola política de inserción.
-- Las tablas no conceden acceso a `anon`; `authenticated` recibe permisos sujetos a políticas RLS.
-- Los helpers de autorización viven en `private`, con `search_path` vacío y ejecución limitada.
-- Las políticas diferencian owner/admin/operator/viewer. Los administradores no pueden promover usuarios a owner.
-- Claves secretas no están guardadas en GitHub ni en el navegador.
-- No se ha cargado información real de clientes ni se han creado usuarios de prueba.
+Vistas de lectura con `security_invoker=true`:
+- `calls_with_contacts`
+- `service_requests_with_context`
+- `appointments_with_context`
 
-## Variables de entorno previstas
+Estas vistas respetan las políticas RLS de las tablas base.
+
+## Seguridad y reglas de negocio en PostgreSQL
+
+- RLS está activado en todas las tablas públicas.
+- Los helpers de autorización viven en `private`, usan `search_path='' ` y ejecución limitada.
+- Las políticas diferencian owner/admin/operator/viewer. Un admin no puede asignar el rol owner.
+- Un trigger impide eliminar o degradar al último owner de una empresa.
+- Los endpoints no aceptan `tenant_id` como prueba de autorización: verifican membresía con el JWT de Supabase y RLS.
+- Los datos de llamadas que devuelve la API excluyen `agent_context` y `agent_results`.
+- Las solicitudes y citas se escriben mediante RPC transaccionales. Los permisos directos de INSERT/UPDATE/DELETE sobre `service_requests` y `appointments` se han revocado para `authenticated`; no se puede saltar la lógica de negocio desde PostgREST.
+- Las transiciones de solicitudes se validan y generan un evento outbox dentro de la misma transacción.
+- Las citas asignan el técnico elegible menos cargado, respetan márgenes de preparación/cierre y serializan la asignación mediante advisory locks.
+- Restricciones GiST impiden solapamientos por recurso y también entre citas sin recurso asignado.
+- Los RPC de negocio usan `SECURITY DEFINER` únicamente donde es necesario para proteger escrituras y outbox; comprueban `auth.uid()` y el rol tenant, fijan `search_path='' ` y tienen EXECUTE revocado a `public/anon`.
+- La función privada de enqueue no es invocable directamente por usuarios autenticados.
+
+## Variables de entorno
+
 ```dotenv
 SUPABASE_URL=https://wtopmknjqvnvgkxqzzre.supabase.co
-NEXT_PUBLIC_SUPABASE_URL=https://wtopmknjqvnvgkxqzzre.supabase.co
-NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_... # pública; segura en navegador
-SUPABASE_SECRET_KEY=sb_secret_...            # solo backend; nunca NEXT_PUBLIC_/VITE_
+SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
+CLIENT_ONE_PUBLIC_SIGNUP_ENABLED=false
+CLIENT_ONE_APP_URL=https://jaimefg19034.github.io/Client-One
+CLIENT_ONE_CORS_ORIGINS=https://jaimefg19034.github.io
 ```
 
-La clave publicable obtenida del proyecto no se incluye en el repositorio. La secret key no se ha recuperado ni compartido.
+La publishable key no es una clave secreta y se mantiene solo en el backend para este flujo. No configurar una secret/service-role key en el frontend. El proyecto no necesita una clave service-role para las operaciones v2 actuales.
 
-La última revisión de Advisors devolvió cero avisos de severidad warning/critical y los checks de seguridad, rendimiento y salud finalizaron como completos. Siguen apareciendo avisos informativos de índices no utilizados porque la base está vacía (0 filas); no se eliminan índices útiles antes de tener carga real. La prueba SQL con el rol `authenticated` sin identidad devolvió cero organizaciones visibles y el helper de membresía devolvió `false`; una consulta como `anon` fue rechazada por permisos.
+## Autenticación v2
 
-## Estado de Advisors tras el endurecimiento
-Se corrigieron los solapamientos de políticas, se añadieron índices para las claves foráneas detectadas y se añadió clave primaria a la outbox. El último hallazgo pendiente era un solapamiento de políticas de inserción en `memberships`; se consolidó en una política única. Repetir Advisors tras esta migración para confirmar el estado final.
+- `app/supabase_gateway.py` implementa llamadas asíncronas a Supabase Auth y PostgREST.
+- Endpoints: registro opt-in, login, refresh, logout, recuperación, cambio de contraseña con reautenticación y cambio mediante enlace de recuperación.
+- La identidad se valida con `GET /auth/v1/user`.
+- Los refresh tokens rotan; el cliente renueva sesión ante un 401 y actualiza el estado del dashboard.
+- El alta de empresa se hace con `create_organization`: organización, owner membership y perfil se crean en una sola transacción.
+- El listado de empresas usa `get_my_organizations`, filtrado por RLS.
+- El registro público sigue desactivado por defecto. Antes de habilitarlo hay que configurar Site URL y Redirect URLs en Supabase Auth y verificar entrega de correo/SMTP.
+- Los tokens se mantienen en `sessionStorage` por ahora. Es una mejora frente a almacenamiento persistente, pero sigue siendo accesible desde JavaScript; antes de producción se debe migrar a cookies HttpOnly/Secure/SameSite y protección CSRF.
 
-## Autenticación v2 implementada
-- Pasarela asíncrona `app/supabase_gateway.py`, sin aceptar claves secret/service-role.
-- Endpoints de registro (opt-in), login, refresh, logout, recuperación y cambio de contraseña.
-- Verificación de identidad con `GET /auth/v1/user`; no se confía en claims de `user_metadata`.
-- Listado de empresas mediante RPC RLS-protegida y creación atómica mediante `SECURITY INVOKER`.
-- Rate limits por IP y por hash de email para endpoints públicos; el limitador actual usa SQLite y debe migrarse a un store compartido antes de escalar.
-- Tests unitarios con transporte HTTP simulado y tests API con cliente Supabase falso.
-- Signup permanece desactivado por defecto. El proyecto aún requiere configuración de Site URL/redirect allow-list y verificación de correo/SMTP en Auth antes de habilitarlo.
+## Automatizaciones y agenda
 
-**Importante:** `/api/v2/*` ya usa Supabase Auth y Postgres para identidad y onboarding; `/api/v1/*` sigue con sesiones SQLite y datos operativos SQLite. No son intercambiables todavía.
+La API v2 crea eventos en `private.automation_events` dentro de la misma transacción que solicitudes y citas. **El worker actual todavía consume la outbox SQLite, no esta outbox Supabase**, por lo que estos eventos no se entregan a webhooks/n8n hasta completar el worker PostgreSQL. No marcar automatizaciones como entregadas antes de ello.
 
-## Límites pendientes
-1. El backend FastAPI sigue usando SQLite; falta implementar el adaptador PostgreSQL/Supabase y migrar las operaciones transaccionales.
-2. Falta integrar Supabase Auth con la API y reemplazar las sesiones propias de SQLite. No activar el registro público hasta completar esa transición.
-3. Falta configurar URLs de redirección de Auth y un proveedor SMTP de producción. El correo por defecto de Supabase puede tener límites; no asumir entrega comercial.
-4. La asignación de citas debe conservar transacciones/locks y evitar solapamientos bajo concurrencia en PostgreSQL.
-5. Falta ejecutar pruebas RLS multiusuario/tenant y revisar Advisors antes de abrir acceso externo.
-6. No hay despliegue backend ni conexión LiveKit de producción; no se han activado cobros.
+La asignación de citas usa técnicos activos y elegibilidad por servicio. Si no hay técnicos activos, usa el modo de capacidad tenant-wide con exclusión de solapamientos. Todavía faltan horarios individuales, vacaciones, rutas, desplazamientos, excepciones de calendario en el asignador y una API de disponibilidad v2.
+
+## Estado de Advisors
+
+La última consulta de Advisors devolvió cero avisos de severidad warning/critical y checks de seguridad, rendimiento y salud completos. Quedan avisos informativos de índices sin uso porque la base aún no tiene carga real; no se eliminan índices preventivamente.
+
+Se comprobó por SQL:
+- RLS activo en tablas públicas.
+- Vistas de lectura con seguridad de invocador.
+- RPC de negocio con `search_path` vacío.
+- RPC de escritura y outbox con roles/permisos restringidos.
+- `authenticated` sin permisos directos de escritura sobre solicitudes/citas.
+- No se han creado usuarios ficticios ni cargado datos reales.
+
+## Pendiente antes de producción
+
+1. Configurar Supabase Auth Site URL, Redirect URLs y SMTP real.
+2. Habilitar signup solo después de comprobar el flujo de confirmación/recuperación en el dominio final.
+3. Migrar LiveKit webhooks, room bindings, end-of-call reports y sesiones a PostgreSQL.
+4. Implementar worker Supabase para reclamar y entregar outbox con leases, backoff, deduplicación y secretos solo en backend.
+5. Migrar rate limiting a un almacén compartido para varias instancias.
+6. Incorporar API de disponibilidad, excepciones de calendario y gestión de recursos/equipo.
+7. Probar RLS con usuarios reales de dos empresas, incluida separación cross-tenant y roles viewer/operator/admin/owner.
+8. Configurar cookies HttpOnly y CSRF antes de producción.
+9. Ejecutar tests E2E y despliegue controlado. No hay backend público ni agente LiveKit desplegado.
 
 ## Migraciones
-Las migraciones versionadas de este repositorio reflejan el esquema aplicado al proyecto. Aplicar cambios de DDL mediante nuevas migraciones revisadas; no editar migraciones que ya hayan sido aplicadas en un entorno compartido.
+
+Las migraciones aplicadas están versionadas en `supabase/migrations/`. No modificar migraciones ya aplicadas; añadir siempre una nueva migración para cambios futuros.
