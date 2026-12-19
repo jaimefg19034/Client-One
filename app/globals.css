@@ -183,3 +183,24 @@ button,input{font:inherit}
 .static-orb-core i,.static-orb-core b{position:absolute;inset:18% -13%;border:1px solid #00f0ff65;border-radius:50%;transform:rotate(-24deg)}
 .static-orb-core b{border-color:#956dff70;transform:rotate(58deg)}
 @media(prefers-reduced-motion:reduce){.signal-lines i{animation:none}}
+
+/* Readability refinements: preserve the compact art direction without micro-copy */
+.section-intro{font-size:14px;line-height:1.85}
+.feature-card p,.workflow-step p,.demo-point p{font-size:12px;line-height:1.8}
+.feature-card h3,.workflow-step h3{font-size:18px}
+.plan-card p{font-size:12px;line-height:1.8}
+.pricing-three .plan-card ul{font-size:11px;line-height:1.75}
+.plan-label,.plan-popular,.pricing-context,.pricing-usage,.faq-list details p{font-size:10px}
+.faq-list summary{font-size:13px}
+.terminal-line{font-size:12px;line-height:1.8}
+.terminal-input{font-size:12px}
+.terminal-disclaimer,.metric-note{font-size:10px;line-height:1.7}
+.footer-brand p,.footer-col a,.footer-col b{font-size:11px}
+.footer-bottom{font-size:10px}
+@media(max-width:640px){
+  .section-intro{font-size:13px}
+  .feature-card p,.workflow-step p,.demo-point p,.plan-card p{font-size:12px}
+  .pricing-three .plan-card ul{font-size:12px}
+  .terminal-line{font-size:12px}
+  .footer-bottom{font-size:10px}
+}
