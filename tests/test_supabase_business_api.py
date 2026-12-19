@@ -68,6 +68,17 @@ class FakeSupabaseBusiness:
         return {"id": kwargs["appointment_id"], "status": "cancelled"}
 
 
+    async def list_automation_events(self, token, *, tenant_id, limit=50):
+        self.calls.append(("automation_events", tenant_id, limit))
+        return [{
+            "id": "event-1", "event_type": "service_request.created",
+            "status": "pending", "attempts": 0, "last_error": None,
+            "available_at": "2026-12-19T10:00:00+00:00",
+            "created_at": "2026-12-19T10:00:00+00:00",
+            "updated_at": "2026-12-19T10:00:00+00:00",
+        }]
+
+
 def setup_client(monkeypatch, tmp_path, role="owner"):
     monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "supabase-business.sqlite3"))
     client = TestClient(app)
@@ -166,5 +177,26 @@ def test_supabase_profile_update_requires_admin(monkeypatch, tmp_path):
             headers={"Authorization": "Bearer access"}, json={"assistant_name": "Alexia"})
         assert response.status_code == 403
         assert not fake.calls
+    finally:
+        client.__exit__(None, None, None)
+
+
+
+def test_supabase_automation_event_history_is_tenant_scoped(monkeypatch, tmp_path):
+    client, fake = setup_client(monkeypatch, tmp_path, role="viewer")
+    try:
+        response = client.get(
+            "/api/v2/organizations/tenant-1/automation-events?limit=20",
+            headers={"Authorization": "Bearer access"},
+        )
+        assert response.status_code == 200
+        assert response.json()["items"][0]["event_type"] == "service_request.created"
+        assert fake.calls[-1] == ("automation_events", "tenant-1", 20)
+
+        missing = client.get(
+            "/api/v2/organizations/tenant-2/automation-events",
+            headers={"Authorization": "Bearer access"},
+        )
+        assert missing.status_code == 404
     finally:
         client.__exit__(None, None, None)
