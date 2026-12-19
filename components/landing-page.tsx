@@ -1,0 +1,162 @@
+'use client';
+
+import dynamic from 'next/dynamic';
+import { motion, useInView } from 'framer-motion';
+import { ArrowDown, ArrowRight, AudioLines, Bot, CalendarCheck, Check, ChevronRight, Command, Headphones, Layers3, MessageSquareText, Network, PhoneCall, Send, ShieldCheck, Sparkles, Workflow, Zap } from 'lucide-react';
+import { FormEvent, useEffect, useRef, useState } from 'react';
+
+const HeroOrb = dynamic(() => import('./hero-orb'), { ssr: false, loading: () => <div className="hero-orb-fallback" /> });
+
+const fadeUp = { hidden: { opacity: 0, y: 22 }, visible: { opacity: 1, y: 0, transition: { duration: 0.7, ease: [0.2, 0.7, 0.2, 1] } } };
+
+function Reveal({ children, className = '' }: { children: React.ReactNode; className?: string }) {
+  return <motion.div className={className} variants={fadeUp} initial="hidden" whileInView="visible" viewport={{ once: true, amount: 0.16 }}>{children}</motion.div>;
+}
+
+function FeatureCard({ icon: Icon, eyebrow, title, copy, className = '', visual }: { icon: typeof PhoneCall; eyebrow: string; title: string; copy: string; className?: string; visual?: React.ReactNode }) {
+  const [spot, setSpot] = useState({ x: '50%', y: '50%' });
+  return (
+    <article className={\`feature-card \${className}\`} style={{ '--mx': spot.x, '--my': spot.y } as React.CSSProperties}
+      onPointerMove={event => { const r = event.currentTarget.getBoundingClientRect(); setSpot({ x: \`\${event.clientX-r.left}px\`, y: \`\${event.clientY-r.top}px\` }); }}>
+      <div className="feature-icon"><Icon size={18} /></div>
+      <div className="eyebrow" style={{ marginTop: 21, fontSize: 7 }}>{eyebrow}</div>
+      <h3>{title}</h3><p>{copy}</p>{visual}
+    </article>
+  );
+}
+
+function Metrics() {
+  const ref = useRef<HTMLDivElement>(null);
+  const visible = useInView(ref, { once: true, amount: 0.45 });
+  const items = [{ value: '24/7', label: 'Recepción disponible, también fuera de horario' }, { value: '1', label: 'Flujo conectado desde la llamada hasta la operación' }, { value: '0', label: 'Datos inventados: cada acción depende del sistema' }, { value: '100%', label: 'Contexto y reglas propios de cada empresa' }];
+  return <div className="metric-section"><div className="landing-container"><div className="metric-grid" ref={ref}>{items.map((item, index) => <motion.div className="metric" key={item.value + item.label} initial={{ opacity: 0, y: 18 }} animate={visible ? { opacity: 1, y: 0 } : {}} transition={{ delay: index * 0.12, duration: 0.55 }}><strong>{item.value}</strong><span>{item.label}</span></motion.div>)}</div><p className="metric-note">Capacidades del producto. La disponibilidad efectiva depende de la configuración, los servicios conectados y el plan contratado.</p></div></div>;
+}
+
+function DemoTerminal() {
+  const [input, setInput] = useState('Necesito una revisión del aire acondicionado esta semana.');
+  const [messages, setMessages] = useState([{ role: 'system', text: 'Hola. Soy Alex, la recepción de Client One. ¿En qué puedo ayudarte?' }]);
+  const [busy, setBusy] = useState(false);
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    const text = input.trim();
+    if (!text || busy) return;
+    setMessages(current => [...current, { role: 'user', text }]);
+    setInput('');
+    setBusy(true);
+    window.setTimeout(() => {
+      const normalized = text.toLowerCase();
+      let answer = 'Perfecto. Puedo recoger tus datos y preparar una solicitud para que el equipo de la empresa continúe contigo. ¿Me dices tu nombre y un teléfono de contacto?';
+      if (/cita|agenda|hora|mañana|tarde|disponib/.test(normalized)) answer = 'Puedo consultar la disponibilidad real de la agenda conectada. Para avanzar, dime qué servicio necesitas y en qué zona.';
+      else if (/avería|averia|urgente|roto|no funciona|fuga/.test(normalized)) answer = 'Entiendo. Voy a recoger los detalles para que el equipo valore la incidencia. ¿Qué equipo está dando problemas y desde cuándo?';
+      else if (/precio|presupuesto|coste|cuánto|cuanto/.test(normalized)) answer = 'Puedo registrar tu consulta de presupuesto y los datos necesarios para que la empresa te responda con información confirmada. ¿Qué servicio te interesa?';
+      else if (/horario|abierto|cerrado/.test(normalized)) answer = 'La recepción puede responder con el horario configurado por la empresa y adaptar el mensaje a si está abierta o fuera de horario.';
+      setMessages(current => [...current, { role: 'assistant', text: answer }]);
+      setBusy(false);
+    }, 650);
+  };
+  return <div className="terminal">
+    <div className="terminal-top"><div className="terminal-lights"><i/><i/><i/></div><span className="terminal-title">CLIENT ONE / CONVERSATION PREVIEW</span><span className="terminal-status"><i className="status-dot"/> DEMO</span></div>
+    <div className="terminal-body">
+      <div className="terminal-label">SIMULACIÓN INTERACTIVA · RECEPCIÓN IA</div>
+      <div className="terminal-conversation" aria-live="polite">
+        {messages.map((message, index) => <div className={\`terminal-line \${message.role === 'assistant' ? 'response' : ''}\`} key={index}><span className="prompt">{message.role === 'assistant' ? 'ALEX ›' : 'TÚ ›'}</span><span>{message.text}</span></div>)}
+        {busy && <div className="terminal-line response"><span className="prompt">ALEX ›</span><span>Preparando respuesta…</span></div>}
+      </div>
+      <form className="terminal-input-row" onSubmit={submit}><input className="terminal-input" value={input} onChange={event => setInput(event.target.value)} aria-label="Escribe un mensaje para probar la demo" placeholder="Escribe una consulta…" maxLength={280}/><button className="terminal-send" type="submit" aria-label="Enviar mensaje" disabled={!input.trim() || busy}><Send size={15}/></button></form>
+      <p className="terminal-disclaimer">Demostración guiada: las respuestas son simuladas y no crean citas, solicitudes ni contactos reales.</p>
+    </div>
+  </div>;
+}
+
+export default function LandingPage() {
+  const [menuOpen, setMenuOpen] = useState(false);
+  useEffect(() => {
+    const close = () => setMenuOpen(false);
+    window.addEventListener('resize', close);
+    return () => window.removeEventListener('resize', close);
+  }, []);
+  return <div className="landing-shell">
+    <div className="landing-nav-wrap"><nav className="landing-nav" aria-label="Navegación principal">
+      <a href="#inicio" className="brand-lockup"><span className="brand-symbol"><Command size={17}/></span><span>CLIENT ONE<small>INTELLIGENT FRONT DESK</small></span></a>
+      <div className="nav-links"><a href="#plataforma">Plataforma</a><a href="#experiencia">Experiencia</a><a href="#planes">Soluciones</a></div>
+      <div className="nav-actions"><a className="nav-login" href="/dashboard/">Acceder</a><a className="nav-cta" href="#demo">Solicitar demo <ArrowRight size={13}/></a><button className="mobile-menu" onClick={() => setMenuOpen(v => !v)} aria-label={menuOpen ? 'Cerrar menú' : 'Abrir menú'} aria-expanded={menuOpen}><Layers3 size={18}/></button></div>
+    </nav>
+    {menuOpen && <div className="landing-nav" style={{ marginTop: 8, minHeight: 0, padding: 18, display: 'grid', gap: 16 }}><a href="#plataforma" onClick={() => setMenuOpen(false)}>Plataforma</a><a href="#experiencia" onClick={() => setMenuOpen(false)}>Experiencia</a><a href="#planes" onClick={() => setMenuOpen(false)}>Soluciones</a><a href="/dashboard/">Acceder al espacio</a></div>}
+    </div>
+    <main>
+      <section className="hero-section" id="inicio">
+        <div className="hero-index">SYSTEM 01 / INTELLIGENT OPERATIONS</div>
+        <div className="landing-container hero-grid">
+          <div className="hero-copy">
+            <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .6 }} className="eyebrow">LA NUEVA CAPA DE ATENCIÓN AL CLIENTE</motion.div>
+            <h1 className="hero-title"><motion.span className="metal" initial={{ opacity: 0, y: 26 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: .12, duration: .7 }}>Cada llamada.</motion.span><motion.span className="metal" initial={{ opacity: 0, y: 26 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: .23, duration: .7 }}>Cada solicitud.</motion.span><motion.span className="glow-word" initial={{ opacity: 0, y: 26 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: .34, duration: .7 }}>Bajo control.</motion.span></h1>
+            <motion.p className="hero-subtitle" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: .55, duration: .7 }}>Client One convierte la atención telefónica en <strong>operaciones coordinadas</strong>: recibe llamadas, entiende lo que necesita cada cliente y conecta cada conversación con solicitudes, agenda y equipo.</motion.p>
+            <motion.div className="hero-actions" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: .68, duration: .6 }}><a className="button-primary" href="#demo">Explorar la experiencia <ArrowRight size={15}/></a><a className="button-secondary" href="/dashboard/">Entrar a Client One <ChevronRight size={14}/></a></motion.div>
+            <div className="hero-proof"><span className="proof-item"><ShieldCheck size={13}/> Control por empresa</span><i className="proof-divider"/><span className="proof-item"><AudioLines size={13}/> Conversación natural</span><i className="proof-divider"/><span className="proof-item"><Workflow size={13}/> Acciones conectadas</span></div>
+          </div>
+          <div className="hero-visual"><HeroOrb/><div className="orb-caption"><small>CLIENT ONE CORE</small><strong>Intelligence in motion</strong><span><i className="status-dot"/> Arquitectura modular</span></div></div>
+        </div>
+        <div className="hero-bottom-line"/>
+      </section>
+
+      <Metrics/>
+
+      <section className="section" id="plataforma">
+        <div className="landing-container">
+          <Reveal><div className="section-kicker">01 <span>/</span> UNA PLATAFORMA, TODO CONECTADO</div><h2 className="section-heading">No es solo quien<br/><em>contesta el teléfono.</em></h2><p className="section-intro">Es la capa inteligente que conecta la primera conversación con el trabajo que ocurre después. Sin saltar entre herramientas ni perder el contexto del cliente.</p></Reveal>
+          <div className="feature-grid">
+            <FeatureCard icon={Headphones} eyebrow="01 / RECEPCIÓN" title="Atención que entiende" copy="Conversaciones naturales, adaptadas al lenguaje, servicios, horarios y forma de trabajar de cada empresa." className="wide" visual={<div className="feature-visual signal-lines">{[22,45,68,35,82,54,30,72,42,90,52,26].map((h,i)=><i key={i} style={{'--bar':h+'%'} as React.CSSProperties}/>)}</div>}/>
+            <FeatureCard icon={CalendarCheck} eyebrow="02 / COORDINACIÓN" title="Agenda con contexto" copy="Consulta disponibilidad y gestiona citas con reglas y recursos configurados." className="tall" visual={<div className="feature-visual route-visual"><i className="route-node one"/><i className="route-node two"/><i className="route-node three"/></div>}/>
+            <FeatureCard icon={MessageSquareText} eyebrow="03 / OPERACIONES" title="Solicitudes ordenadas" copy="Cada petición llega estructurada, con prioridad y seguimiento para el equipo."/>
+            <FeatureCard icon={Network} eyebrow="04 / CONTEXTO" title="Una sola fuente de verdad" copy="Contactos, llamadas, servicios y actividad conectados dentro del mismo espacio."/>
+            <FeatureCard icon={ShieldCheck} eyebrow="05 / CONTROL" title="La IA no improvisa acciones" copy="El sistema valida permisos y disponibilidad antes de confirmar cualquier operación."/>
+          </div>
+        </div>
+      </section>
+
+      <section className="section workflow-section" id="experiencia">
+        <div className="landing-container">
+          <Reveal><div className="section-kicker">02 <span>/</span> DEL PRIMER HOLA AL TRABAJO HECHO</div><h2 className="section-heading">La conversación<br/><em>no se queda en conversación.</em></h2><p className="section-intro">Un flujo pensado para empresas de servicios: cada interacción tiene un siguiente paso claro y verificable.</p></Reveal>
+          <div className="workflow-grid">
+            <Reveal><article className="workflow-step"><small>STEP  /  01</small><h3>Escucha y comprende</h3><p>El recepcionista identifica el motivo, recoge los datos necesarios y responde con el contexto real de la empresa.</p></article></Reveal>
+            <Reveal><article className="workflow-step"><small>STEP  /  02</small><h3>Comprueba antes de actuar</h3><p>La plataforma valida horarios, disponibilidad, identidad y reglas antes de registrar una acción.</p></article></Reveal>
+            <Reveal><article className="workflow-step"><small>STEP  /  03</small><h3>Entrega el control al equipo</h3><p>Solicitudes, citas y contactos quedan organizados en un espacio operativo común.</p></article></Reveal>
+          </div>
+        </div>
+      </section>
+
+      <section className="section" id="demo">
+        <div className="landing-container demo-layout">
+          <div><Reveal><div className="section-kicker">03 <span>/</span> PRUÉBALO EN PRIMERA PERSONA</div><h2 className="section-heading">Una recepción<br/><em>que ya está en marcha.</em></h2><p className="section-intro">Escribe una consulta como lo haría un cliente. Descubre cómo una recepción inteligente puede conducir la conversación hacia el siguiente paso.</p></Reveal>
+            <div className="demo-points"><div className="demo-point"><span><PhoneCall size={13}/></span><div><b>Conversación orientada al cliente</b><p>Respuestas breves y preguntas que ayudan a avanzar.</p></div></div><div className="demo-point"><span><Zap size={13}/></span><div><b>Comprensión de la intención</b><p>Identifica citas, incidencias y consultas comerciales.</p></div></div><div className="demo-point"><span><ShieldCheck size={13}/></span><div><b>Sin acciones ficticias</b><p>Esta demo es simulada; las operaciones reales requieren conexión con el backend.</p></div></div></div>
+          </div>
+          <Reveal><DemoTerminal/></Reveal>
+        </div>
+      </section>
+
+      <section className="section" id="planes">
+        <div className="landing-container">
+          <Reveal><div className="section-kicker">04 <span>/</span> CRECE A TU RITMO</div><h2 className="section-heading">Empieza por atender.<br/><em>Escala hacia operar.</em></h2><p className="section-intro">Una plataforma modular para que cada empresa active lo que necesita, sin pagar por complejidad que todavía no utiliza.</p></Reveal>
+          <div className="pricing-panel">
+            <Reveal><article className="plan-card"><div className="plan-label">PUNTO DE PARTIDA</div><h3>Recepción inteligente</h3><p>Para empresas que quieren atender mejor cada llamada y no dejar consultas sin gestionar.</p><ul><li><Check size={14}/> Recepcionista IA personalizado</li><li><Check size={14}/> Contexto, servicios y horarios</li><li><Check size={14}/> Registro de llamadas y contactos</li><li><Check size={14}/> Gestión inicial de solicitudes</li></ul><a href="#demo" className="button-secondary">Descubrir la recepción <ArrowRight size={14}/></a></article></Reveal>
+            <Reveal><article className="plan-card featured"><div className="plan-label">OPERACIÓN CONECTADA</div><h3>Centro de operaciones</h3><p>Para equipos que necesitan coordinar agenda, solicitudes, recursos y automatizaciones.</p><ul><li><Check size={14}/> Todo lo de Recepción inteligente</li><li><Check size={14}/> Agenda y asignación de recursos</li><li><Check size={14}/> Equipo, seguimiento y automatizaciones</li><li><Check size={14}/> Integraciones según operación</li></ul><a href="/dashboard/" className="button-primary">Acceder al espacio <ArrowRight size={14}/></a></article></Reveal>
+          </div>
+          <div className="contact-strip"><div><h3>Una operación distinta necesita una configuración distinta.</h3><p>La plataforma se adapta al sector, equipo y procesos de cada empresa.</p></div><a href="#demo" className="button-primary">Solicitar una demostración <ArrowRight size={14}/></a></div>
+        </div>
+      </section>
+    </main>
+
+    <footer className="footer" id="contacto">
+      <div className="landing-container">
+        <div className="footer-top">
+          <div className="footer-brand"><a href="#inicio" className="brand-lockup"><span className="brand-symbol"><Command size={17}/></span><span>CLIENT ONE<small>INTELLIGENT FRONT DESK</small></span></a><p>La recepción inteligente que conecta conversaciones, clientes y operaciones en un único espacio.</p><div className="system-status"><i className="status-dot"/> Plataforma en evolución</div></div>
+          <div className="footer-col"><b>Plataforma</b><a href="#plataforma">Capacidades</a><a href="#experiencia">Cómo funciona</a><a href="#demo">Demo interactiva</a></div>
+          <div className="footer-col"><b>Producto</b><a href="#planes">Soluciones</a><a href="/dashboard/">Acceder al espacio</a></div>
+          <div className="footer-col"><b>Información</b><a href="#contacto">Contacto comercial</a><a href="#inicio">Volver arriba <ArrowDown size={10} style={{ transform: 'rotate(180deg)', display: 'inline' }}/></a></div>
+        </div>
+        <div className="footer-bottom"><span>© {new Date().getFullYear()} Client One. Todos los derechos reservados.</span><span>Diseñado para operaciones que no se detienen.</span></div>
+        <div className="footer-wordmark" aria-hidden="true">CLIENT ONE</div>
+      </div>
+    </footer>
+  </div>;
+}
