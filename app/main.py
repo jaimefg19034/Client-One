@@ -768,7 +768,6 @@ async def get_agent_business_context(
 @app.post(
     "/internal/v1/livekit/rooms/{room_name}/requests",
     tags=["internal"],
-    status_code=status.HTTP_201_CREATED,
 )
 async def create_agent_service_request(
     room_name: str,
@@ -817,7 +816,6 @@ async def get_builder_business_context(
 @app.post(
     "/internal/v1/livekit/builder/contacts",
     tags=["internal"],
-    status_code=status.HTTP_201_CREATED,
 )
 async def create_builder_contact(
     payload: AgentBuilderContactCreate,
@@ -959,7 +957,6 @@ async def receive_builder_call_report(
 @app.post(
     "/internal/v1/livekit/builder/requests",
     tags=["internal"],
-    status_code=status.HTTP_201_CREATED,
 )
 async def create_builder_service_request(
     payload: AgentBuilderServiceRequestCreate,
@@ -1000,7 +997,6 @@ async def create_builder_service_request(
 @app.post(
     "/internal/v1/livekit/builder/appointments",
     tags=["internal"],
-    status_code=status.HTTP_201_CREATED,
 )
 async def create_builder_appointment(
     payload: AgentBuilderAppointmentCreate,
