@@ -60,9 +60,12 @@ class EmailSettings:
             raise ValueError("CLIENT_ONE_EMAIL_FROM must be a valid email address")
         app_url = values["CLIENT_ONE_APP_URL"].strip()
         parsed = urlsplit(app_url)
+        is_local = parsed.hostname in {"localhost", "127.0.0.1", "::1"}
         if (
-            parsed.scheme != "https" and parsed.hostname not in {"localhost", "127.0.0.1", "::1"}
-        ) or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment:
+            (parsed.scheme != "https" and not (parsed.scheme == "http" and is_local))
+            or not parsed.hostname or parsed.username or parsed.password
+            or parsed.query or parsed.fragment
+        ):
             raise ValueError("CLIENT_ONE_APP_URL must be an HTTPS origin or local development URL")
         normalized_url = urlunsplit((parsed.scheme, parsed.netloc, parsed.path.rstrip("/"), "", ""))
         return cls(
