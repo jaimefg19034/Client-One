@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDownRight, ArrowUpRight, AudioLines, CalendarDays, Check,
-  CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, Clock3,
+  CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Clock3,
   ContactRound, LayoutDashboard, LogOut, Menu, MessageSquareText, MoreHorizontal,
   Phone, Plus, Search, Send, Settings2, ShieldCheck, Sparkles, Users, Workflow,
   Wrench, X, Zap, Building2, RefreshCw, CalendarCheck,
@@ -386,7 +386,7 @@ function App() {
     <main className="main-area" id="main-content" tabIndex={-1}>
       <header className="topbar">
         <div className="topbar-left">
-          <button className="icon-button mobile-menu" onClick={() => setMobileOpen(true)} aria-label="Abrir menú"><Menu size={19}/></button>
+          <button className="icon-button mobile-menu" onClick={() => { setCollapsed(false); setMobileOpen(true); }} aria-label="Abrir menú" aria-expanded={mobileOpen}><Menu size={19}/></button>
           <div className="breadcrumbs"><span>Client One</span><ChevronRight size={14}/><b>{titleMap[page]}</b></div>
         </div>
         <div className="topbar-actions">
