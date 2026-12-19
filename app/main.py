@@ -210,6 +210,11 @@ class SupabasePasswordUpdate(BaseModel):
     new_password: str = Field(min_length=12, max_length=1024)
 
 
+class SupabasePasswordRecoveryUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    new_password: str = Field(min_length=12, max_length=1024)
+
+
 class OrganizationCreateV2(BaseModel):
     model_config = ConfigDict(extra="forbid")
     name: str = Field(min_length=1, max_length=160)
@@ -1310,6 +1315,24 @@ async def supabase_update_password(
         "refresh_token": fresh_session["refresh_token"],
         "expires_in": fresh_session.get("expires_in"),
     }
+
+
+@app.put("/api/v2/auth/password/recovery", tags=["supabase-auth"])
+async def supabase_recovery_update_password(
+    payload: SupabasePasswordRecoveryUpdate,
+    request: Request,
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+    identity: dict[str, Any] = Depends(supabase_identity),
+) -> dict[str, str]:
+    if credentials is None:
+        raise HTTPException(status_code=401, detail="authentication required")
+    _auth_rate_limit(request, f"supabase-recovery-password:account:{identity['user']['id']}", limit=5, window=900, block=900)
+    try:
+        await _supabase_gateway(request).update_password(credentials.credentials, payload.new_password)
+    except SupabaseAuthError as exc:
+        code = exc.status_code if exc.status_code in {400, 401, 429} else 502
+        raise HTTPException(status_code=code, detail=str(exc)) from exc
+    return {"status": "password_updated"}
 
 
 @app.get("/api/v2/me", tags=["supabase-auth"])
