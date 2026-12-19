@@ -9,7 +9,7 @@ import {
   Wrench, X, Zap, Building2, RefreshCw, CalendarCheck,
   AlertCircle, LoaderCircle, Radio, PanelLeftClose, PanelLeftOpen
 } from 'lucide-react';
-import { api, Config, formatDate, orgPath, rows } from './api';
+import { api, ApiError, Config, formatDate, orgPath, rows } from './api';
 import VoiceTest from './VoiceTest';
 
 type Page = 'overview' | 'calls' | 'requests' | 'calendar' | 'contacts' | 'assistant' | 'services' | 'team' | 'automations' | 'settings';
