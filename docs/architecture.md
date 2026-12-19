@@ -81,3 +81,10 @@ The licensing distinction matters for this SaaS:
 - n8n says installing and managing it on a client's own server is permitted under the FAQ's stated conditions; the client chooses the applicable license.
 
 Therefore, the safest zero-license-cost route is not to bundle a shared n8n instance into Client One or expose workflow-building features powered by it. We can support a customer's own n8n instance as an optional integration, or operate our own internal workflows after reviewing the license. If Client One later wants a hosted, customer-configurable automation builder, budget for a commercial agreement or build those native automation features ourselves. Self-hosting still has infrastructure, monitoring, security and maintenance costs.
+
+
+## Outbound account email adapter
+
+The API now has an isolated SMTP adapter in `app/email_delivery.py` for verification and password-reset links. It is deliberately inactive unless all required `CLIENT_ONE_SMTP_*`, `CLIENT_ONE_EMAIL_FROM` and `CLIENT_ONE_APP_URL` settings are supplied. It requires STARTTLS or implicit TLS, validates the application origin (HTTPS except localhost), limits SMTP timeouts, escapes HTML, and never logs or returns provider response bodies or one-time tokens. The adapter is synchronous and must be called from async request handlers through `asyncio.to_thread` so SMTP latency cannot block the event loop.
+
+This does not activate email delivery or expose public auth routes. No SMTP account or provider has been configured, and no messages are sent during development or tests. A future route must create a token, enqueue or send the message without returning the raw token to the browser, return generic responses for unknown email addresses, apply shared production rate limits, and handle delivery failure without leaving an account in a misleading partially activated state. For production, prefer a durable email outbox over sending SMTP inline; retries must be idempotent and token links must be redacted from logs and analytics.
