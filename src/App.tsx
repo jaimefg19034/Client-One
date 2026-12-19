@@ -477,7 +477,7 @@ function App() {
           catch(e) { notify(e instanceof Error ? e.message : 'No se pudo actualizar el servicio.', 'error'); }
         }} connected={connected}/>} 
         {page === 'team' && <Team connected={connected}/>}
-        {page === 'automations' && <Automations connected={connected}/>}
+        {page === 'automations' && <Automations connected={connected} events={automationEvents}/>}
         {page === 'settings' && <Settings profile={profile} connected={connected} config={config} onConnect={() => setModal('connect')} onDisconnect={signOut} onChangePassword={async (currentPassword, newPassword) => {
           const result = await api<{access_token:string;refresh_token:string;expires_in?:number}>(config, '/api/v2/auth/password', {method:'PUT', body:JSON.stringify({current_password:currentPassword,new_password:newPassword})});
           const nextConfig = {...config, token:result.access_token};
