@@ -74,4 +74,4 @@ El precio publicado debe cubrir el percentil de uso que se decida incluir, no ú
 
 ## Decisión actual
 
-Mantener 49 €, 119 € y 249 € como referencias visuales provisionales únicamente mientras se construye y mide el producto. No activar checkout, contratos, minutos incluidos ni promesas de capacidad basadas en esas cifras. La tarifa final se calculará cuando estén elegidos los proveedores y exista telemetría de uso real.
+Mantener 119 € para Recepción y 249 € para Operaciones como referencias visuales provisionales únicamente mientras se construye y mide el producto. No hay un tercer plan publicado. No activar checkout, contratos, minutos incluidos ni promesas de capacidad basadas en esas cifras. La tarifa final se calculará cuando estén elegidos los proveedores y exista telemetría de uso real.
