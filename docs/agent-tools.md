@@ -103,3 +103,8 @@ When the Builder end-of-call report contains a `results.caller` object with a va
 ## Company facts supplied to the receptionist
 
 The trusted room context includes the company's public address, public email, website and service area in addition to its public phone, hours, services and receptionist instructions. These values come from the tenant's business profile, not from caller input. Blank values mean the fact is not configured; the agent must say it cannot confirm the information rather than guessing. The dashboard's **Configuración → Perfil de empresa** is the source of truth for these fields.
+
+
+## Privacy-safe tool audit
+
+The backend records a minimal call-linked audit event when the agent retrieves business context, looks up or confirms a contact, captures callback details, or checks appointment availability. The event records the tool name, outcome and a small allowlisted summary (for example, number of available slots). It never records the lookup phone number, contact name, email, free-text caller details, full availability slots, credentials or model reasoning. The Calls timeline shows these tool events alongside requests and appointments that were actually committed.
