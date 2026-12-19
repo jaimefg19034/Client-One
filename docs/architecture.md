@@ -47,6 +47,8 @@ The current code now includes an account/owner registration service, scrypt pass
 
 These are service-layer foundations only. There are deliberately no public signup/login routes yet. The first private profile routes now use the session service and check tenant membership/role on every request. Before exposing public signup/login, add email verification, rate limiting and abuse controls, secure cookie/CSRF strategy for browser sessions, session rotation and recovery flows, and audit events. Extend the same authorization pattern to every new endpoint.
 
+The API response middleware also applies `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, a strict referrer policy, a conservative permissions policy and `Cross-Origin-Opener-Policy`. Private API, internal agent and webhook responses are explicitly non-cacheable. These are defence-in-depth controls, not a substitute for HTTPS, deployment-level security headers, authorization or rate limiting.
+
 Before exposing customer data:
 1. Continue resolving tenant scope from the authenticated identity and selected membership, never from an arbitrary client-supplied tenant ID.
 2. Enforce and test role-based authorization for every read and write; the initial profile endpoints are only the first implementation.
