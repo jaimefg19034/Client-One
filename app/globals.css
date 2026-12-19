@@ -174,16 +174,6 @@ button,input{font:inherit}
 }
 
 
-/* Rendering budget: defer off-screen section paint without changing layout flow. */
-@supports (content-visibility: auto) {
-  .landing-shell main > .section,
-  .landing-shell main > .metric-section {
-    content-visibility: auto;
-    contain-intrinsic-size: auto 760px;
-  }
-}
-
-
 /* Supabase-backed account experience */
 .auth-shell{min-height:100vh;position:relative;isolation:isolate;overflow:hidden;display:grid;place-items:center;padding:112px 24px 70px;background:radial-gradient(ellipse at 18% 18%,#101b35 0%,transparent 42%),radial-gradient(ellipse at 88% 78%,#17102c 0%,transparent 38%),#05070d;color:#f5f7fc}
 .auth-backdrop{position:absolute;z-index:-1;pointer-events:none;border-radius:50%;filter:blur(1px);opacity:.28}
@@ -366,4 +356,56 @@ body{-webkit-text-size-adjust:100%;overscroll-behavior-x:none}
 }
 @media(prefers-reduced-motion:reduce){
   .hero-title span,.feature-card,.button-primary,.button-secondary{transition:none!important}
+}
+
+
+/* Final responsive guardrails: the public site must size to the viewport,
+   not to a child with an unbreakable intrinsic width. */
+html,body{min-width:0;width:100%;max-width:100%;overflow-x:clip}
+body{margin:0}
+.landing-shell,.landing-shell main,.landing-shell section,.landing-container{min-width:0;max-width:100%}
+.landing-shell{width:100%;overflow-x:clip}
+.landing-container{width:min(1180px,calc(100% - 48px));margin-inline:auto}
+img,svg,video,canvas{max-width:100%}
+@media(max-width:640px){
+  .landing-container{width:calc(100% - 32px)}
+  .hero-section{padding-top:max(112px,calc(env(safe-area-inset-top) + 92px))}
+  .hero-grid,.hero-copy,.hero-visual,.metric-grid,.feature-grid,.workflow-grid,.pricing-panel,.faq-layout,.footer-top{min-width:0;max-width:100%}
+  .hero-title{max-width:100%;font-size:clamp(39px,11.4vw,60px);line-height:1.04;letter-spacing:-.065em;overflow-wrap:normal;word-break:normal}
+  .hero-title span{max-width:100%}
+  .hero-subtitle,.section-intro,.feature-card p,.workflow-step p,.plan-description,.pricing-usage,.faq-list details p{overflow-wrap:anywhere}
+  .hero-actions,.hero-actions a,.contact-strip,.contact-strip>*{min-width:0;max-width:100%}
+  .hero-proof{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .hero-visual{width:100%;margin-inline:0;aspect-ratio:1.08;max-height:320px}
+  .orb-caption{max-width:48%;right:2px}
+  .metric-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 6px}
+  .metric{min-width:0;padding:9px 7px 9px 10px}
+  .metric span{overflow-wrap:anywhere}
+  .section{padding-block:58px}
+  .feature-grid{grid-template-columns:minmax(0,1fr);grid-auto-rows:auto}
+  .feature-card,.feature-card.wide,.feature-card.tall{grid-column:auto;grid-row:auto;min-width:0;overflow:hidden}
+  .feature-visual{max-width:100%;transform:none}
+  .signal-lines{width:min(180px,58vw)}
+  .route-visual{width:min(220px,100%)}
+  .workflow-grid{grid-template-columns:minmax(0,1fr)}
+  .pricing-two{grid-template-columns:minmax(0,1fr)}
+  .pricing-two .plan-card{min-width:0;overflow-wrap:anywhere}
+  .pricing-two .plan-card li{min-width:0;align-items:flex-start}
+  .pricing-two .plan-card li svg{flex:none}
+  .faq-layout{grid-template-columns:minmax(0,1fr)}
+  .footer-top{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .footer-brand{min-width:0}
+  .footer-bottom{min-width:0}
+  .footer-bottom span{overflow-wrap:anywhere}
+}
+@media(max-width:360px){
+  .landing-container{width:calc(100% - 26px)}
+  .brand-lockup{font-size:11px}
+  .hero-title{font-size:39px}
+  .hero-proof{grid-template-columns:minmax(0,1fr)}
+  .orb-caption{max-width:52%;padding:8px}
+  .footer-top{column-gap:10px}
+}
+@media(prefers-reduced-motion:reduce){
+  .landing-shell *,.landing-shell *::before,.landing-shell *::after{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important}
 }
