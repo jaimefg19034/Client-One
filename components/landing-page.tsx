@@ -169,13 +169,13 @@ export default function LandingPage() {
           <div className="pricing-panel pricing-two">
             <Reveal><article className="plan-card">
               <div className="plan-label">PARA EMPEZAR</div><h3>Recepción</h3><p className="plan-description">Una recepción inteligente para atender consultas y organizar las primeras solicitudes.</p>
-              <div className="plan-price"><strong>249 €</strong><span>/ mes</span></div><p className="plan-tax">por empresa · IVA no incluido</p>
+              <div className="plan-price"><strong>119 €</strong><span>/ mes</span></div><p className="plan-tax">por empresa · IVA no incluido</p>
               <ul><li><Check size={14}/> 1 empresa y perfil de recepción</li><li><Check size={14}/> Asistente IA personalizado</li><li><Check size={14}/> Servicios, horarios e instrucciones</li><li><Check size={14}/> Historial de llamadas y contactos</li><li><Check size={14}/> Registro y seguimiento de solicitudes</li></ul>
               <a href="#demo" className="button-secondary">Probar la experiencia <ArrowRight size={14}/></a>
             </article></Reveal>
             <Reveal><article className="plan-card featured">
               <div className="plan-popular">MÁS COMPLETO</div><div className="plan-label">PARA EQUIPOS EN MARCHA</div><h3>Operaciones</h3><p className="plan-description">Conecta recepción, agenda y equipo en un mismo centro de operaciones.</p>
-              <div className="plan-price"><strong>119 €</strong><span>/ mes</span></div><p className="plan-tax">por empresa · IVA no incluido</p>
+              <div className="plan-price"><strong>249 €</strong><span>/ mes</span></div><p className="plan-tax">por empresa · IVA no incluido</p>
               <ul><li><Check size={14}/> Todo lo incluido en Recepción</li><li><Check size={14}/> Agenda y gestión de citas</li><li><Check size={14}/> Asignación de recursos y técnicos</li><li><Check size={14}/> Gestión de servicios y equipo</li><li><Check size={14}/> Automatizaciones e historial operativo</li></ul>
               <MagneticLink href="#demo" className="button-primary">Ver demo de Operaciones <ArrowRight size={14}/></MagneticLink>
             </article></Reveal>
