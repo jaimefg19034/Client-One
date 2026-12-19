@@ -82,12 +82,16 @@ class SupabaseGateway:
         access_token: str | None = None,
         json_body: dict[str, Any] | None = None,
         params: dict[str, str] | None = None,
+        extra_headers: dict[str, str] | None = None,
     ) -> Any:
+        headers = self._headers(access_token)
+        if extra_headers:
+            headers.update(extra_headers)
         try:
             response = await self._client.request(
                 method,
                 self.settings.url + path,
-                headers=self._headers(access_token),
+                headers=headers,
                 json=json_body,
                 params=params,
             )
@@ -163,6 +167,75 @@ class SupabaseGateway:
         if not isinstance(result, dict) or not result.get("id") or not result.get("email"):
             raise SupabaseAuthError("invalid or expired authentication", 401)
         return result
+
+    async def rest_select(
+        self, access_token: str, table: str, params: dict[str, str]
+    ) -> list[dict[str, Any]]:
+        if table not in {
+            "organizations", "memberships", "business_profiles", "contacts",
+            "calls_with_contacts", "service_requests_with_context",
+            "appointments_with_context", "service_catalog", "schedulable_resources",
+            "calendar_exceptions",
+        }:
+            raise ValueError("unsupported Supabase table")
+        result = await self._request(
+            "GET", "/rest/v1/" + table, access_token=access_token, params=params
+        )
+        if not isinstance(result, list):
+            raise SupabaseAuthError("database returned an invalid list")
+        return result
+
+    async def rest_insert(
+        self, access_token: str, table: str, row: dict[str, Any]
+    ) -> dict[str, Any]:
+        if table not in {"contacts", "service_requests", "service_catalog"}:
+            raise ValueError("unsupported Supabase insert target")
+        result = await self._request(
+            "POST", "/rest/v1/" + table, access_token=access_token,
+            json_body=row, extra_headers={"Prefer": "return=representation"},
+        )
+        if not isinstance(result, list) or len(result) != 1 or not isinstance(result[0], dict):
+            raise SupabaseAuthError("database returned an invalid inserted record")
+        return result[0]
+
+    async def rest_update(
+        self, access_token: str, table: str, params: dict[str, str], values: dict[str, Any]
+    ) -> list[dict[str, Any]]:
+        if table not in {"business_profiles", "contacts", "service_requests", "service_catalog", "appointments"}:
+            raise ValueError("unsupported Supabase update target")
+        result = await self._request(
+            "PATCH", "/rest/v1/" + table, access_token=access_token,
+            json_body=values, params=params,
+            extra_headers={"Prefer": "return=representation"},
+        )
+        if not isinstance(result, list):
+            raise SupabaseAuthError("database returned an invalid update result")
+        return result
+
+    async def rest_rpc(
+        self, access_token: str, function_name: str, arguments: dict[str, Any]
+    ) -> Any:
+        if function_name not in {
+            "get_my_organizations", "create_organization",
+            "create_service_request", "update_service_request_status",
+            "create_appointment", "cancel_appointment",
+        }:
+            raise ValueError("unsupported Supabase RPC")
+        return await self._request(
+            "POST", "/rest/v1/rpc/" + function_name,
+            access_token=access_token, json_body=arguments,
+        )
+
+    async def get_membership(
+        self, access_token: str, user_id: str, tenant_id: str
+    ) -> dict[str, Any]:
+        rows = await self.rest_select(
+            access_token, "memberships",
+            {"select": "role", "user_id": "eq." + user_id, "tenant_id": "eq." + tenant_id, "limit": "1"},
+        )
+        if not rows:
+            raise SupabaseAuthError("organization not found", 404)
+        return rows[0]
 
     async def list_organizations(self, access_token: str) -> list[dict[str, Any]]:
         result = await self._request(
