@@ -1201,12 +1201,9 @@ class ClientOneStore:
             raise ValueError("unsupported agent tool audit event")
         safe_summary: dict[str, Any] = {}
         for key, value in (summary or {}).items():
-            if key not in {"service_id", "slots_returned", "contact_linked", "contact_created"}:
+            if key not in {"slots_returned", "contact_linked", "contact_created"}:
                 continue
-            if key == "service_id":
-                if isinstance(value, str) and 0 < len(value) <= 64:
-                    safe_summary[key] = value
-            elif key == "slots_returned":
+            if key == "slots_returned":
                 if isinstance(value, int) and not isinstance(value, bool):
                     safe_summary[key] = max(0, min(value, 20))
             elif isinstance(value, bool):
