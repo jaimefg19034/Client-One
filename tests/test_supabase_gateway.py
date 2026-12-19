@@ -322,3 +322,28 @@ def test_internal_service_select_rejects_non_allowlisted_table():
 
     with pytest.raises(SupabaseNotConfigured):
         asyncio.run(run())
+
+
+def test_password_recovery_redirects_to_single_page_app_root():
+    seen = {}
+
+    def handler(request):
+        seen["url"] = str(request.url)
+        return httpx.Response(200, json={})
+
+    async def run():
+        client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+        gateway = SupabaseGateway(
+            SupabaseSettings(
+                "https://example.supabase.co",
+                "sb_publishable_" + "p" * 30,
+                app_url="https://example.github.io/Client-One",
+            ),
+            client,
+        )
+        await gateway.recover("user@example.com")
+        await client.aclose()
+
+    asyncio.run(run())
+    assert "redirect_to=https%3A%2F%2Fexample.github.io%2FClient-One" in seen["url"]
+    assert "/auth/reset-password" not in seen["url"]
