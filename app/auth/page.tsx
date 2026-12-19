@@ -90,6 +90,8 @@ export default function AuthPage() {
         if (cancelled) return;
         sessionStorage.removeItem('co_token');
         sessionStorage.removeItem('co_refresh');
+        sessionStorage.removeItem('co_expires_at');
+        sessionStorage.removeItem('co_tenant');
       })
       .finally(() => { if (!cancelled) setBooting(false); });
     return () => { cancelled = true; };
@@ -163,7 +165,7 @@ export default function AuthPage() {
         {mode === 'choose' ? <>
           <h2 id="auth-title">Elige tu empresa</h2><p className="auth-subtitle">Tu cuenta tiene acceso a varios espacios de trabajo.</p>
           <div className="auth-org-list">{organizations.map(org => <button key={org.id} className="auth-org-option" onClick={() => chooseOrganization(org)}><span><b>{org.name}</b><small>{org.role === 'owner' ? 'Propietario' : org.role}</small></span><ArrowRight size={17}/></button>)}</div>
-          <button className="auth-text-button" onClick={() => { sessionStorage.removeItem('co_token'); sessionStorage.removeItem('co_refresh'); setSession(null); setMode('login'); }}>Cerrar sesión</button>
+          <button className="auth-text-button" onClick={() => { sessionStorage.removeItem('co_token'); sessionStorage.removeItem('co_refresh'); sessionStorage.removeItem('co_expires_at'); sessionStorage.removeItem('co_tenant'); setSession(null); setMode('login'); }}>Cerrar sesión</button>
         </> : mode === 'organization' ? <>
           <h2 id="auth-title">Crea tu espacio</h2><p className="auth-subtitle">Tu cuenta está lista. Ahora configura la empresa que utilizará Client One.</p>
           <form onSubmit={handleSubmit} className="auth-form">
