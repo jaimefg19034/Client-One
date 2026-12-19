@@ -31,6 +31,20 @@ class FakeSupabase:
     async def sign_out(self, access_token):
         self.signed_out = access_token
 
+    async def update_password(self, access_token, password):
+        self.updated_password = password
+
+    async def sign_in(self, email, password):
+        if password != "current-password":
+            from app.supabase_gateway import SupabaseAuthError
+            raise SupabaseAuthError("invalid or expired authentication", 401)
+        return {
+            "access_token": "new-access-token",
+            "refresh_token": "new-refresh-token",
+            "expires_in": 3600,
+            "user": {"id": "user-1", "email": email},
+        }
+
     async def recover(self, email):
         self.recovered = email
 
@@ -125,3 +139,49 @@ def test_supabase_signup_and_password_validation(monkeypatch, tmp_path):
             "email": "not-an-email", "password": "correct-horse-battery-123"
         })
         assert invalid.status_code == 422
+
+
+
+def test_supabase_password_change_reauthenticates_and_rotates_session(monkeypatch, tmp_path):
+    setup_supabase(monkeypatch, tmp_path)
+    with TestClient(app) as client:
+        fake = FakeSupabase()
+        client.app.state.supabase = fake
+        response = client.put("/api/v2/auth/password", headers={
+            "Authorization": "Bearer supabase-access-token"
+        }, json={
+            "current_password": "current-password",
+            "new_password": "a-new-password-with-more-than-12",
+        })
+        assert response.status_code == 200
+        assert response.json()["access_token"] == "new-access-token"
+        assert response.json()["refresh_token"] == "new-refresh-token"
+        assert fake.updated_password == "a-new-password-with-more-than-12"
+        assert fake.signed_out == "supabase-access-token"
+
+
+def test_supabase_password_change_rejects_wrong_current_password(monkeypatch, tmp_path):
+    setup_supabase(monkeypatch, tmp_path)
+    with TestClient(app) as client:
+        fake = FakeSupabase()
+        client.app.state.supabase = fake
+        response = client.put("/api/v2/auth/password", headers={
+            "Authorization": "Bearer supabase-access-token"
+        }, json={
+            "current_password": "wrong-password",
+            "new_password": "a-new-password-with-more-than-12",
+        })
+        assert response.status_code == 401
+        assert "contraseña actual" in response.json()["detail"]
+
+
+def test_supabase_recovery_password_endpoint_uses_recovery_session(monkeypatch, tmp_path):
+    setup_supabase(monkeypatch, tmp_path)
+    with TestClient(app) as client:
+        fake = FakeSupabase()
+        client.app.state.supabase = fake
+        response = client.put("/api/v2/auth/password/recovery", headers={
+            "Authorization": "Bearer supabase-access-token"
+        }, json={"new_password": "a-new-password-with-more-than-12"})
+        assert response.status_code == 200
+        assert fake.updated_password == "a-new-password-with-more-than-12"
