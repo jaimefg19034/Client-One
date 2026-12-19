@@ -73,6 +73,14 @@ SUPABASE_SECRET_KEY=sb_secret_...
 
 La publishable key no es una clave secreta. La secret key es obligatoria para sesiones LiveKit persistidas en Supabase, webhooks, herramientas Builder, informes de llamada y el worker outbox. Nunca configurar `SUPABASE_SECRET_KEY` en el frontend ni en variables `NEXT_PUBLIC_*`.
 
+## Comprobación de disponibilidad
+
+- `GET /health` es un chequeo de vida del proceso y no confirma conectividad con la base de datos.
+- `GET /health/ready` comprueba el almacenamiento local legacy y, cuando Supabase está configurado, consulta el endpoint REST de Supabase antes de devolver `status: ready`.
+- Si Supabase no responde, la API devuelve HTTP 503; no declara el backend listo basándose únicamente en que FastAPI esté arrancado.
+- La respuesta identifica el proveedor configurado y confirma por separado el almacenamiento legacy. No expone URLs internas, claves ni cuerpos de error del proveedor.
+- La comprobación de la pantalla de acceso usa este endpoint; una respuesta correcta confirma conectividad básica, no sustituye pruebas de autenticación, RLS o aislamiento entre empresas.
+
 ## Autenticación v2
 
 - `app/supabase_gateway.py` implementa llamadas asíncronas a Supabase Auth y PostgREST.
