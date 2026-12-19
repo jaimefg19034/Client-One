@@ -499,6 +499,7 @@ def test_builder_context_and_request_tools_use_supabase_not_sqlite(monkeypatch, 
 
         request = client.post("/internal/v1/livekit/builder/requests", headers=headers, json={
             "category": "Reparación", "description": "Revisar equipo", "urgency": "normal",
+            "caller_authorized": True,
         })
         assert request.status_code == 201
         rpc = [call for call in fake.calls if call[0] == "service_rpc" and call[1] == "client_one_livekit_create_request"][-1]
@@ -518,7 +519,7 @@ def test_builder_appointment_and_report_are_tenant_room_bound(monkeypatch, tmp_p
         appointment = client.post("/internal/v1/livekit/builder/appointments", headers=headers, json={
             "service_id": "00000000-0000-4000-8000-000000000101",
             "starts_at": "2030-01-02T10:00:00+01:00",
-            "notes": "Avisar antes",
+            "caller_confirmed": True, "notes": "Avisar antes",
         })
         assert appointment.status_code == 201
         rpc = [call for call in fake.calls if call[0] == "service_rpc" and call[1] == "client_one_livekit_create_appointment"][-1]
