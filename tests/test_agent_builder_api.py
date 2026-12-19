@@ -660,3 +660,31 @@ def test_builder_tool_input_failure_is_audited_without_storing_caller_input(monk
         assert failures[0]["status"] == "invalid_input"
         assert failures[0]["description"] == {}
         assert "123" not in str(failures[0])
+
+
+def test_builder_call_report_redacts_contact_identity_fields(monkeypatch, tmp_path):
+    monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "builder-report-redaction.sqlite3"))
+    monkeypatch.setenv("CLIENT_ONE_AGENT_BUILDER_SECRET", SECRET)
+    with TestClient(app) as client:
+        tenant_id, call = setup_room(app.state.store)
+        response = client.post(
+            "/internal/v1/livekit/builder/report",
+            headers=builder_headers(),
+            json={
+                "job_id": "job-redaction-001",
+                "room": "builder-room-123",
+                "summary": "Llamar a +34 600 111 222 o ana@example.com.",
+                "results": {
+                    "caller": {"name": "Ana", "phone": "+34600111222"},
+                    "phone_number": "+34600111222",
+                    "intent": "maintenance",
+                    "requested_time": "mañana",
+                },
+            },
+        )
+        assert response.status_code == 200
+        saved = app.state.store.get_call(tenant_id, call["id"])
+        assert "ana@example.com" not in saved["summary"]
+        assert "+34 600 111 222" not in saved["summary"]
+        assert saved["agent_results"] == {"intent": "maintenance", "requested_time": "mañana"}
+        assert app.state.store.list_contacts(tenant_id) == []
