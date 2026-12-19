@@ -316,6 +316,8 @@ class ClientOneStore:
             call_columns = {row["name"] for row in db.execute("PRAGMA table_info(calls)").fetchall()}
             call_migrations = {
                 "agent_job_id": "TEXT",
+                "agent_job_status": "TEXT",
+                "agent_job_state_updated_at": "INTEGER",
                 "agent_results_json": "TEXT",
                 "contact_id": "TEXT",
             }
@@ -1942,7 +1944,9 @@ class ClientOneStore:
         return True
 
     def process_livekit_webhook(
-        self, *, event_id: str, event_type: str, room_name: str | None
+        self, *, event_id: str, event_type: str, room_name: str | None,
+        job_id: str | None = None, job_status: str | None = None,
+        job_state_updated_at: int | None = None,
     ) -> dict[str, Any]:
         """Record one verified webhook and apply supported call effects once."""
         clean_event_id = event_id.strip()
@@ -1952,6 +1956,17 @@ class ClientOneStore:
         if not clean_type or len(clean_type) > 80:
             raise ValueError("invalid LiveKit event type")
         clean_room = room_name.strip() if room_name else None
+        clean_job_id = job_id.strip() if isinstance(job_id, str) else None
+        if clean_job_id is not None and (not clean_job_id or len(clean_job_id) > 160):
+            raise ValueError("invalid LiveKit job id")
+        if job_status not in {None, "pending", "running", "ended"}:
+            raise ValueError("invalid LiveKit job status")
+        if job_state_updated_at is not None and (
+            isinstance(job_state_updated_at, bool)
+            or not isinstance(job_state_updated_at, int)
+            or job_state_updated_at < 0
+        ):
+            raise ValueError("invalid LiveKit job state timestamp")
         now = _now()
         with self._connect() as db:
             # Serialize the receipt lookup + insert so concurrent retries cannot
@@ -1988,6 +2003,30 @@ class ClientOneStore:
                 processing_status = "unknown_room" if clean_room else "ignored"
             else:
                 processing_status = "processed"
+                if (
+                    clean_type in {"agent_job_pending", "agent_job_started", "agent_job_ended"}
+                    and clean_job_id is not None
+                    and job_status is not None
+                    and job_state_updated_at is not None
+                ):
+                    # Job events can arrive out of order. LiveKit documents
+                    # job.state.updated_at as the ordering key; never let an
+                    # older retry overwrite a newer state.
+                    db.execute(
+                        """UPDATE calls
+                           SET agent_job_id=COALESCE(agent_job_id, ?),
+                               agent_job_status=?,
+                               agent_job_state_updated_at=?
+                           WHERE id=? AND tenant_id=?
+                             AND (agent_job_id IS NULL OR agent_job_id=?)
+                             AND (agent_job_state_updated_at IS NULL
+                                  OR agent_job_state_updated_at < ?)""",
+                        (
+                            clean_job_id, job_status, job_state_updated_at,
+                            binding["call_id"], binding["tenant_id"],
+                            clean_job_id, job_state_updated_at,
+                        ),
+                    )
                 if clean_type == "room_finished":
                     updated = db.execute(
                         """UPDATE calls
