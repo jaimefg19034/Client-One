@@ -554,6 +554,7 @@ async def apply_response_security_headers(request: Request, call_next):
     path = request.url.path
     if (
         path.startswith("/api/v1/")
+        or path.startswith("/api/v2/")
         or path.startswith("/internal/")
         or path == "/webhooks/livekit"
     ):
