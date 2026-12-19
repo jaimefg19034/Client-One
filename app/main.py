@@ -669,13 +669,19 @@ async def handle_request_validation_error(request: Request, exc: RequestValidati
                 "report": "call_report",
                 "context": "business_context",
             }.get(suffix, "builder_tool")
-            try:
-                await _record_supabase_agent_tool_event(
-                    request, room_name, tool_name=tool_name,
+            if getattr(request.app.state, "supabase", None) is None:
+                _record_agent_tool_audit(
+                    request.app.state.store, room_name, tool_name=tool_name,
                     outcome="invalid_input", summary={},
                 )
-            except Exception:
-                pass
+            else:
+                try:
+                    await _record_supabase_agent_tool_event(
+                        request, room_name, tool_name=tool_name,
+                        outcome="invalid_input", summary={},
+                    )
+                except Exception:
+                    pass
     safe_errors = [
         {"loc": list(error.get("loc", ())), "msg": str(error.get("msg", "invalid input")),
          "type": str(error.get("type", "value_error"))}
