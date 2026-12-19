@@ -119,7 +119,12 @@ class SupabaseGateway:
                 elif response.status_code == 404:
                     message = "database resource not found"
                 elif response.status_code == 409:
-                    message = "database conflict or unavailable time slot"
+                    if path.endswith("/rpc/create_organization"):
+                        message = "company identifier already exists"
+                    elif path.endswith("/rpc/create_appointment") or path.endswith("/rpc/reschedule_appointment"):
+                        message = "time slot is no longer available"
+                    else:
+                        message = "database conflict"
                 elif response.status_code == 429:
                     message = "database request rate limit reached"
                 else:
