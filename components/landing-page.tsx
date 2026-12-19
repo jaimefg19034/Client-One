@@ -32,10 +32,9 @@ function Reveal({ children, className = '' }: { children: ReactNode; className?:
 }
 
 function FeatureCard({ icon: Icon, eyebrow, title, copy, className = '', visual }: { icon: LucideIcon; eyebrow: string; title: string; copy: string; className?: string; visual?: React.ReactNode }) {
-  const [spot, setSpot] = useState({ x: '50%', y: '50%' });
   return (
-    <article className={`feature-card ${className}`} style={{ '--mx': spot.x, '--my': spot.y } as CSSProperties}
-      onPointerMove={event => { const r = event.currentTarget.getBoundingClientRect(); setSpot({ x: `${event.clientX-r.left}px`, y: `${event.clientY-r.top}px` }); }}>
+    <article className={`feature-card ${className}`} style={{ '--mx': '50%', '--my': '50%' } as CSSProperties}
+      onPointerMove={event => { if (event.pointerType === 'touch') return; const r = event.currentTarget.getBoundingClientRect(); event.currentTarget.style.setProperty('--mx', `${event.clientX-r.left}px`); event.currentTarget.style.setProperty('--my', `${event.clientY-r.top}px`); }}>
       <div className="feature-icon"><Icon size={18} /></div>
       <div className="eyebrow" style={{ marginTop: 21, fontSize: 7 }}>{eyebrow}</div>
       <h3>{title}</h3><p>{copy}</p>{visual}
@@ -52,24 +51,24 @@ function Metrics() {
 }
 
 function DemoTerminal() {
-  const [input, setInput] = useState('Necesito una revisión del aire acondicionado esta semana.');
+  const [input, setInput] = useState('Quiero pedir una cita para revisar un equipo esta semana.');
   const [messages, setMessages] = useState([{ role: 'system', text: 'Hola. Soy Alex, la recepción de Client One. ¿En qué puedo ayudarte?' }]);
   const [busy, setBusy] = useState(false);
   const submit = (event: FormEvent) => {
     event.preventDefault();
     const text = input.trim();
     if (!text || busy) return;
-    setMessages(current => [...current, { role: 'user', text }]);
+    setMessages(current => [...current, { role: 'user', text }].slice(-12));
     setInput('');
     setBusy(true);
     window.setTimeout(() => {
       const normalized = text.toLowerCase();
-      let answer = 'Perfecto. Puedo recoger tus datos y preparar una solicitud para que el equipo de la empresa continúe contigo. ¿Me dices tu nombre y un teléfono de contacto?';
-      if (/cita|agenda|hora|mañana|tarde|disponib/.test(normalized)) answer = 'Puedo consultar la disponibilidad real de la agenda conectada. Para avanzar, dime qué servicio necesitas y en qué zona.';
+      let answer = 'Puedo ayudarte a preparar la solicitud. En una instalación conectada, la recepción recogería los datos necesarios con tu permiso para que el equipo pueda continuar. ¿Qué servicio necesitas?';
+      if (/cita|agenda|hora|mañana|tarde|disponib/.test(normalized)) answer = 'En una instalación conectada, la recepción puede consultar la agenda y ofrecer huecos reales. Esta demostración no consulta calendarios. ¿Qué servicio necesitas?';
       else if (/avería|averia|urgente|roto|no funciona|fuga/.test(normalized)) answer = 'Entiendo. Voy a recoger los detalles para que el equipo valore la incidencia. ¿Qué equipo está dando problemas y desde cuándo?';
       else if (/precio|presupuesto|coste|cuánto|cuanto/.test(normalized)) answer = 'Puedo registrar tu consulta de presupuesto y los datos necesarios para que la empresa te responda con información confirmada. ¿Qué servicio te interesa?';
       else if (/horario|abierto|cerrado/.test(normalized)) answer = 'La recepción puede responder con el horario configurado por la empresa y adaptar el mensaje a si está abierta o fuera de horario.';
-      setMessages(current => [...current, { role: 'assistant', text: answer }]);
+      setMessages(current => [...current, { role: 'assistant', text: answer }].slice(-12));
       setBusy(false);
     }, 650);
   };
