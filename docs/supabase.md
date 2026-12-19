@@ -66,9 +66,12 @@ SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
 CLIENT_ONE_PUBLIC_SIGNUP_ENABLED=false
 CLIENT_ONE_APP_URL=https://jaimefg19034.github.io/Client-One
 CLIENT_ONE_CORS_ORIGINS=https://jaimefg19034.github.io
+
+# Solo si se ejecuta el worker PostgreSQL, en un entorno backend aislado:
+SUPABASE_SECRET_KEY=sb_secret_...
 ```
 
-La publishable key no es una clave secreta y se mantiene solo en el backend para este flujo. No configurar una secret/service-role key en el frontend. El proyecto no necesita una clave service-role para las operaciones v2 actuales.
+La publishable key no es una clave secreta y se mantiene solo en el backend para este flujo. La secret key es opcional para la API normal; solo la necesita el worker de outbox. Nunca configurar `SUPABASE_SECRET_KEY` en el frontend ni en variables `NEXT_PUBLIC_*`.
 
 ## Autenticación v2
 
