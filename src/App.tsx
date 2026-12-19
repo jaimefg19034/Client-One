@@ -344,16 +344,16 @@ function App() {
       <div className="brand-row">
         <div className="brand-mark"><AudioLines size={19} strokeWidth={2.2}/></div>
         {!collapsed && <div className="brand-word">client<span>one</span><small>OPERATIONS PLATFORM</small></div>}
-        <button className="icon-button sidebar-toggle" onClick={() => setCollapsed(!collapsed)} aria-label={collapsed ? 'Expandir menú' : 'Contraer menú'} aria-expanded={!collapsed}>{collapsed ? <PanelLeftOpen size={17}/> : <PanelLeftClose size={17}/>}</button>
+        <button className="icon-button sidebar-toggle" onClick={() => setCollapsed(!collapsed)} aria-label={collapsed ? 'Expandir menú' : 'Contraer menú'} aria-expanded={!collapsed} aria-controls="primary-navigation">{collapsed ? <PanelLeftOpen size={17}/> : <PanelLeftClose size={17}/>}</button>
       </div>
-      <button className="workspace-switch" onClick={() => changePage('settings')} title="Abrir configuración de empresa">
+      <button className="workspace-switch" onClick={() => changePage('settings')} title="Abrir configuración de empresa" aria-label={`Empresa activa: ${companyName}. Abrir configuración`}>
         <div className="workspace-avatar"><Building2 size={16}/></div>
         {!collapsed && <><span><b>{companyName}</b><small>Empresa activa · Configuración</small></span></>}
       </button>
-      <nav className="nav-scroll" aria-label="Navegación principal">
+      <nav className="nav-scroll" id="primary-navigation" aria-label="Navegación principal">
         {navigation.map(group => <div className="nav-group" key={group.group}>
           {!collapsed && <div className="nav-caption">{group.group}</div>}
-          {group.items.map(item => <button key={item.id} className={'nav-item ' + (page === item.id ? 'active' : '')} onClick={() => changePage(item.id)} title={collapsed ? item.label : undefined} aria-current={page === item.id ? 'page' : undefined}>
+          {group.items.map(item => <button key={item.id} className={'nav-item ' + (page === item.id ? 'active' : '')} onClick={() => changePage(item.id)} title={collapsed ? item.label : undefined} aria-label={collapsed ? item.label : undefined} aria-current={page === item.id ? 'page' : undefined}>
             <item.icon size={18}/>{!collapsed && <><span>{item.label}</span>{item.hint && <em>{item.hint}</em>}{item.id === 'requests' && activeRequests > 0 && <i>{activeRequests}</i>}</>}
           </button>)}
         </div>)}
@@ -363,7 +363,7 @@ function App() {
           <span className="status-light"/>{!collapsed && <span><b>{connected ? 'API conectada' : 'Modo demostración'}</b><small>{connected ? 'Datos sincronizados' : 'Datos ilustrativos'}</small></span>}
           {!collapsed && <button className="tiny-icon" onClick={() => connected ? void loadData() : setModal('connect')} aria-label="Conectar o sincronizar">{connected ? <RefreshCw size={14}/> : <ArrowUpRight size={14}/>}</button>}
         </div>
-        <button className="profile-button" onClick={() => changePage('settings')}>
+        <button className="profile-button" onClick={() => changePage('settings')} aria-label="Abrir configuración de cuenta">
           <div className="profile-avatar">CO</div>{!collapsed && <><span><b>Administrador</b><small>Cuenta de empresa</small></span><MoreHorizontal size={17}/></>}
         </button>
       </div>
