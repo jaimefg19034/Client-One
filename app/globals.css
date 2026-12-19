@@ -415,7 +415,7 @@ img,svg,video,canvas{max-width:100%}
 
 
 /* Anchor positions are calculated at click time from the actual fixed nav height. */
-.landing-shell .section-heading[id]{scroll-margin-top:0!important}
+.landing-shell .section-heading[id]{scroll-margin-top:0!important;margin-top:0!important}
 .landing-shell #inicio{scroll-margin-top:0!important}
 @media(max-width:640px){
   .landing-nav-wrap{z-index:60}
