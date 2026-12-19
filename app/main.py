@@ -441,6 +441,30 @@ app.add_middleware(
 )
 
 
+@app.middleware("http")
+async def apply_response_security_headers(request: Request, call_next):
+    """Apply conservative browser security headers and prevent private API caching."""
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    response.headers.setdefault("Permissions-Policy", "camera=(), geolocation=()")
+    response.headers.setdefault("Cross-Origin-Opener-Policy", "same-origin")
+
+    # Authenticated business data, internal agent endpoints and signed webhook
+    # responses must never be stored by shared or browser caches.
+    path = request.url.path
+    if (
+        path.startswith("/api/v1/")
+        or path.startswith("/internal/")
+        or path == "/webhooks/livekit"
+    ):
+        response.headers["Cache-Control"] = "no-store, private"
+        response.headers["Pragma"] = "no-cache"
+        response.headers["Vary"] = "Authorization, Origin"
+    return response
+
+
 async def verify_agent_internal_request(request: Request) -> None:
     """Authenticate worker calls with HMAC, timestamp and a one-time nonce."""
     secret = os.getenv("CLIENT_ONE_AGENT_SHARED_SECRET", "")
