@@ -1044,9 +1044,11 @@ async def receive_builder_call_report(
             raise ValueError("call report end precedes start")
     except ValueError as exc:
         raise HTTPException(status_code=422, detail="invalid call report timestamps") from exc
+    safe_summary = _redact_agent_report_summary(payload.summary)
+    safe_results = _sanitize_agent_report_results(payload.results)
     result = await _livekit_admin_rpc(request, "client_one_livekit_record_report", {
         "p_room_name": room_name, "p_job_id": payload.job_id,
-        "p_summary": payload.summary, "p_results": payload.results,
+        "p_summary": safe_summary, "p_results": safe_results,
         "p_started_at": started_at.astimezone(timezone.utc).isoformat(),
         "p_ended_at": ended_at.astimezone(timezone.utc).isoformat(),
     })
@@ -1202,6 +1204,53 @@ def _supabase_gateway(request: Request) -> SupabaseGateway:
     if gateway is None:
         raise HTTPException(status_code=503, detail="Supabase authentication is not configured")
     return gateway
+
+
+_AGENT_REPORT_PRIVATE_KEYS = {
+    "caller", "contact", "customer", "person", "personal_data", "phone", "mobile",
+    "email", "address", "full_name", "first_name", "last_name", "dni", "document_number",
+}
+
+
+def _sanitize_agent_report_results(value: Any, *, depth: int = 0) -> Any:
+    """Remove caller/contact identity fields before persisting model-generated reports."""
+    if depth > 8:
+        return None
+    if isinstance(value, dict):
+        clean: dict[str, Any] = {}
+        for key, item in value.items():
+            normalized = str(key).strip().lower().replace("-", "_")
+            if normalized in _AGENT_REPORT_PRIVATE_KEYS:
+                continue
+            safe = _sanitize_agent_report_results(item, depth=depth + 1)
+            if safe is not None:
+                clean[str(key)[:80]] = safe
+        return clean
+    if isinstance(value, list):
+        return [
+            safe for item in value[:100]
+            if (safe := _sanitize_agent_report_results(item, depth=depth + 1)) is not None
+        ]
+    if isinstance(value, str):
+        return value[:1000]
+    if value is None or isinstance(value, (bool, int, float)):
+        return value
+    return None
+
+
+def _redact_agent_report_summary(value: str | None) -> str | None:
+    if value is None:
+        return None
+    summary = value[:2000]
+    summary = re.sub(
+        r"(?i)\\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}\\b",
+        "[dato privado]", summary,
+    )
+    summary = re.sub(
+        r"(?<!\\w)(?:\\+?\\d[\\d\\s().-]{6,}\\d)(?!\\w)",
+        "[dato privado]", summary,
+    )
+    return summary
 
 
 class LegacyLiveKitAdapter:
