@@ -32,7 +32,7 @@ The primary Builder agent `Alex` has been updated to a reusable, Spanish-first r
 - TTS: `cartesia/sonic-3.6`, language `es-ES`, the previously tested Spanish voice ID is retained.
 - Noise cancellation: `krisp-bvc-telephony`.
 - Expressive speech and greeting interruption enabled.
-- Company identity, assistant name, sector, services, hours, service area, booking/contact policies and special instructions are metadata variables, not hardcoded ClimaNova details.
+- Company identity, assistant name, sector, services, hours, service area, booking/contact policies and special instructions are metadata variables, not hardcoded ClimaNova details. The default company and service values are neutral placeholders ("Empresa de demostración" and "Empresa de servicios") and explicitly indicate when hours, services or service area are not configured.
 
 The metadata keys are `company`, `assistant_name`, `business_type`, `services`, `business_hours`, `service_area`, `booking_policy`, `contact_policy` and `special_instructions`. Dispatch must provide the current tenant's values. Defaults deliberately say that information is not configured rather than inventing company facts.
 
