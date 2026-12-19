@@ -2,6 +2,24 @@
 
 The API is an early development surface, not a production-ready public service. Run it locally with `uvicorn app.main:app --reload` and inspect the generated OpenAPI document at `/docs`. Responses include browser security headers. Private `/api/v1/*`, internal agent and webhook responses are marked `Cache-Control: no-store, private` so authenticated business data is not retained by browser or intermediary caches.
 
+## Supabase Auth and onboarding (v2)
+
+These routes use `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`. Supabase Auth verifies credentials and access tokens; the API never trusts a user ID, role, or tenant ID from request JSON. Signup is disabled by default and requires `CLIENT_ONE_PUBLIC_SIGNUP_ENABLED=true`. Confirmation and recovery redirects use `CLIENT_ONE_APP_URL` when configured. Public auth endpoints are rate-limited with the current local limiter; production must use a shared limiter before horizontal scaling.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| POST | `/api/v2/auth/signup` | Create an Auth identity and request email confirmation; no tenant or pre-confirmation session is created |
+| POST | `/api/v2/auth/login` | Verify credentials through Supabase Auth and return access/refresh tokens |
+| POST | `/api/v2/auth/refresh` | Rotate a Supabase session |
+| POST | `/api/v2/auth/logout` | Revoke the current Supabase session |
+| POST | `/api/v2/auth/recover` | Request password recovery without disclosing whether an email exists |
+| PUT | `/api/v2/auth/password` | Change password for a verified bearer session |
+| GET | `/api/v2/me` | Verify the Supabase user and return their organizations |
+| GET | `/api/v2/organizations` | List organizations from an RLS-protected PostgreSQL RPC |
+| POST | `/api/v2/organizations` | Atomically create organization, owner membership and business profile using an invoker-rights RPC |
+
+The v2 identity endpoints are a separate Supabase-backed foundation. Existing `/api/v1/*` business endpoints still use the SQLite development store and legacy session tokens. **Do not pass a Supabase token to `/api/v1/*` or treat a v2 organization as usable in the v1 dashboard yet.** The next migration step is the tenant-scoped PostgreSQL repository and business API cutover; no dual-write/shadow tenant is used.
+
 ## Public system routes
 
 | Method | Path | Purpose |
