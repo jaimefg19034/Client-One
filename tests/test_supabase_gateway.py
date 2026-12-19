@@ -203,3 +203,69 @@ def test_email_validator_rejects_bad_addresses():
     assert not valid_email("no-at-symbol")
     assert not valid_email("person..double@example.com")
     assert not valid_email("person@example")
+
+
+def test_server_only_rpc_uses_secret_key_only_in_apikey_header():
+    seen = {}
+
+    def handler(request):
+        seen["authorization"] = request.headers.get("authorization")
+        seen["apikey"] = request.headers.get("apikey")
+        seen["url"] = str(request.url)
+        seen["body"] = request.read().decode()
+        return httpx.Response(200, json={"call_id": "call-1", "room_name": "room-1"})
+
+    async def run():
+        client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+        gateway = SupabaseGateway(
+            SupabaseSettings(
+                "https://example.supabase.co",
+                "sb_publishable_" + "p" * 30,
+                secret_key="sb_secret_" + "s" * 40,
+            ),
+            client,
+        )
+        result = await gateway.service_rpc(
+            "client_one_livekit_create_call",
+            {"p_tenant_id": "tenant-1", "p_room_name": "room-1"},
+        )
+        await client.aclose()
+        return result
+
+    result = asyncio.run(run())
+    assert result["call_id"] == "call-1"
+    assert seen["url"].endswith("/rest/v1/rpc/client_one_livekit_create_call")
+    assert seen["apikey"].startswith("sb_secret_")
+    assert seen["authorization"] is None
+    assert '"p_room_name":"room-1"' in seen["body"]
+
+
+def test_server_only_rpc_fails_closed_without_secret_key():
+    async def run():
+        client = httpx.AsyncClient(transport=httpx.MockTransport(
+            lambda request: httpx.Response(200, json={})
+        ))
+        gateway = SupabaseGateway(
+            SupabaseSettings("https://example.supabase.co", "sb_publishable_" + "p" * 30),
+            client,
+        )
+        try:
+            await gateway.service_rpc("client_one_livekit_get_context", {"p_room_name": "x"})
+        finally:
+            await client.aclose()
+
+    with pytest.raises(SupabaseNotConfigured):
+        asyncio.run(run())
+
+
+def test_settings_accept_optional_server_secret_but_reject_wrong_key_type(monkeypatch):
+    monkeypatch.setenv("SUPABASE_URL", "https://example.supabase.co")
+    monkeypatch.setenv("SUPABASE_PUBLISHABLE_KEY", "sb_publishable_" + "p" * 30)
+    monkeypatch.setenv("SUPABASE_SECRET_KEY", "sb_secret_" + "s" * 40)
+    settings = SupabaseSettings.from_env()
+    assert settings is not None
+    assert settings.secret_key == "sb_secret_" + "s" * 40
+
+    monkeypatch.setenv("SUPABASE_SECRET_KEY", "sb_publishable_" + "p" * 30)
+    with pytest.raises(SupabaseNotConfigured):
+        SupabaseSettings.from_env()
