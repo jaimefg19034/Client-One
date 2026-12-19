@@ -154,7 +154,7 @@ export default function LandingPage() {
 
       <section className="section" id="demo">
         <div className="landing-container demo-layout">
-          <div><Reveal><div className="section-kicker">03 <span>/</span> PRUÉBALO EN PRIMERA PERSONA</div><h2 className="section-heading">Una recepción<br/><em>que ya está en marcha.</em></h2><p className="section-intro">Escribe una consulta como lo haría un cliente. Descubre cómo una recepción inteligente puede conducir la conversación hacia el siguiente paso.</p></Reveal>
+          <div><Reveal><div className="section-kicker">03 <span>/</span> PRUÉBALO EN PRIMERA PERSONA</div><h2 className="section-heading">Una recepción<br/><em>que puedes explorar.</em></h2><p className="section-intro">Escribe una consulta como lo haría un cliente. Descubre cómo una recepción inteligente puede conducir la conversación hacia el siguiente paso.</p></Reveal>
             <div className="demo-points"><div className="demo-point"><span><PhoneCall size={13}/></span><div><b>Conversación orientada al cliente</b><p>Respuestas breves y preguntas que ayudan a avanzar.</p></div></div><div className="demo-point"><span><Zap size={13}/></span><div><b>Comprensión de la intención</b><p>Identifica citas, incidencias y consultas comerciales.</p></div></div><div className="demo-point"><span><ShieldCheck size={13}/></span><div><b>Sin acciones ficticias</b><p>Esta demo es simulada; las operaciones reales requieren conexión con el backend.</p></div></div></div>
           </div>
           <Reveal><DemoTerminal/></Reveal>
