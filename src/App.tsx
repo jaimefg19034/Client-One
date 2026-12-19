@@ -177,6 +177,7 @@ function App() {
   const [contacts, setContacts] = useState<RecordItem[]>(demoContacts);
   const [services, setServices] = useState<RecordItem[]>(demoServices);
   const [appointments, setAppointments] = useState<RecordItem[]>(demoAppointments);
+  const [automationEvents, setAutomationEvents] = useState<RecordItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
@@ -230,7 +231,7 @@ function App() {
     if (!silent) { setLoading(true); setError(''); }
     try {
       const requestOptions = { signal: controller.signal };
-      const [me, p, c, r, co, s, a, livekit] = await Promise.all([
+      const [me, p, c, r, co, s, a, automation, livekit] = await Promise.all([
         api<any>(config, '/api/v2/me', requestOptions),
         api<any>(config, path('/profile'), requestOptions),
         api<any>(config, path('/calls'), requestOptions),
@@ -238,12 +239,13 @@ function App() {
         api<any>(config, path('/contacts'), requestOptions),
         api<any>(config, path('/services?active_only=false'), requestOptions),
         api<any>(config, path('/appointments'), requestOptions),
+        api<any>(config, path('/automation-events?limit=50'), requestOptions),
         api<any>(config, path('/integrations/livekit'), requestOptions)
       ]);
       if (controller.signal.aborted) return false;
       setProfile(p?.profile ?? p ?? {});
       setLivekitStatus(livekit ?? {});
-      setCalls(rows(c)); setRequests(rows(r)); setContacts(rows(co)); setServices(rows(s)); setAppointments(rows(a));
+      setCalls(rows(c)); setRequests(rows(r)); setContacts(rows(co)); setServices(rows(s)); setAppointments(rows(a)); setAutomationEvents(rows(automation));
       setConnected(true);
       const activeToken = sessionStorage.getItem('co_token') || config.token;
       sessionStorage.setItem('co_token', activeToken);
@@ -311,7 +313,7 @@ function App() {
     setConfig({ ...config, token: '', tenantId: '' });
     setConnected(false); setLoading(false); setError(''); setProfile({});
     setCalls(demoCalls); setRequests(demoRequests); setContacts(demoContacts);
-    setServices(demoServices); setAppointments(demoAppointments);
+    setServices(demoServices); setAppointments(demoAppointments); setAutomationEvents([]);
     setPage('overview'); setQuery(''); setModal(null); setDraft({});
     notify('Sesión desconectada. Los datos de la empresa se han retirado de esta vista.');
   };
@@ -653,9 +655,11 @@ function Services({items,onCreate,onEdit,onToggle,connected}:{items:RecordItem[]
 function Team({connected}:{connected:boolean}) {
   return <><PageHeading eyebrow="EMPRESA / CAPACIDAD" title="Equipo y recursos" description="Prepara la capacidad operativa que hay detrás de cada cita."/><div className="feature-banner"><div className="feature-banner-icon"><Users size={22}/></div><div><span className="eyebrow">GESTIÓN DE RECURSOS</span><h2>Un equipo coordinado, no solo un calendario.</h2><p>El motor de reservas ya contempla asignación de recursos elegibles y evita solapamientos. Esta pantalla de administración individual todavía está pendiente de conectar.</p></div></div><div className="feature-grid"><div className="feature-card"><div className="feature-card-icon"><CalendarDays size={19}/></div><b>Disponibilidad por técnico</b><p>Horarios individuales, ausencias, vacaciones y excepciones.</p><span className="roadmap-label">SIGUIENTE FASE</span></div><div className="feature-card"><div className="feature-card-icon"><ShieldCheck size={19}/></div><b>Habilidades y permisos</b><p>Asignación por especialidad y tipo de servicio.</p><span className="roadmap-label">PLANIFICADO</span></div><div className="feature-card"><div className="feature-card-icon"><BriefcaseBusiness size={19}/></div><b>Recursos compartidos</b><p>Vehículos, salas y equipos con reglas de capacidad.</p><span className="roadmap-label">PLANIFICADO</span></div></div><div className="inline-note"><AlertCircle size={15}/> {connected?'La API dispone de asignación automática al reservar; todavía no hay una API de administración de recursos conectada a esta pantalla.':'Los elementos mostrados son capacidades previstas, no registros operativos.'}</div></>;
 }
-function Automations({connected}:{connected:boolean}) {
+function Automations({connected,events}:{connected:boolean;events:RecordItem[]}) {
   const items=[['Solicitud creada','service_request.created','Envía la nueva solicitud al sistema de operaciones.'],['Cita confirmada','appointment.created','Notifica al equipo cuando se reserva una visita.'],['Cita modificada','appointment.rescheduled','Mantiene sincronizada la planificación.'],['Llamada finalizada','call.completed','Distribuye el resultado de la conversación.']];
-  return <><PageHeading eyebrow="INTELIGENCIA / FLUJOS" title="Automatizaciones" description="Conecta los eventos de recepción con las herramientas que utiliza tu empresa."/><div className="automation-summary"><div><Workflow size={19}/><span><b>Motor de eventos</b><small>Outbox transaccional con reintentos y protección frente a duplicados.</small></span></div><Status value="waiting"/></div><div className="automation-list">{items.map((x,i)=><div className="automation-row" key={x[1]}><div className="automation-number">0{i+1}</div><div className="automation-content"><b>{x[0]}</b><code>{x[1]}</code><p>{x[2]}</p></div><span className="automation-type">EVENTO</span></div>)}</div><div className="feature-banner compact"><div className="feature-banner-icon"><Zap size={20}/></div><div><b>Conectores externos</b><p>El backend ya dispone de una outbox y un worker webhook firmado. Aún no se ha conectado una instancia real de n8n ni otros destinos.</p></div></div><div className="inline-note"><ShieldCheck size={15}/> {connected?'La entrega de eventos depende de la configuración del worker y su webhook.':'Vista informativa; no se están enviando eventos desde este modo.'}</div></>;
+  const statusLabel=(value:string)=>value==='delivered'?'Entregado':value==='processing'?'Procesando':value==='failed'?'Fallido':'Pendiente';
+  const dateLabel=(value:string)=>{const date=new Date(value);return Number.isNaN(date.getTime())?'—':date.toLocaleString('es-ES',{dateStyle:'short',timeStyle:'short'});};
+  return <><PageHeading eyebrow="INTELIGENCIA / FLUJOS" title="Automatizaciones" description="Conecta los eventos de recepción con las herramientas que utiliza tu empresa."/><div className="automation-summary"><div><Workflow size={19}/><span><b>Motor de eventos</b><small>Outbox transaccional con reintentos, leases y protección frente a duplicados.</small></span></div><Status value="waiting"/></div><div className="automation-list">{items.map((x,i)=><div className="automation-row" key={x[1]}><div className="automation-number">0{i+1}</div><div className="automation-content"><b>{x[0]}</b><code>{x[1]}</code><p>{x[2]}</p></div><span className="automation-type">EVENTO</span></div>)}</div><section className="automation-history"><div className="automation-history-heading"><div><span className="eyebrow">REGISTRO</span><h3>Actividad reciente</h3></div><span className="automation-history-count">{events.length}</span></div>{!connected?<div className="empty-state">Conecta tu espacio de trabajo para consultar el historial real de eventos.</div>:events.length===0?<div className="empty-state">Todavía no se han generado eventos de automatización.</div>:<div className="automation-event-list">{events.map(event=><div className="automation-event-row" key={event.id}><div className="automation-event-main"><b>{String(event.event_type||'Evento')}</b><small>{dateLabel(String(event.created_at||''))} · {Number(event.attempts||0)} intento(s)</small>{event.last_error?<code>{String(event.last_error)}</code>:null}</div><span className={'automation-event-status '+String(event.status||'pending')}>{statusLabel(String(event.status||'pending'))}</span></div>)}</div>}</section><div className="feature-banner compact"><div className="feature-banner-icon"><Zap size={20}/></div><div><b>Conectores externos</b><p>El worker webhook firmado está implementado. La entrega real se activará cuando se configuren sus credenciales y un destino HTTPS.</p></div></div><div className="inline-note"><ShieldCheck size={15}/> {connected?'El historial muestra el estado real de la outbox PostgreSQL.':'Vista informativa; no se están enviando eventos desde este modo.'}</div></>;
 }
 function Settings({profile,connected,config,onConnect,onDisconnect,onChangePassword,onSave}:{profile:RecordItem;connected:boolean;config:Config;onConnect:()=>void;onDisconnect:()=>void;onChangePassword:(currentPassword:string,newPassword:string)=>Promise<void>;onSave:(v:RecordItem)=>Promise<void>}) {
   const [sector,setSector]=useState(profile.sector || '');
