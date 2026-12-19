@@ -435,3 +435,18 @@ html{scroll-padding-top:118px}
   .nav-login{padding-inline:7px}
   .nav-cta{font-size:10px;padding:10px 11px;white-space:nowrap}
 }
+
+
+/* Practical use-case section */
+.use-cases-section{background:radial-gradient(ellipse at 12% 50%,#101b27 0%,transparent 55%)}
+.use-case-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px;margin-top:34px}
+.use-case-card{position:relative;display:flex;flex-direction:column;min-width:0;padding:25px 23px 21px;border:1px solid #ffffff17;border-radius:16px;background:linear-gradient(145deg,#111522d9,#080a11e8);overflow:hidden}
+.use-case-card:before{content:"";position:absolute;inset:0 auto 0 0;width:2px;background:linear-gradient(180deg,#00eaf5,#785cff);opacity:.7}
+.use-case-index{font-size:8px;line-height:1.5;letter-spacing:1.35px;color:#75dce5;font-weight:700}
+.use-case-card h3{font-size:clamp(17px,1.8vw,22px);line-height:1.2;letter-spacing:-.045em;margin:22px 0 12px;max-width:290px}
+.use-case-card p{color:#a7aab8;font-size:11px;line-height:1.85;margin:0 0 25px}
+.use-case-flow{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-top:auto;padding-top:15px;border-top:1px solid #ffffff14}
+.use-case-flow span{font-size:8px;line-height:1.4;color:#d4d7e2;background:#ffffff08;border:1px solid #ffffff12;border-radius:6px;padding:6px 7px}
+.use-case-flow i{width:12px;height:1px;background:#4f9da7;flex:none}
+.use-case-note{margin:18px 0 0;color:#777e90;font-size:9px;line-height:1.7}
+@media(max-width:900px){.use-case-grid{grid-template-columns:1fr;gap:10px}.use-case-card{padding:21px}.use-case-card h3{max-width:520px;font-size:20px;margin-top:15px}.use-case-card p{font-size:11px;margin-bottom:18px}.use-case-flow{gap:6px}}
