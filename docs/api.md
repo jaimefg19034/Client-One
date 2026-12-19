@@ -51,6 +51,8 @@ Direct authenticated table writes to `service_requests` and `appointments` are r
 
 The legacy `/api/v1/*` routes remain for older local/development workflows and use SQLite sessions. **Do not mix their tokens with Supabase sessions.** The dashboard now uses the v2 route builder. LiveKit room sessions/webhooks and the automation worker still require migration before full production cutover.
 
+The UI role gates for these operations are documented in [roles-and-permissions.md](roles-and-permissions.md). The backend remains authoritative; never rely on frontend visibility as an authorization control.
+
 ## Public system routes
 
 | Method | Path | Purpose |
