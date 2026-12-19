@@ -83,7 +83,7 @@ La publishable key no es una clave secreta y se mantiene solo en el backend para
 
 ## Automatizaciones y agenda
 
-La API v2 crea eventos en `private.automation_events` dentro de la misma transacción que solicitudes y citas. **El worker actual todavía consume la outbox SQLite, no esta outbox Supabase**, por lo que estos eventos no se entregan a webhooks/n8n hasta completar el worker PostgreSQL. No marcar automatizaciones como entregadas antes de ello.
+La API v2 crea eventos en `private.automation_events` dentro de la misma transacción que solicitudes y citas. Existe `app/supabase_automation_worker.py`, que reclama eventos con `FOR UPDATE SKIP LOCKED`, leases, reintentos exponenciales, máximo de intentos, deduplicación y confirmación de entrega. Sus RPC públicos son wrappers `SECURITY INVOKER`; solo `service_role` puede ejecutarlos. El worker usa `SUPABASE_SECRET_KEY` exclusivamente en el header `apikey`, nunca en `Authorization`, y no expone la clave al frontend. **El worker no está arrancado ni configurado todavía**: faltan la secret key y el destino/secret del webhook en el entorno backend. El worker SQLite permanece para la ruta legacy v1.
 
 La asignación de citas usa técnicos activos y elegibilidad por servicio. Si no hay técnicos activos, usa el modo de capacidad tenant-wide con exclusión de solapamientos. Todavía faltan horarios individuales, vacaciones, rutas, desplazamientos, excepciones de calendario en el asignador y una API de disponibilidad v2.
 
@@ -105,7 +105,7 @@ Se comprobó por SQL, usando dos identidades sintéticas dentro de una transacci
 1. Configurar Supabase Auth Site URL, Redirect URLs y SMTP real.
 2. Habilitar signup solo después de comprobar el flujo de confirmación/recuperación en el dominio final.
 3. Migrar LiveKit webhooks, room bindings, end-of-call reports y sesiones a PostgreSQL.
-4. Implementar worker Supabase para reclamar y entregar outbox con leases, backoff, deduplicación y secretos solo en backend.
+4. Configurar y arrancar el worker Supabase con una secret key y un webhook reales; validar reintentos y entregas con un receptor de pruebas.
 5. Migrar rate limiting a un almacén compartido para varias instancias.
 6. Incorporar API de disponibilidad, excepciones de calendario y gestión de recursos/equipo.
 7. Probar RLS con usuarios reales de dos empresas, incluida separación cross-tenant y roles viewer/operator/admin/owner.
