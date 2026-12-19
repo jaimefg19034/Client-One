@@ -68,6 +68,18 @@ class FakeSupabaseBusiness:
         return {"id": kwargs["appointment_id"], "status": "cancelled"}
 
 
+    async def list_resources(self, token, *, tenant_id):
+        self.calls.append(("resources", tenant_id))
+        return [{"id": "resource-1", "name": "Técnico 1", "kind": "technician", "active": True}]
+
+    async def create_resource(self, token, *, tenant_id, user_id, name, kind, description):
+        self.calls.append(("create_resource", tenant_id, user_id, name, kind, description))
+        return {"id": "resource-2", "tenant_id": tenant_id, "name": name, "kind": kind, "description": description, "active": True}
+
+    async def update_resource(self, token, *, tenant_id, resource_id, user_id, values):
+        self.calls.append(("update_resource", tenant_id, resource_id, values))
+        return {"id": resource_id, "tenant_id": tenant_id, **values}
+
     async def list_automation_events(self, token, *, tenant_id, limit=50):
         self.calls.append(("automation_events", tenant_id, limit))
         return [{
@@ -198,5 +210,54 @@ def test_supabase_automation_event_history_is_tenant_scoped(monkeypatch, tmp_pat
             headers={"Authorization": "Bearer access"},
         )
         assert missing.status_code == 404
+    finally:
+        client.__exit__(None, None, None)
+
+
+
+def test_supabase_resource_management_is_admin_only(monkeypatch, tmp_path):
+    client, fake = setup_client(monkeypatch, tmp_path, role="owner")
+    try:
+        listed = client.get(
+            "/api/v2/organizations/tenant-1/resources",
+            headers={"Authorization": "Bearer access"},
+        )
+        assert listed.status_code == 200
+        assert listed.json()["items"][0]["kind"] == "technician"
+
+        created = client.post(
+            "/api/v2/organizations/tenant-1/resources",
+            headers={"Authorization": "Bearer access"},
+            json={"name": "Técnico 2", "kind": "technician", "description": "Instalaciones"},
+        )
+        assert created.status_code == 201
+        assert created.json()["resource"]["name"] == "Técnico 2"
+        assert fake.calls[-1] == ("create_resource", "tenant-1", "user-1", "Técnico 2", "technician", "Instalaciones")
+
+        updated = client.patch(
+            "/api/v2/organizations/tenant-1/resources/resource-2",
+            headers={"Authorization": "Bearer access"},
+            json={"active": False},
+        )
+        assert updated.status_code == 200
+        assert fake.calls[-1] == ("update_resource", "tenant-1", "resource-2", {"active": False})
+    finally:
+        client.__exit__(None, None, None)
+
+
+def test_supabase_viewer_can_read_but_cannot_manage_resources(monkeypatch, tmp_path):
+    client, _ = setup_client(monkeypatch, tmp_path, role="viewer")
+    try:
+        listed = client.get(
+            "/api/v2/organizations/tenant-1/resources",
+            headers={"Authorization": "Bearer access"},
+        )
+        assert listed.status_code == 200
+        denied = client.post(
+            "/api/v2/organizations/tenant-1/resources",
+            headers={"Authorization": "Bearer access"},
+            json={"name": "Técnico", "kind": "technician"},
+        )
+        assert denied.status_code == 403
     finally:
         client.__exit__(None, None, None)
