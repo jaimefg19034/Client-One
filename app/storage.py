@@ -1333,7 +1333,7 @@ class ClientOneStore:
         started_at: str | None = None,
         ended_at: str | None = None,
     ) -> dict[str, Any]:
-        """Persist one authenticated Builder end-of-call report, idempotently."""
+        """Persist a call report without creating or linking contacts from model output."""
         clean_room = room_name.strip()
         clean_job = job_id.strip()
         if not clean_room or len(clean_room) > 128:
@@ -1348,9 +1348,7 @@ class ClientOneStore:
             if not isinstance(raw_value, str) or len(raw_value) > 40:
                 raise ValueError(f"{field_name} must be an ISO-8601 timestamp")
             try:
-                parsed_time = datetime.fromisoformat(
-                    raw_value.strip().replace("Z", "+00:00")
-                )
+                parsed_time = datetime.fromisoformat(raw_value.strip().replace("Z", "+00:00"))
             except ValueError as exc:
                 raise ValueError(f"{field_name} must be an ISO-8601 timestamp") from exc
             if parsed_time.tzinfo is None or parsed_time.utcoffset() is None:
@@ -1373,20 +1371,22 @@ class ClientOneStore:
             summary = summary or None
         if results is not None and not isinstance(results, dict):
             raise ValueError("call results must be an object")
-        results_json = json.dumps(results, ensure_ascii=False, separators=(",", ":")) if results is not None else None
+        results_json = (
+            json.dumps(results, ensure_ascii=False, separators=(",", ":"))
+            if results is not None else None
+        )
         if results_json is not None and len(results_json.encode("utf-8")) > 16000:
             raise ValueError("call results exceed 16000 bytes")
         with self._connect() as db:
             db.execute("BEGIN IMMEDIATE")
             binding = db.execute(
-                """SELECT tenant_id,call_id FROM livekit_room_bindings
-                   WHERE room_name=?""",
+                "SELECT tenant_id,call_id FROM livekit_room_bindings WHERE room_name=?",
                 (clean_room,),
             ).fetchone()
             if binding is None:
                 raise NotFoundError("LiveKit room is not mapped")
             existing = db.execute(
-                "SELECT agent_job_id,summary,agent_results_json,contact_id FROM calls WHERE id=? AND tenant_id=?",
+                "SELECT agent_job_id,summary,agent_results_json FROM calls WHERE id=? AND tenant_id=?",
                 (binding["call_id"], binding["tenant_id"]),
             ).fetchone()
             if existing is None:
@@ -1400,100 +1400,16 @@ class ClientOneStore:
                     "SELECT * FROM calls WHERE id=? AND tenant_id=?",
                     (binding["call_id"], binding["tenant_id"]),
                 ).fetchone())
-            # Only link a contact when the caller supplied a phone number and it
-            # matches exactly one existing contact or can create a new tenant contact.
-            # Ambiguous/malformed identity data never blocks saving the call report.
-            contact_id = existing["contact_id"]
-            caller = results.get("caller") if isinstance(results, dict) else None
-            if isinstance(caller, dict):
-                raw_phone = caller.get("phone")
-                raw_name = caller.get("display_name") or caller.get("name")
-                raw_email = caller.get("email")
-                if isinstance(raw_phone, str):
-                    digits = "".join(char for char in raw_phone if char.isdigit())
-                    if 7 <= len(digits) <= 20:
-                        normalized_phone = raw_phone.strip()
-                        candidate_name = raw_name if isinstance(raw_name, str) and raw_name.strip() else None
-                        candidate_email = raw_email if isinstance(raw_email, str) and raw_email.strip() else None
-                        clean_name = clean_phone = clean_email = None
-                        for name_value, email_value in (
-                            (candidate_name, candidate_email),
-                            (candidate_name, None),
-                            (None, candidate_email),
-                            (None, None),
-                        ):
-                            try:
-                                clean_name, clean_phone, clean_email = self._normalize_contact_fields(
-                                    display_name=name_value,
-                                    phone=normalized_phone,
-                                    email=email_value,
-                                )
-                                break
-                            except ValueError:
-                                continue
-                        if clean_phone:
-                            contact_rows = db.execute(
-                                "SELECT id,phone FROM contacts WHERE tenant_id=? AND phone IS NOT NULL",
-                                (binding["tenant_id"],),
-                            ).fetchall()
-                            matches = [
-                                row for row in contact_rows
-                                if "".join(ch for ch in row["phone"] if ch.isdigit()) == digits
-                            ]
-                            if existing["contact_id"] is not None:
-                                # An existing record may be enriched only after
-                                # the caller explicitly confirmed that match.
-                                linked = db.execute(
-                                    """SELECT display_name,phone,email FROM contacts
-                                       WHERE id=? AND tenant_id=?""",
-                                    (existing["contact_id"], binding["tenant_id"]),
-                                ).fetchone()
-                                if linked is not None and "".join(
-                                    ch for ch in str(linked["phone"] or "") if ch.isdigit()
-                                ) == digits:
-                                    contact_id = existing["contact_id"]
-                                    db.execute(
-                                        """UPDATE contacts SET display_name=?,phone=?,email=?
-                                           WHERE id=? AND tenant_id=?""",
-                                        (
-                                            clean_name or linked["display_name"],
-                                            clean_phone,
-                                            clean_email or linked["email"],
-                                            contact_id,
-                                            binding["tenant_id"],
-                                        ),
-                                    )
-                            elif not matches:
-                                # New phone number: create a fresh contact from
-                                # the caller's submitted data. Existing records
-                                # are never linked solely because a phone matched.
-                                contact_id, created_at = _id(), _now()
-                                db.execute(
-                                    """INSERT INTO contacts(id,tenant_id,display_name,phone,email,created_at,source)
-                                       VALUES(?,?,?,?,?,?, 'voice_call')""",
-                                    (contact_id, binding["tenant_id"], clean_name, clean_phone, clean_email, created_at),
-                                )
-            if contact_id is not None:
-                # The caller may have booked or created a request before the
-                # end-of-call report supplied their contact details. Link all
-                # records from this same call in the same transaction.
-                db.execute(
-                    """UPDATE service_requests SET contact_id=?
-                       WHERE tenant_id=? AND call_id=? AND contact_id IS NULL""",
-                    (contact_id, binding["tenant_id"], binding["call_id"]),
-                )
-                db.execute(
-                    """UPDATE appointments SET contact_id=?
-                       WHERE tenant_id=? AND call_id=? AND contact_id IS NULL""",
-                    (contact_id, binding["tenant_id"], binding["call_id"]),
-                )
             db.execute(
                 """UPDATE calls SET agent_job_id=?,summary=COALESCE(?,summary),
-                   agent_results_json=?,contact_id=?,
+                   agent_results_json=?,
                    started_at=COALESCE(NULLIF(started_at,''),?),
                    ended_at=COALESCE(ended_at,?)
                    WHERE id=? AND tenant_id=?""",
-                (clean_job, summary, results_json, contact_id, started_at, ended_at, binding["call_id"], binding["tenant_id"]),
+                (
+                    clean_job, summary, results_json, started_at, ended_at,
+                    binding["call_id"], binding["tenant_id"],
+                ),
             )
             row = db.execute(
                 "SELECT * FROM calls WHERE id=? AND tenant_id=?",
