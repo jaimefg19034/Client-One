@@ -1349,6 +1349,402 @@ async def supabase_list_organizations(
     return {"items": items, "count": len(items)}
 
 
+async def supabase_tenant_access(
+    tenant_id: str,
+    request: Request,
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+    identity: dict[str, Any] = Depends(supabase_identity),
+) -> dict[str, Any]:
+    if credentials is None:
+        raise HTTPException(status_code=401, detail="authentication required")
+    try:
+        membership = await _supabase_gateway(request).get_membership(
+            credentials.credentials, identity["user"]["id"], tenant_id
+        )
+    except SupabaseAuthError as exc:
+        code = 404 if exc.status_code == 404 else (403 if exc.status_code == 403 else 502)
+        raise HTTPException(status_code=code, detail="organization not found" if code == 404 else str(exc)) from exc
+    return {"token": credentials.credentials, "user": identity["user"], "membership": membership}
+
+
+def _supabase_error(exc: SupabaseAuthError) -> HTTPException:
+    mapping = {400: 422, 401: 401, 403: 403, 404: 404, 409: 409, 422: 422, 429: 429}
+    code = mapping.get(exc.status_code, 502)
+    message = str(exc)
+    if code == 404:
+        message = "resource not found"
+    elif code == 409:
+        message = "the operation conflicts with current data or availability"
+    elif code == 403:
+        message = "insufficient permissions"
+    return HTTPException(status_code=code, detail=message)
+
+
+@app.get("/api/v2/organizations/{tenant_id}/profile", tags=["supabase-business"])
+async def supabase_get_profile(
+    tenant_id: str, request: Request,
+    access: dict[str, Any] = Depends(supabase_tenant_access),
+) -> dict[str, Any]:
+    try:
+        rows = await _supabase_gateway(request).rest_select(
+            access["token"], "business_profiles",
+            {"select": "*", "tenant_id": "eq." + tenant_id, "limit": "1"},
+        )
+    except SupabaseAuthError as exc:
+        raise _supabase_error(exc) from exc
+    if not rows:
+        raise HTTPException(status_code=404, detail="business profile not found")
+    return {"organization": access["membership"], "profile": rows[0]}
+
+
+@app.patch("/api/v2/organizations/{tenant_id}/profile", tags=["supabase-business"])
+async def supabase_update_profile(
+    tenant_id: str, payload: ProfileUpdate, request: Request,
+    access: dict[str, Any] = Depends(supabase_tenant_access),
+) -> dict[str, Any]:
+    if access["membership"]["role"] not in {"owner", "admin"}:
+        raise HTTPException(status_code=403, detail="insufficient permissions")
+    values = payload.model_dump(exclude_unset=True)
+    if not values:
+        raise HTTPException(status_code=422, detail="no profile fields were supplied")
+    try:
+        rows = await _supabase_gateway(request).rest_update(
+            access["token"], "business_profiles", {"tenant_id": "eq." + tenant_id}, values
+        )
+    except SupabaseAuthError as exc:
+        raise _supabase_error(exc) from exc
+    if not rows:
+        raise HTTPException(status_code=404, detail="business profile not found")
+    return {"organization": access["membership"], "profile": rows[0]}
+
+
+@app.get("/api/v2/organizations/{tenant_id}/contacts", tags=["supabase-business"])
+async def supabase_list_contacts(
+    tenant_id: str, request: Request,
+    q: str | None = Query(default=None, max_length=120),
+    limit: int = Query(default=50, ge=1, le=100),
+    access: dict[str, Any] = Depends(supabase_tenant_access),
+) -> dict[str, Any]:
+    params = {"select": "*", "tenant_id": "eq." + tenant_id, "order": "created_at.desc", "limit": str(limit)}
+    if q:
+        clean = q.strip()
+        if not re.fullmatch(r"[\wÀ-ÿ @+().-]{1,120}", clean, flags=re.UNICODE):
+            raise HTTPException(status_code=422, detail="search contains unsupported characters")
+        params["or"] = "(display_name.ilike.*" + clean + "*,phone.ilike.*" + clean + "*,email.ilike.*" + clean + "*)"
+    try:
+        items = await _supabase_gateway(request).rest_select(access["token"], "contacts", params)
+    except SupabaseAuthError as exc:
+        raise _supabase_error(exc) from exc
+    return {"organization": access["membership"], "items": items, "count": len(items)}
+
+
+@app.post("/api/v2/organizations/{tenant_id}/contacts", tags=["supabase-business"], status_code=status.HTTP_201_CREATED)
+async def supabase_create_contact(
+    tenant_id: str, payload: ContactCreate, request: Request,
+    access: dict[str, Any] = Depends(supabase_tenant_access),
+) -> dict[str, Any]:
+    if access["membership"]["role"] not in {"owner", "admin", "operator"}:
+        raise HTTPException(status_code=403, detail="insufficient permissions")
+    try:
+        item = await _supabase_gateway(request).rest_insert(access["token"], "contacts", {
+            "tenant_id": tenant_id, **payload.model_dump(), "source": "manual",
+        })
+    except SupabaseAuthError as exc:
+        raise _supabase_error(exc) from exc
+    return {"organization": access["membership"], "item": item}
+
+
+@app.patch("/api/v2/organizations/{tenant_id}/contacts/{contact_id}", tags=["supabase-business"])
+async def supabase_update_contact(
+    tenant_id: str, contact_id: str, payload: ContactUpdate, request: Request,
+    access: dict[str, Any] = Depends(supabase_tenant_access),
+) -> dict[str, Any]:
+    if access["membership"]["role"] not in {"owner", "admin", "operator"}:
+        raise HTTPException(status_code=403, detail="insufficient permissions")
+    values = payload.model_dump(exclude_unset=True)
+    if not values:
+        raise HTTPException(status_code=422, detail="no contact fields were supplied")
+    try:
+        rows = await _supabase_gateway(request).rest_update(
+            access["token"], "contacts",
+            {"tenant_id": "eq." + tenant_id, "id": "eq." + contact_id}, values,
+        )
+    except SupabaseAuthError as exc:
+        raise _supabase_error(exc) from exc
+    if not rows:
+        raise HTTPException(status_code=404, detail="contact not found")
+    return {"organization": access["membership"], "item": rows[0]}
+
+
+@app.delete("/api/v2/organizations/{tenant_id}/contacts/{contact_id}", tags=["supabase-business"])
+async def supabase_anonymize_contact(
+    tenant_id: str, contact_id: str, request: Request,
+    access: dict[str, Any] = Depends(supabase_tenant_access),
+) -> dict[str, str]:
+    if access["membership"]["role"] not in {"owner", "admin"}:
+        raise HTTPException(status_code=403, detail="insufficient permissions")
+    try:
+        rows = await _supabase_gateway(request).rest_update(
+            access["token"], "contacts",
+            {"tenant_id": "eq." + tenant_id, "id": "eq." + contact_id},
+            {"display_name": None, "phone": None, "email": None},
+        )
+    except SupabaseAuthError as exc:
+        raise _supabase_error(exc) from exc
+    if not rows:
+        raise HTTPException(status_code=404, detail="contact not found")
+    return {"status": "anonymized"}
+
+
+@app.get("/api/v2/organizations/{tenant_id}/calls", tags=["supabase-business"])
+async def supabase_list_calls(
+    tenant_id: str, request: Request,
+    outcome: str | None = Query(default=None, pattern="^(in_progress|completed|missed|failed)$"),
+    limit: int = Query(default=50, ge=1, le=100),
+    access: dict[str, Any] = Depends(supabase_tenant_access),
+) -> dict[str, Any]:
+    params = {
+        "select": "id,tenant_id,livekit_room_id,contact_id,started_at,ended_at,outcome,summary,agent_job_status,agent_context_updated_at,created_at,contact_name,contact_phone",
+        "tenant_id": "eq." + tenant_id, "order": "started_at.desc", "limit": str(limit),
+    }
+    if outcome:
+        params["outcome"] = "eq." + outcome
+    try:
+        items = await _supabase_gateway(request).rest_select(access["token"], "calls_with_contacts", params)
+    except SupabaseAuthError as exc:
+        raise _supabase_error(exc) from exc
+    return {"organization": access["membership"], "items": items, "count": len(items)}
+
+
+@app.get("/api/v2/organizations/{tenant_id}/calls/{call_id}", tags=["supabase-business"])
+async def supabase_get_call(
+    tenant_id: str, call_id: str, request: Request,
+    access: dict[str, Any] = Depends(supabase_tenant_access),
+) -> dict[str, Any]:
+    params = {
+        "select": "id,tenant_id,livekit_room_id,contact_id,started_at,ended_at,outcome,summary,agent_job_status,agent_context_updated_at,created_at,contact_name,contact_phone",
+        "tenant_id": "eq." + tenant_id, "id": "eq." + call_id, "limit": "1",
+    }
+    try:
+        rows = await _supabase_gateway(request).rest_select(access["token"], "calls_with_contacts", params)
+    except SupabaseAuthError as exc:
+        raise _supabase_error(exc) from exc
+    if not rows:
+        raise HTTPException(status_code=404, detail="call not found")
+    return {"organization": access["membership"], "item": rows[0]}
+
+
+@app.get("/api/v2/organizations/{tenant_id}/requests", tags=["supabase-business"])
+async def supabase_list_requests(
+    tenant_id: str, request: Request,
+    status_filter: str | None = Query(default=None, alias="status", pattern="^(new|in_progress|waiting|resolved|cancelled)$"),
+    limit: int = Query(default=50, ge=1, le=100),
+    access: dict[str, Any] = Depends(supabase_tenant_access),
+) -> dict[str, Any]:
+    params = {
+        "select": "id,tenant_id,contact_id,call_id,category,description,urgency,status,preferred_contact_time,created_at,updated_at,contact_name,contact_phone,call_summary",
+        "tenant_id": "eq." + tenant_id, "order": "created_at.desc", "limit": str(limit),
+    }
+    if status_filter:
+        params["status"] = "eq." + status_filter
+    try:
+        items = await _supabase_gateway(request).rest_select(access["token"], "service_requests_with_context", params)
+    except SupabaseAuthError as exc:
+        raise _supabase_error(exc) from exc
+    return {"organization": access["membership"], "items": items, "count": len(items)}
+
+
+@app.post("/api/v2/organizations/{tenant_id}/requests", tags=["supabase-business"], status_code=status.HTTP_201_CREATED)
+async def supabase_create_request(
+    tenant_id: str, payload: ServiceRequestCreate, request: Request,
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key", min_length=1, max_length=128),
+    access: dict[str, Any] = Depends(supabase_tenant_access),
+) -> dict[str, Any]:
+    if access["membership"]["role"] not in {"owner", "admin", "operator"}:
+        raise HTTPException(status_code=403, detail="insufficient permissions")
+    try:
+        item = await _supabase_gateway(request).create_service_request(
+            access["token"], tenant_id=tenant_id, category=payload.category,
+            description=payload.description, urgency=payload.urgency,
+            contact_id=payload.contact_id, call_id=payload.call_id,
+            preferred_contact_time=payload.preferred_contact_time,
+            idempotency_key=idempotency_key.strip() if idempotency_key else None,
+        )
+    except SupabaseAuthError as exc:
+        raise _supabase_error(exc) from exc
+    return {"organization": access["membership"], "item": item}
+
+
+@app.patch("/api/v2/organizations/{tenant_id}/requests/{request_id}/status", tags=["supabase-business"])
+async def supabase_change_request_status(
+    tenant_id: str, request_id: str, payload: ServiceRequestStatusUpdate, request: Request,
+    access: dict[str, Any] = Depends(supabase_tenant_access),
+) -> dict[str, Any]:
+    if access["membership"]["role"] not in {"owner", "admin", "operator"}:
+        raise HTTPException(status_code=403, detail="insufficient permissions")
+    try:
+        item = await _supabase_gateway(request).update_service_request_status(
+            access["token"], tenant_id=tenant_id, request_id=request_id, status=payload.status,
+        )
+    except SupabaseAuthError as exc:
+        raise _supabase_error(exc) from exc
+    return {"organization": access["membership"], "item": item}
+
+
+@app.get("/api/v2/organizations/{tenant_id}/services", tags=["supabase-business"])
+async def supabase_list_services(
+    tenant_id: str, request: Request,
+    active_only: bool = Query(default=True),
+    access: dict[str, Any] = Depends(supabase_tenant_access),
+) -> dict[str, Any]:
+    params = {
+        "select": "*", "tenant_id": "eq." + tenant_id,
+        "order": "name.asc", "limit": "100",
+    }
+    if active_only:
+        params["active"] = "eq.true"
+    try:
+        items = await _supabase_gateway(request).rest_select(access["token"], "service_catalog", params)
+    except SupabaseAuthError as exc:
+        raise _supabase_error(exc) from exc
+    return {"organization": access["membership"], "items": items, "count": len(items)}
+
+
+@app.post("/api/v2/organizations/{tenant_id}/services", tags=["supabase-business"], status_code=status.HTTP_201_CREATED)
+async def supabase_create_service(
+    tenant_id: str, payload: ServiceCatalogCreate, request: Request,
+    access: dict[str, Any] = Depends(supabase_tenant_access),
+) -> dict[str, Any]:
+    if access["membership"]["role"] not in {"owner", "admin"}:
+        raise HTTPException(status_code=403, detail="insufficient permissions")
+    try:
+        item = await _supabase_gateway(request).rest_insert(access["token"], "service_catalog", {
+            "tenant_id": tenant_id, **payload.model_dump(),
+            "created_by": access["user"]["id"], "updated_by": access["user"]["id"],
+        })
+    except SupabaseAuthError as exc:
+        raise _supabase_error(exc) from exc
+    return {"organization": access["membership"], "item": item}
+
+
+@app.patch("/api/v2/organizations/{tenant_id}/services/{service_id}", tags=["supabase-business"])
+async def supabase_update_service(
+    tenant_id: str, service_id: str, payload: ServiceCatalogUpdate, request: Request,
+    access: dict[str, Any] = Depends(supabase_tenant_access),
+) -> dict[str, Any]:
+    if access["membership"]["role"] not in {"owner", "admin"}:
+        raise HTTPException(status_code=403, detail="insufficient permissions")
+    values = payload.model_dump(exclude_unset=True)
+    if not values:
+        raise HTTPException(status_code=422, detail="no service fields were supplied")
+    values["updated_by"] = access["user"]["id"]
+    try:
+        rows = await _supabase_gateway(request).rest_update(
+            access["token"], "service_catalog",
+            {"tenant_id": "eq." + tenant_id, "id": "eq." + service_id}, values,
+        )
+    except SupabaseAuthError as exc:
+        raise _supabase_error(exc) from exc
+    if not rows:
+        raise HTTPException(status_code=404, detail="service not found")
+    return {"organization": access["membership"], "item": rows[0]}
+
+
+@app.get("/api/v2/organizations/{tenant_id}/appointments", tags=["supabase-business"])
+async def supabase_list_appointments(
+    tenant_id: str, request: Request,
+    start: datetime | None = Query(default=None),
+    end: datetime | None = Query(default=None),
+    limit: int = Query(default=100, ge=1, le=200),
+    access: dict[str, Any] = Depends(supabase_tenant_access),
+) -> dict[str, Any]:
+    params = {
+        "select": "id,tenant_id,contact_id,call_id,service_name,service_id,resource_id,duration_minutes,buffer_before_minutes,buffer_after_minutes,notes,starts_at,ends_at,status,created_at,updated_at,contact_name,contact_phone,call_summary",
+        "tenant_id": "eq." + tenant_id, "order": "starts_at.asc", "limit": str(limit),
+    }
+    if start:
+        if start.tzinfo is None or start.utcoffset() is None:
+            raise HTTPException(status_code=422, detail="start must include a timezone")
+        params["starts_at"] = "gte." + start.isoformat()
+    if end:
+        if end.tzinfo is None or end.utcoffset() is None:
+            raise HTTPException(status_code=422, detail="end must include a timezone")
+        params["starts_at"] = "lte." + end.isoformat() if "starts_at" not in params else "gte." + start.isoformat() + ",lte." + end.isoformat()
+    try:
+        items = await _supabase_gateway(request).rest_select(access["token"], "appointments_with_context", params)
+    except SupabaseAuthError as exc:
+        raise _supabase_error(exc) from exc
+    return {"organization": access["membership"], "items": items, "count": len(items)}
+
+
+@app.post("/api/v2/organizations/{tenant_id}/appointments", tags=["supabase-business"], status_code=status.HTTP_201_CREATED)
+async def supabase_create_appointment(
+    tenant_id: str, payload: AppointmentCreate, request: Request,
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key", min_length=1, max_length=128),
+    access: dict[str, Any] = Depends(supabase_tenant_access),
+) -> dict[str, Any]:
+    if access["membership"]["role"] not in {"owner", "admin", "operator"}:
+        raise HTTPException(status_code=403, detail="insufficient permissions")
+    try:
+        item = await _supabase_gateway(request).create_appointment(
+            access["token"], tenant_id=tenant_id, service_name=payload.service_name or "",
+            starts_at=payload.starts_at.isoformat(), ends_at=payload.ends_at.isoformat(),
+            service_id=payload.service_id, contact_id=payload.contact_id, call_id=payload.call_id,
+            notes=payload.notes, idempotency_key=idempotency_key.strip() if idempotency_key else None,
+        )
+    except SupabaseAuthError as exc:
+        raise _supabase_error(exc) from exc
+    return {"organization": access["membership"], "item": item}
+
+
+@app.patch("/api/v2/organizations/{tenant_id}/appointments/{appointment_id}", tags=["supabase-business"])
+async def supabase_reschedule_appointment(
+    tenant_id: str, appointment_id: str, payload: AppointmentReschedule, request: Request,
+    access: dict[str, Any] = Depends(supabase_tenant_access),
+) -> dict[str, Any]:
+    if access["membership"]["role"] not in {"owner", "admin", "operator"}:
+        raise HTTPException(status_code=403, detail="insufficient permissions")
+    try:
+        item = await _supabase_gateway(request).reschedule_appointment(
+            access["token"], tenant_id=tenant_id, appointment_id=appointment_id,
+            starts_at=payload.starts_at.isoformat(), ends_at=payload.ends_at.isoformat(),
+        )
+    except SupabaseAuthError as exc:
+        raise _supabase_error(exc) from exc
+    return {"organization": access["membership"], "item": item}
+
+
+@app.post("/api/v2/organizations/{tenant_id}/appointments/{appointment_id}/cancel", tags=["supabase-business"])
+async def supabase_cancel_appointment(
+    tenant_id: str, appointment_id: str, request: Request,
+    access: dict[str, Any] = Depends(supabase_tenant_access),
+) -> dict[str, Any]:
+    if access["membership"]["role"] not in {"owner", "admin", "operator"}:
+        raise HTTPException(status_code=403, detail="insufficient permissions")
+    try:
+        item = await _supabase_gateway(request).cancel_appointment(
+            access["token"], tenant_id=tenant_id, appointment_id=appointment_id,
+        )
+    except SupabaseAuthError as exc:
+        raise _supabase_error(exc) from exc
+    return {"organization": access["membership"], "item": item}
+
+
+@app.get("/api/v2/organizations/{tenant_id}/integrations/livekit", tags=["supabase-business"])
+async def supabase_livekit_readiness(
+    tenant_id: str, access: dict[str, Any] = Depends(supabase_tenant_access),
+) -> dict[str, Any]:
+    return {
+        "organization": access["membership"],
+        "session_dispatch_ready": False,
+        "agent_name_configured": False,
+        "builder_tools_ready_on_api": False,
+        "builder_cloud_configuration_verified": False,
+        "deployment_status": "not_verified",
+        "reason": "La persistencia de sesiones LiveKit aún no se ha migrado a PostgreSQL.",
+    }
+
+
 @app.get("/api/v1/organizations/{tenant_id}/profile", tags=["organizations"])
 async def get_business_profile(
     tenant_id: str,
