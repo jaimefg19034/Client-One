@@ -82,7 +82,7 @@ The suite verifies that business context is resolved from the room, requests att
 
 ## Remaining integration work
 
-- Configure the Builder metadata field and four HTTP tools (context, request creation, service availability and appointment creation), or use the HMAC client in a custom worker.
+- Configure the Builder metadata field and seven HTTP tools: business context, contact lookup, contact confirmation, contact capture, request creation, service availability and appointment creation. Configure the end-of-call report endpoint separately. Alternatively, use the HMAC client in a custom worker.
 - Store the Builder bearer secret in the LiveKit secrets store and API environment; never expose it to the caller.
 - Test an end-to-end session and confirm that the correct company context, availability and service request appear in Client One.
 - Obtain the stable tool-call ID from the runtime and bind the room from `ctx.room.name`.
