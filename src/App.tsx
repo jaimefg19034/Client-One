@@ -304,6 +304,15 @@ function App() {
     }
   }, [config.baseUrl, config.token, config.tenantId]);
 
+  // Close an open mutation dialog if a background membership refresh removes its permission.
+  useEffect(() => {
+    if (!connected || !modal || modal === 'connect') return;
+    if (currentRole === 'owner' || currentRole === 'admin') return;
+    if (currentRole === 'operator' && ['request', 'contact', 'appointment'].includes(modal)) return;
+    setModal(null);
+    setDraft({});
+  }, [connected, currentRole, modal]);
+
   // Keep the command centre aligned with the backend while a receptionist is active.
   // This is a lightweight polling bridge until a durable realtime event stream is added.
   useEffect(() => {
