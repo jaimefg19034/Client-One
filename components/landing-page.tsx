@@ -154,14 +154,46 @@ export default function LandingPage() {
         </div>
       </section>
 
-      <section className="section" id="planes">
+
+      <section className="section pricing-section" id="planes">
         <div className="landing-container">
-          <Reveal><div className="section-kicker">04 <span>/</span> CRECE A TU RITMO</div><h2 className="section-heading">Empieza por atender.<br/><em>Escala hacia operar.</em></h2><p className="section-intro">Una plataforma modular para que cada empresa active lo que necesita, sin pagar por complejidad que todavía no utiliza.</p></Reveal>
-          <div className="pricing-panel">
-            <Reveal><article className="plan-card"><div className="plan-label">PUNTO DE PARTIDA</div><h3>Recepción inteligente</h3><p>Para empresas que quieren atender mejor cada llamada y no dejar consultas sin gestionar.</p><ul><li><Check size={14}/> Recepcionista IA personalizado</li><li><Check size={14}/> Contexto, servicios y horarios</li><li><Check size={14}/> Registro de llamadas y contactos</li><li><Check size={14}/> Gestión inicial de solicitudes</li></ul><a href="#demo" className="button-secondary">Descubrir la recepción <ArrowRight size={14}/></a></article></Reveal>
-            <Reveal><article className="plan-card featured"><div className="plan-label">OPERACIÓN CONECTADA</div><h3>Centro de operaciones</h3><p>Para equipos que necesitan coordinar agenda, solicitudes, recursos y automatizaciones.</p><ul><li><Check size={14}/> Todo lo de Recepción inteligente</li><li><Check size={14}/> Agenda y asignación de recursos</li><li><Check size={14}/> Equipo, seguimiento y automatizaciones</li><li><Check size={14}/> Integraciones según operación</li></ul><MagneticLink href="./dashboard/" className="button-primary">Acceder al espacio <ArrowRight size={14}/></MagneticLink></article></Reveal>
+          <Reveal><div className="section-kicker">04 <span>/</span> PLANES TRANSPARENTES</div><h2 className="section-heading">Empieza con lo esencial.<br/><em>Amplía cuando lo necesites.</em></h2><p className="section-intro">Precios iniciales para empresas de servicios. Elige el nivel de operación que necesitas y escala sin cambiar de plataforma.</p></Reveal>
+          <div className="pricing-context"><span><i className="status-dot"/> PRECIOS DE LANZAMIENTO</span><span>Facturación mensual · IVA no incluido</span></div>
+          <div className="pricing-panel pricing-three">
+            <Reveal><article className="plan-card">
+              <div className="plan-label">PARA EMPEZAR</div><h3>Recepción</h3><p className="plan-description">Una recepción inteligente para atender consultas y organizar las primeras solicitudes.</p>
+              <div className="plan-price"><strong>49 €</strong><span>/ mes</span></div><p className="plan-tax">por empresa · IVA no incluido</p>
+              <ul><li><Check size={14}/> 1 empresa y perfil de recepción</li><li><Check size={14}/> Asistente IA personalizado</li><li><Check size={14}/> Servicios, horarios e instrucciones</li><li><Check size={14}/> Historial de llamadas y contactos</li><li><Check size={14}/> Registro y seguimiento de solicitudes</li></ul>
+              <a href="#demo" className="button-secondary">Probar la experiencia <ArrowRight size={14}/></a>
+            </article></Reveal>
+            <Reveal><article className="plan-card featured">
+              <div className="plan-popular">MÁS COMPLETO</div><div className="plan-label">PARA EQUIPOS EN MARCHA</div><h3>Operaciones</h3><p className="plan-description">Conecta recepción, agenda y equipo en un mismo centro de operaciones.</p>
+              <div className="plan-price"><strong>119 €</strong><span>/ mes</span></div><p className="plan-tax">por empresa · IVA no incluido</p>
+              <ul><li><Check size={14}/> Todo lo incluido en Recepción</li><li><Check size={14}/> Agenda y gestión de citas</li><li><Check size={14}/> Asignación de recursos y técnicos</li><li><Check size={14}/> Gestión de servicios y equipo</li><li><Check size={14}/> Automatizaciones e historial operativo</li></ul>
+              <MagneticLink href="#demo" className="button-primary">Elegir Operaciones <ArrowRight size={14}/></MagneticLink>
+            </article></Reveal>
+            <Reveal><article className="plan-card">
+              <div className="plan-label">PARA MAYOR COMPLEJIDAD</div><h3>Avanzado</h3><p className="plan-description">Una configuración adaptada a procesos, volumen e integraciones específicas.</p>
+              <div className="plan-price"><strong>249 €</strong><span>/ mes</span></div><p className="plan-tax">desde · IVA no incluido</p>
+              <ul><li><Check size={14}/> Todo lo incluido en Operaciones</li><li><Check size={14}/> Configuración operativa avanzada</li><li><Check size={14}/> Evaluación de integraciones a medida</li><li><Check size={14}/> Acompañamiento de puesta en marcha</li><li><Check size={14}/> Alcance y capacidad acordados previamente</li></ul>
+              <a href="#contacto" className="button-secondary">Solicitar propuesta <ArrowRight size={14}/></a>
+            </article></Reveal>
           </div>
-          <div className="contact-strip"><div><h3>Una operación distinta necesita una configuración distinta.</h3><p>La plataforma se adapta al sector, equipo y procesos de cada empresa.</p></div><a href="#demo" className="button-primary">Probar la experiencia <ArrowRight size={14}/></a></div>
+          <p className="pricing-usage"><strong>Importante sobre el consumo:</strong> las llamadas telefónicas, minutos de voz y servicios de terceros no están incluidos en la cuota. Su coste depende del proveedor y del uso real; se detallará antes de contratar. No ofrecemos minutos ilimitados ni cargos sorpresa.</p>
+          <div className="contact-strip"><div><h3>¿No tienes claro qué plan encaja?</h3><p>Primero entendemos cómo trabaja tu empresa. Después definimos la configuración y el coste real.</p></div><a href="#demo" className="button-primary">Hablar sobre mi caso <ArrowRight size={14}/></a></div>
+        </div>
+      </section>
+
+      <section className="section faq-section" id="preguntas">
+        <div className="landing-container faq-layout">
+          <Reveal><div className="section-kicker">05 <span>/</span> PREGUNTAS FRECUENTES</div><h2 className="section-heading">Claro desde<br/><em>el primer día.</em></h2><p className="section-intro">Sin promesas ambiguas: esto es lo que debes saber antes de incorporar Client One.</p></Reveal>
+          <div className="faq-list">
+            <details><summary>¿El precio incluye las llamadas telefónicas?</summary><p>No. La cuota cubre el acceso al software y las funciones del plan. La telefonía, los minutos de voz y otros servicios de terceros tienen un coste variable según proveedor y consumo. Se comunicarán por separado antes de contratar.</p></details>
+            <details><summary>¿Puedo adaptar el recepcionista a mi sector?</summary><p>Sí. El perfil se configura con la información, servicios, horarios, tono y reglas de cada empresa. La disponibilidad de funciones concretas depende de la configuración contratada.</p></details>
+            <details><summary>¿Tengo que contratar Operaciones desde el principio?</summary><p>No. Puedes empezar con Recepción y ampliar cuando necesites agenda, asignación de recursos y más coordinación interna.</p></details>
+            <details><summary>¿Puedo cancelar la suscripción?</summary><p>La modalidad comercial y las condiciones de cancelación se mostrarán antes de activar cualquier suscripción. En esta fase la web presenta precios de lanzamiento y todavía no procesa pagos.</p></details>
+            <details><summary>¿Puedo contratarlo y empezar a usarlo hoy?</summary><p>Client One está en desarrollo. La web permite conocer el producto y probar una simulación, pero la contratación, el cobro y la activación automática todavía no están habilitados.</p></details>
+          </div>
         </div>
       </section>
     </main>
@@ -170,7 +202,7 @@ export default function LandingPage() {
       <div className="landing-container">
         <div className="footer-top">
           <div className="footer-brand"><a href="#inicio" className="brand-lockup"><span className="brand-symbol"><Command size={17}/></span><span>CLIENT ONE<small>INTELLIGENT FRONT DESK</small></span></a><p>La recepción inteligente que conecta conversaciones, clientes y operaciones en un único espacio.</p><div className="system-status"><i className="status-dot"/> Plataforma en evolución</div></div>
-          <div className="footer-col"><b>Plataforma</b><a href="#plataforma">Capacidades</a><a href="#experiencia">Cómo funciona</a><a href="#demo">Demo interactiva</a></div>
+          <div className="footer-col"><b>Plataforma</b><a href="#plataforma">Capacidades</a><a href="#experiencia">Cómo funciona</a><a href="#demo">Demo interactiva</a><a href="#preguntas">Preguntas frecuentes</a></div>
           <div className="footer-col"><b>Producto</b><a href="#planes">Soluciones</a><a href="./dashboard/">Acceder al espacio</a></div>
           <div className="footer-col"><b>Información</b><a href="#demo">Demo interactiva</a><a href="#inicio">Volver arriba <ArrowDown size={10} style={{ transform: 'rotate(180deg)', display: 'inline' }}/></a></div>
         </div>
