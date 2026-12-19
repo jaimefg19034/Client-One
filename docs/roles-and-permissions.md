@@ -13,6 +13,8 @@ Esta matriz describe los permisos del espacio de trabajo en la API v2 de Supabas
 | Consultar catálogo de servicios | Sí | Sí | Sí | Sí |
 | Crear, editar, activar y desactivar servicios | Sí | Sí | No | No |
 | Configurar identidad, horario e instrucciones del recepcionista | Sí | Sí | No | No |
+| Editar el perfil y datos públicos de la empresa | Sí | Sí | No | No |
+| Cambiar la contraseña de la propia cuenta | Sí | Sí | Sí | Sí |
 | Administrar técnicos y otros recursos | Sí | Sí | No | No |
 | Asignar recursos elegibles a servicios | Sí | Sí | No | No |
 | Crear o retirar cierres de calendario | Sí | Sí | No | No |
