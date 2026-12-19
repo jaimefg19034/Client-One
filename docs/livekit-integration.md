@@ -88,6 +88,10 @@ The authenticated dashboard can request a short-lived participant token from `PO
 
 The dashboard reads `GET /api/v1/organizations/{tenant_id}/integrations/livekit` to show non-secret readiness flags. `session_dispatch_ready` means the backend has the four dispatch settings; `builder_tools_ready_on_api` means the API has the shared Builder secret. Neither flag proves the Builder agent is deployed or that its Cloud HTTP tools and end-of-call endpoint have been configured. Those remain explicitly unverified until a real end-to-end call succeeds.
 
+## Exact business context snapshot
+
+When the Builder calls `get_business_context`, Client One stores the exact JSON context returned to the agent on the room-bound call record. If the context is refreshed after a business-profile change, the stored snapshot is replaced with the latest delivered version and its timestamp. The Calls view exposes this snapshot so an operator can see which company facts, hours, instructions, service catalogue and business status were supplied. Snapshot storage is bounded and does not block a valid context response if the optional snapshot exceeds its size limit.
+
 ## Client One interface synchronization
 
 - The authenticated Calls API now returns each call's Builder summary and structured `agent_results`.
