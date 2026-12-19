@@ -2,7 +2,7 @@
 
 import dynamic from 'next/dynamic';
 import { motion, useInView, useReducedMotion } from 'framer-motion';
-import { ArrowDown, ArrowRight, AudioLines, CalendarCheck, Check, ChevronRight, Command, Headphones, Menu, X, MessageSquareText, Network, ShieldCheck, Workflow } from 'lucide-react';
+import { ArrowDown, ArrowRight, AudioLines, CalendarCheck, Check, ChevronRight, ClipboardList, Clock3, Command, Database, Headphones, Menu, X, MessageSquareText, Network, ShieldCheck, SlidersHorizontal, Users, Workflow } from 'lucide-react';
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import type { Variants } from 'framer-motion';
@@ -113,9 +113,24 @@ export default function LandingPage() {
         </div>
       </section>
 
+      <section className="section detail-section" id="gestion">
+        <div className="landing-container">
+          <Reveal><div className="section-kicker">03 <span>/</span> EL TRABAJO DIARIO, EN ORDEN</div><h2 className="section-heading">De una llamada<br/><em>a una operación gestionada.</em></h2><p className="section-intro">La recepción es el principio. Client One está pensado para que el equipo pueda revisar qué ha ocurrido, qué necesita atención y cuál es el siguiente paso, sin perder el contexto.</p></Reveal>
+          <div className="feature-grid">
+            <FeatureCard icon={ClipboardList} eyebrow="SOLICITUDES" title="Bandeja de trabajo" copy="Consulta las peticiones registradas, revisa su información y actualiza su estado a medida que el equipo avanza. Cada solicitud mantiene su relación con el cliente y la conversación de origen."/>
+            <FeatureCard icon={Users} eyebrow="CLIENTES" title="Ficha de contacto" copy="Centraliza los datos de contacto y el historial asociado. Busca registros, crea nuevos contactos y conserva el contexto para que la persona no tenga que empezar de cero en cada interacción."/>
+            <FeatureCard icon={CalendarCheck} eyebrow="AGENDA" title="Citas y disponibilidad" copy="Gestiona citas vinculadas a servicios y recursos. La disponibilidad es una propuesta; el servidor vuelve a comprobar horarios y conflictos antes de guardar una reserva."/>
+            <FeatureCard icon={SlidersHorizontal} eyebrow="CONFIGURACIÓN" title="Reglas de tu negocio" copy="Define perfil de empresa, zona horaria, horarios, servicios, duración, instrucciones y datos que el recepcionista puede comunicar. Una configuración clara evita respuestas genéricas."/>
+            <FeatureCard icon={Database} eyebrow="DATOS Y PERMISOS" title="Espacios separados" copy="Cada organización trabaja en su propio espacio. Los accesos se asignan por rol y las operaciones se validan en el servidor; un usuario no debe poder consultar los datos de otra empresa."/>
+            <FeatureCard icon={Clock3} eyebrow="SEGUIMIENTO" title="Actividad trazable" copy="Consulta llamadas, solicitudes, citas y eventos operativos. Las acciones confirmadas quedan registradas para que el equipo pueda entender qué ocurrió y continuar el trabajo."/>
+          </div>
+          <div className="contact-strip"><div><h3>Una herramienta que se adapta a cómo trabajas</h3><p>Configura primero tu empresa y sus procesos. Después activa los canales y automatizaciones que estén disponibles y correctamente conectados.</p></div><a href="./auth/" className="button-primary">Acceder al espacio <ArrowRight size={14}/></a></div>
+        </div>
+      </section>
+
       <section className="section pricing-section" id="planes">
         <div className="landing-container">
-          <Reveal><div className="section-kicker">03 <span>/</span> PLANES TRANSPARENTES</div><h2 className="section-heading">Empieza con lo esencial.<br/><em>Amplía cuando lo necesites.</em></h2><p className="section-intro">Elige según el trabajo que quieras resolver. Recepción está pensado para centralizar la atención y las solicitudes. Operaciones añade coordinación de agenda, recursos y equipo. Los precios son orientativos y el alcance definitivo se concretará antes de activar la contratación.</p></Reveal>
+          <Reveal><div className="section-kicker">04 <span>/</span> PLANES TRANSPARENTES</div><h2 className="section-heading">Empieza con lo esencial.<br/><em>Amplía cuando lo necesites.</em></h2><p className="section-intro">Elige según el trabajo que quieras resolver. Recepción está pensado para centralizar la atención y las solicitudes. Operaciones añade coordinación de agenda, recursos y equipo. Los precios son orientativos y el alcance definitivo se concretará antes de activar la contratación.</p></Reveal>
           <div className="pricing-context"><span><i className="status-dot"/> PROPUESTA DE PRECIOS</span><span>Cuotas mensuales propuestas · IVA no incluido · contratación aún no activa</span></div>
           <div className="pricing-panel pricing-two">
             <Reveal><article className="plan-card">
@@ -138,7 +153,7 @@ export default function LandingPage() {
 
       <section className="section faq-section" id="preguntas">
         <div className="landing-container faq-layout">
-          <Reveal><div className="section-kicker">04 <span>/</span> PREGUNTAS FRECUENTES</div><h2 className="section-heading">Claro desde<br/><em>el primer día.</em></h2><p className="section-intro">Sin promesas ambiguas: esto es lo que debes saber antes de incorporar Client One.</p></Reveal>
+          <Reveal><div className="section-kicker">05 <span>/</span> PREGUNTAS FRECUENTES</div><h2 className="section-heading">Claro desde<br/><em>el primer día.</em></h2><p className="section-intro">Sin promesas ambiguas: esto es lo que debes saber antes de incorporar Client One.</p></Reveal>
           <div className="faq-list">
             <details><summary>¿El precio incluye llamadas, minutos o número de teléfono?</summary><p>No. Los precios mostrados son propuestas para el software, no incluyen número telefónico, minutos, consumo de voz ni servicios externos. Esos costes dependen del proveedor y del uso. Se detallarán por separado antes de contratar; no prometemos llamadas ilimitadas.</p></details>
             <details><summary>¿Cómo se adapta Client One a mi empresa?</summary><p>Se configura con el nombre y datos públicos del negocio, sector, catálogo de servicios, horarios, zona horaria, instrucciones, tono y reglas de atención. El producto comparte un núcleo común, pero cada empresa dispone de su propio perfil y datos aislados. No se debe dar por activa una integración hasta configurarla y probarla.</p></details>
