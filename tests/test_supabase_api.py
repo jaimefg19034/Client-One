@@ -67,8 +67,6 @@ class FakeSupabase:
 
 def setup_supabase(monkeypatch, tmp_path):
     monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "supabase-api.sqlite3"))
-    monkeypatch.setenv("SUPABASE_URL", "https://example.supabase.co")
-    monkeypatch.setenv("SUPABASE_PUBLISHABLE_KEY", "sb_publishable_" + "x" * 30)
     monkeypatch.setenv("CLIENT_ONE_PUBLIC_SIGNUP_ENABLED", "true")
 
 
