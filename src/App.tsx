@@ -255,6 +255,10 @@ function App() {
   };
 
   useEffect(() => {
+    document.title = `${titleMap[page]} · Client One`;
+  }, [page]);
+
+  useEffect(() => {
     if (!mobileOpen) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') setMobileOpen(false);
