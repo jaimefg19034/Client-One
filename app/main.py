@@ -649,10 +649,15 @@ async def get_builder_business_context(
     """Endpoint for Agent Builder HTTP tools; room arrives in a server-templated header."""
     room_name = await verify_agent_builder_request(request)
     try:
-        return AgentOperations(
+        context = AgentOperations(
             request.app.state.store, room_name=room_name,
             service_catalog=request.app.state.services,
         ).get_business_context()
+        _record_agent_tool_audit(
+            request.app.state.store, room_name,
+            tool_name="business_context", outcome="success",
+        )
+        return context
     except NotFoundError as exc:
         raise HTTPException(status_code=404, detail="room not found") from exc
     except ConflictError as exc:
