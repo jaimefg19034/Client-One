@@ -52,7 +52,7 @@ En el menú de espacio de trabajo selecciona **Conectar espacio de trabajo** e i
 - ID de organización (tenant).
 - Token de sesión válido.
 
-El token se mantiene en `sessionStorage`, no en el almacenamiento persistente. El backend todavía no expone registro/login público, por lo que la interfaz no inventa un sistema de autenticación ni genera credenciales. Para producción habrá que implementar signup/login seguro, cookies HttpOnly, CSRF, recuperación y verificación de correo.
+El token se mantiene en `sessionStorage`, no en el almacenamiento persistente. El backend todavía no expone registro/login público, por lo que la interfaz no inventa un sistema de autenticación ni genera credenciales. La capa local ya prepara tokens de verificación y recuperación de un solo uso, además de un limitador de intentos; aún no hay endpoints públicos ni envío de correo. Antes de producción habrá que conectar un proveedor de correo, usar un limitador compartido, habilitar signup/login seguro, cookies HttpOnly, CSRF y controles antiabuso.
 
 ## Backend
 
@@ -63,6 +63,8 @@ El backend FastAPI mantiene los datos multiempresa, permisos por rol, catálogo 
 - `docs/agent-tools.md`
 - `docs/automation.md`
 - `docs/scheduling.md`
+- `docs/account-verification-and-recovery.md`
+- `docs/no-cost-development.md`
 
 ## Límites actuales
 
