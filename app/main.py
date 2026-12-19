@@ -1303,7 +1303,7 @@ async def supabase_update_password(
     request: Request,
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
     identity: dict[str, Any] = Depends(supabase_identity),
-) -> dict[str, str]:
+) -> dict[str, Any]:
     if credentials is None:
         raise HTTPException(status_code=401, detail="authentication required")
     _auth_rate_limit(request, f"supabase-password:account:{identity['user']['id']}", limit=5, window=900, block=900)
