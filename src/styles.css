@@ -94,3 +94,7 @@
 .call-activity-copy>b{font-size:10px;color:#dce7f5}
 .call-activity-copy>p{margin:0;color:#9ba9bc;font-size:9px;line-height:1.45;white-space:normal}
 .call-activity-copy>small{font-size:8px;color:#7789a2;text-transform:capitalize}
+
+.call-agent-state{display:inline-flex;align-items:center;width:max-content;max-width:100%;margin-top:7px;padding:4px 7px;border:1px solid #55452d;border-radius:5px;background:#282116;color:#dfbd82;font-size:8px;letter-spacing:.15px}
+.call-agent-state.is-running{border-color:#245443;background:#10271f;color:#78d5aa}
+.call-agent-state.is-ended{border-color:#34445a;background:#172333;color:#9eb4d0}
