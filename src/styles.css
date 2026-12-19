@@ -250,3 +250,10 @@ button:focus-visible,a:focus-visible,select:focus-visible{outline:2px solid #9bc
 .service-actions{display:flex;align-items:center;gap:8px;margin-top:15px;padding-top:12px;border-top:1px solid #29394d}
 .service-actions button{min-height:32px;padding:7px 10px;font-size:9px}
 .service-actions button:last-child{margin-left:auto}
+
+
+.appointment-row{position:relative}
+.appointment-cancel{height:30px;width:30px;display:grid;place-items:center;flex:none;border:1px solid transparent;border-radius:7px;background:transparent;color:#899bb2;transition:background .16s,border-color .16s,color .16s}
+.appointment-cancel:hover{background:#38252b;border-color:#69404a;color:#ffaaaa}
+.appointment-cancel:focus-visible{outline:2px solid #9bc8ff;outline-offset:2px}
+@media(max-width:600px){.appointment-cancel{height:28px;width:28px}}
