@@ -22,7 +22,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.storage import (AuthenticationError, ClientOneStore, ConflictError, NotFoundError, validate_opening_hours)
 from app.livekit_sessions import LiveKitNotConfigured, start_livekit_session, start_supabase_livekit_session
-from app.agent_tools import AgentOperations
+from app.agent_tools import AgentOperations, calculate_business_status
 from app.scheduling import generate_available_slots, generate_resource_available_slots
 from app.calendar import CalendarExceptionStore, validate_daily_intervals
 from app.service_catalog import ServiceCatalogStore
@@ -1250,6 +1250,31 @@ def _supabase_gateway(request: Request) -> SupabaseGateway:
     if gateway is None:
         raise HTTPException(status_code=503, detail="Supabase authentication is not configured")
     return gateway
+
+
+async def _livekit_admin_rpc(
+    request: Request, function_name: str, arguments: dict[str, Any]
+) -> Any:
+    gateway = _supabase_gateway(request)
+    if not gateway.service_rpc_ready:
+        raise HTTPException(status_code=503, detail="LiveKit PostgreSQL integration is not configured")
+    try:
+        return await gateway.service_rpc(function_name, arguments)
+    except SupabaseAuthError as exc:
+        raise _supabase_error(exc) from exc
+
+
+async def _record_supabase_agent_tool_event(
+    request: Request, room_name: str, *, tool_name: str,
+    outcome: str, summary: dict[str, Any] | None = None,
+) -> None:
+    try:
+        await _livekit_admin_rpc(request, "client_one_livekit_record_tool_event", {
+            "p_room_name": room_name, "p_tool_name": tool_name,
+            "p_outcome": outcome, "p_summary": summary or {},
+        })
+    except Exception as exc:
+        logger.warning("Could not persist LiveKit audit event (%s)", type(exc).__name__)
 
 
 def _auth_rate_limit(request: Request, key: str, *, limit: int, window: int, block: int) -> None:
