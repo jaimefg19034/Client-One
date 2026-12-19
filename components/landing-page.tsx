@@ -115,7 +115,7 @@ export default function LandingPage() {
 
       <section className="section pricing-section" id="planes">
         <div className="landing-container">
-          <Reveal><div className="section-kicker">04 <span>/</span> PLANES TRANSPARENTES</div><h2 className="section-heading">Empieza con lo esencial.<br/><em>Amplía cuando lo necesites.</em></h2><p className="section-intro">Dos niveles sencillos para empezar y crecer: recepción inteligente o recepción conectada con la operativa del equipo.</p></Reveal>
+          <Reveal><div className="section-kicker">03 <span>/</span> PLANES TRANSPARENTES</div><h2 className="section-heading">Empieza con lo esencial.<br/><em>Amplía cuando lo necesites.</em></h2><p className="section-intro">Dos niveles sencillos para empezar y crecer: recepción inteligente o recepción conectada con la operativa del equipo.</p></Reveal>
           <div className="pricing-context"><span><i className="status-dot"/> PROPUESTA DE PRECIOS</span><span>Cuotas mensuales propuestas · IVA no incluido · contratación aún no activa</span></div>
           <div className="pricing-panel pricing-two">
             <Reveal><article className="plan-card">
@@ -138,7 +138,7 @@ export default function LandingPage() {
 
       <section className="section faq-section" id="preguntas">
         <div className="landing-container faq-layout">
-          <Reveal><div className="section-kicker">05 <span>/</span> PREGUNTAS FRECUENTES</div><h2 className="section-heading">Claro desde<br/><em>el primer día.</em></h2><p className="section-intro">Sin promesas ambiguas: esto es lo que debes saber antes de incorporar Client One.</p></Reveal>
+          <Reveal><div className="section-kicker">04 <span>/</span> PREGUNTAS FRECUENTES</div><h2 className="section-heading">Claro desde<br/><em>el primer día.</em></h2><p className="section-intro">Sin promesas ambiguas: esto es lo que debes saber antes de incorporar Client One.</p></Reveal>
           <div className="faq-list">
             <details><summary>¿El precio incluye las llamadas telefónicas?</summary><p>No. La cuota cubre el acceso al software y las funciones del plan. La telefonía, los minutos de voz y otros servicios de terceros tienen un coste variable según proveedor y consumo. Se comunicarán por separado antes de contratar.</p></details>
             <details><summary>¿Puedo adaptar el recepcionista a mi sector?</summary><p>Sí. El perfil se configura con la información, servicios, horarios, tono y reglas de cada empresa. La disponibilidad de funciones concretas depende de la configuración contratada.</p></details>
