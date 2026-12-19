@@ -57,6 +57,18 @@ Before exposing customer data:
 5. Add retention and deletion controls for personal data, plus GDPR/LOPDGDD review.
 6. Run end-to-end tests for voice intake, persistence, retries and failure messaging.
 
+## Account verification and recovery tokens
+
+The local auth service now supports the security primitives needed before public account creation is enabled:
+
+- Email verification tokens and password-reset tokens are random, high-entropy values returned only to the caller that must hand them to a trusted delivery adapter. The database stores SHA-256 token hashes, never raw tokens.
+- Tokens are purpose-scoped, expire, are single-use, and a newly issued token invalidates an older unused token for the same user and purpose.
+- Password reset changes the scrypt password hash in the same transaction that consumes the token and revokes every active session for that account.
+- Unknown email addresses produce no reset token. A future public endpoint must still return the same generic response and use rate limits/abuse controls so it does not become an account-enumeration oracle.
+- Expired and consumed records are pruned by the API startup cleanup.
+
+These methods are service-layer primitives only. There is no email provider, no public verification/reset endpoint and no outbound email delivery configured. Do not expose them until a trusted mail adapter, rate limiting, generic responses, origin-safe links, monitoring and abuse controls exist. Raw tokens must never appear in application logs, analytics, error reports or support tooling.
+
 ## n8n decision
 
 Do not make n8n a runtime dependency for core reception. The signed webhook adapter is optional: it can target a trusted, customer-managed n8n instance or another automation endpoint. Client One must continue to work if that endpoint is down.
