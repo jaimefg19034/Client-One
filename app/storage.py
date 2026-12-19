@@ -1199,7 +1199,7 @@ class ClientOneStore:
         }
         allowed_outcomes = {
             "success", "not_found", "ambiguous", "no_availability",
-            "error", "conflict", "invalid_input",
+            "error", "conflict", "invalid_input", "already_exists",
         }
         if tool_name not in allowed_tools or outcome not in allowed_outcomes:
             raise ValueError("unsupported agent tool audit event")
