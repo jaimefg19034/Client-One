@@ -118,9 +118,8 @@ class SupabaseGateway:
 
     async def sign_up(self, email: str, password: str) -> dict[str, Any]:
         body: dict[str, Any] = {"email": email, "password": password}
-        if self.settings.app_url:
-            body["options"] = {"emailRedirectTo": self.settings.app_url + "/auth/confirm"}
-        result = await self._request("POST", "/auth/v1/signup", json_body=body)
+        params = {"redirect_to": self.settings.app_url + "/auth/confirm"} if self.settings.app_url else None
+        result = await self._request("POST", "/auth/v1/signup", params=params, json_body=body)
         return result if isinstance(result, dict) else {}
 
     async def sign_in(self, email: str, password: str) -> dict[str, Any]:
@@ -148,9 +147,8 @@ class SupabaseGateway:
 
     async def recover(self, email: str) -> None:
         body: dict[str, Any] = {"email": email}
-        if self.settings.app_url:
-            body["redirect_to"] = self.settings.app_url + "/auth/reset-password"
-        await self._request("POST", "/auth/v1/recover", json_body=body)
+        params = {"redirect_to": self.settings.app_url + "/auth/reset-password"} if self.settings.app_url else None
+        await self._request("POST", "/auth/v1/recover", params=params, json_body=body)
 
     async def update_password(self, access_token: str, password: str) -> dict[str, Any]:
         result = await self._request(
