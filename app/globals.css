@@ -422,6 +422,7 @@ html{scroll-padding-top:118px}
   .landing-nav-wrap{z-index:60}
   .landing-nav{position:relative}
   .landing-nav-wrap>.landing-nav{isolation:isolate}
+  .hero-section{padding-top:max(132px,calc(env(safe-area-inset-top) + 132px))}
 }
 @media(max-width:380px){
   .nav-links{left:8px;right:8px;grid-template-columns:repeat(3,minmax(0,1fr));font-size:9px;padding-inline:4px}
