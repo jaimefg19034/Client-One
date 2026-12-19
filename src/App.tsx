@@ -246,7 +246,9 @@ function App() {
   useEffect(() => {
     if (!connected || !config.token || !config.tenantId) return;
     const refresh = () => {
-      if (document.visibilityState === 'visible') void loadData(true);
+      // Never let the interval cancel an in-flight refresh. Otherwise a slow
+      // connection could be aborted every 10 seconds and never complete.
+      if (document.visibilityState === 'visible' && !activeLoadController.current) void loadData(true);
     };
     const interval = window.setInterval(refresh, 10000);
     return () => window.clearInterval(interval);
