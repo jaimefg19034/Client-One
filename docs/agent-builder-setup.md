@@ -24,7 +24,7 @@ The server-side dispatcher loads the current company context from Supabase befor
 
 ## Current base receptionist profile (19 December 2026)
 
-The primary Builder agent `Alex` has been updated to a reusable, Spanish-first receptionist profile. Its current configuration version is `abv_33lof6phecq`; it is **not deployed**.
+The primary Builder agent `Alex` has been updated to a reusable, Spanish-first receptionist profile. Its current configuration version is `abv_9kr4oy54p65`; it is **not deployed**.
 
 - Mode: cascaded pipeline.
 - LLM: `google/gemini-3.5-flash-lite`.
