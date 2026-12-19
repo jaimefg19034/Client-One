@@ -35,6 +35,7 @@ The dashboard's core business modules now use the Supabase-backed v2 routes belo
 | GET/POST | `/api/v2/organizations/{tenant_id}/appointments` | Member read; owner/admin/operator create with atomic resource assignment |
 | PATCH | `/api/v2/organizations/{tenant_id}/appointments/{appointment_id}` | Owner/admin/operator; reschedule preserving duration |
 | POST | `/api/v2/organizations/{tenant_id}/appointments/{appointment_id}/cancel` | Owner/admin/operator |
+| GET | `/api/v2/organizations/{tenant_id}/automation-events` | Tenant members; safe outbox metadata only |
 | GET | `/api/v2/organizations/{tenant_id}/integrations/livekit` | Returns unverified/not-ready until LiveKit persistence is migrated |
 
 Direct authenticated table writes to `service_requests` and `appointments` are revoked; only the role-checked RPCs can create/change them. Appointment overlap is protected by PostgreSQL exclusion constraints, including service buffers. The Supabase outbox is written transactionally. A separate PostgreSQL worker is implemented (`python -m app.supabase_automation_worker`) but remains stopped until a server-only `SUPABASE_SECRET_KEY` and signed HTTPS webhook are configured; the SQLite worker does not consume Supabase events.
