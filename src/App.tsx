@@ -218,6 +218,7 @@ function App() {
     const onSessionExpired = () => {
       setConnected(false);
       setConfig(current => ({ ...current, token: '', tenantId: '' }));
+      setAuthStep('credentials');
       setError('Tu sesión ha caducado. Inicia sesión de nuevo.');
     };
     window.addEventListener('client-one-token-refreshed', onTokenRefreshed);
@@ -333,6 +334,7 @@ function App() {
     try { if (connected) await api(config, '/api/v2/auth/logout', { method: 'POST' }); } catch { /* local sign-out remains available */ }
     sessionStorage.removeItem('co_token'); sessionStorage.removeItem('co_refresh'); sessionStorage.removeItem('co_expires_at'); sessionStorage.removeItem('co_tenant');
     setConfig({ ...config, token: '', tenantId: '' });
+    setAuthStep('credentials'); setAuthPassword(''); setOrganizations([]);
     setConnected(false); setLoading(false); setError(''); setProfile({});
     setCalls(demoCalls); setRequests(demoRequests); setContacts(demoContacts);
     setServices(demoServices); setAppointments(demoAppointments); setCalendarExceptions([]); setResources([]); setAutomationEvents([]); setCurrentRole('viewer');
@@ -369,6 +371,7 @@ function App() {
       }
     } catch (cause) {
       sessionStorage.removeItem('co_token'); sessionStorage.removeItem('co_refresh'); sessionStorage.removeItem('co_expires_at');
+      setConfig(current => ({...current, token: '', tenantId: ''}));
       setAuthError(cause instanceof Error ? cause.message : 'No se pudo iniciar sesión.');
     } finally { setAuthBusy(false); }
   };
@@ -658,7 +661,7 @@ function App() {
           catch(e) { notify(e instanceof Error ? e.message : 'No se pudo cancelar la cita.', 'error'); }
         }} connected={connected}/>} 
         {page === 'contacts' && <Contacts items={filteredContacts} query={query} setQuery={setQuery} onCreate={() => {setDraft({});setModal('contact')}} connected={connected}/>}
-        {page === 'assistant' && <Assistant profile={profile} connected={connected} livekitStatus={livekitStatus} config={config} tenantId={config.tenantId} onFinished={() => { void loadData(true); }} onConnect={() => setModal('connect')} onSave={async (values) => {
+        {page === 'assistant' && <Assistant profile={profile} connected={connected} livekitStatus={livekitStatus} config={config} tenantId={config.tenantId} onFinished={() => { void loadData(true); }} onConnect={() => {setAuthStep('credentials');setAuthError('');setAuthMessage('');setModal('connect')}} onSave={async (values) => {
           if (!connected) { notify('Conecta la API para guardar la configuración.'); return; }
           try { await api(config, path('/profile'), {method:'PATCH', body:JSON.stringify(values)}); await loadData(); notify('Perfil de empresa actualizado.'); }
           catch(e) { notify(e instanceof Error ? e.message : 'No se pudo guardar.', 'error'); }
@@ -701,7 +704,7 @@ function App() {
       </div>
     </main>
 
-    {modal && <Modal title={modal === 'connect' ? 'Conectar espacio de trabajo' : modal === 'request' ? 'Nueva solicitud' : modal === 'contact' ? 'Nuevo contacto' : modal === 'service' ? (draft.id ? 'Editar servicio' : 'Crear servicio') : modal === 'resource' ? (draft.id ? 'Editar recurso' : 'Añadir recurso') : modal === 'service-resources' ? 'Asignación de técnicos' : 'Programar cita'} onClose={() => {setModal(null);setDraft({})}}>
+    {modal && <Modal title={modal === 'connect' ? 'Acceso a Client One' : modal === 'request' ? 'Nueva solicitud' : modal === 'contact' ? 'Nuevo contacto' : modal === 'service' ? (draft.id ? 'Editar servicio' : 'Crear servicio') : modal === 'resource' ? (draft.id ? 'Editar recurso' : 'Añadir recurso') : modal === 'service-resources' ? 'Asignación de técnicos' : 'Programar cita'} onClose={() => {setModal(null);setDraft({})}}>
       {modal === 'connect' ? <div className="form-stack">
         <div className="modal-intro"><div className="modal-icon"><ShieldCheck size={20}/></div><div><b>Acceso seguro a tu empresa</b><p>Inicia sesión con tu cuenta de Client One. La sesión se conserva solo en este navegador.</p></div></div>
         <Field label="URL de Client One API"><input value={config.baseUrl} onChange={e => setConfig({...config,baseUrl:e.target.value})} placeholder="https://api.tudominio.com"/></Field>
