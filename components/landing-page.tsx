@@ -157,8 +157,8 @@ export default function LandingPage() {
 
       <section className="section pricing-section" id="planes">
         <div className="landing-container">
-          <Reveal><div className="section-kicker">04 <span>/</span> PLANES TRANSPARENTES</div><h2 className="section-heading">Empieza con lo esencial.<br/><em>Amplía cuando lo necesites.</em></h2><p className="section-intro">Precios iniciales para empresas de servicios. Elige el nivel de operación que necesitas y escala sin cambiar de plataforma.</p></Reveal>
-          <div className="pricing-context"><span><i className="status-dot"/> PRECIOS DE LANZAMIENTO</span><span>Facturación mensual · IVA no incluido</span></div>
+          <Reveal><div className="section-kicker">04 <span>/</span> PLANES TRANSPARENTES</div><h2 className="section-heading">Empieza con lo esencial.<br/><em>Amplía cuando lo necesites.</em></h2><p className="section-intro">Propuesta de precios iniciales para empresas de servicios. Elige el nivel de operación que necesitas y escala sin cambiar de plataforma.</p></Reveal>
+          <div className="pricing-context"><span><i className="status-dot"/> PROPUESTA DE PRECIOS</span><span>Cuotas mensuales propuestas · IVA no incluido · contratación aún no activa</span></div>
           <div className="pricing-panel pricing-three">
             <Reveal><article className="plan-card">
               <div className="plan-label">PARA EMPEZAR</div><h3>Recepción</h3><p className="plan-description">Una recepción inteligente para atender consultas y organizar las primeras solicitudes.</p>
