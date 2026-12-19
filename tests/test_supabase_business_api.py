@@ -626,3 +626,38 @@ def test_supabase_recovery_completion_updates_password_with_recovery_access_toke
         assert ("sign_out", "access") in fake.calls
     finally:
         client.__exit__(None, None, None)
+
+
+def test_livekit_session_fails_closed_until_builder_cloud_tools_are_verified(monkeypatch, tmp_path):
+    import app.main as main_module
+
+    client, fake = setup_client(monkeypatch, tmp_path, role="owner")
+    monkeypatch.setenv("LIVEKIT_AGENT_NAME", "alex")
+    monkeypatch.setenv("LIVEKIT_URL", "wss://example.livekit.cloud")
+    monkeypatch.setenv("LIVEKIT_API_KEY", "lk-test")
+    monkeypatch.setenv("LIVEKIT_API_SECRET", "lk-secret")
+    monkeypatch.setenv("CLIENT_ONE_AGENT_BUILDER_SECRET", "builder-secret-" + "x" * 40)
+    monkeypatch.setenv("CLIENT_ONE_LIVEKIT_DEPLOYMENT_VERIFIED", "true")
+    monkeypatch.setenv("CLIENT_ONE_LIVEKIT_BUILDER_CONFIG_VERIFIED", "false")
+
+    async def must_not_dispatch(*args, **kwargs):
+        raise AssertionError("unverified Agent Builder configuration must never dispatch")
+
+    monkeypatch.setattr(main_module, "start_supabase_livekit_session", must_not_dispatch)
+    try:
+        response = client.post(
+            "/api/v2/organizations/tenant-1/livekit/session",
+            headers={"Authorization": "Bearer access"},
+        )
+        assert response.status_code == 503
+        readiness = client.get(
+            "/api/v2/organizations/tenant-1/integrations/livekit",
+            headers={"Authorization": "Bearer access"},
+        )
+        assert readiness.status_code == 200
+        assert readiness.json()["builder_cloud_configuration_verified"] is False
+        assert readiness.json()["session_dispatch_ready"] is False
+        assert "herramientas HTTP" in readiness.json()["reason"]
+        assert not any(call[0] == "create_livekit_call" for call in fake.calls)
+    finally:
+        client.__exit__(None, None, None)
