@@ -803,8 +803,8 @@ async def get_builder_business_context(
         ).get_business_context()
         # The Builder context may include the company's public contact number;
         # the generic tool-layer context deliberately excludes public contact data.
-        tenant_id = request.app.state.store.get_call_by_room(room_name)["tenant_id"]
-        profile = request.app.state.store.get_business_profile(tenant_id)
+        call_context = request.app.state.store.get_livekit_call_context(room_name)
+        profile = request.app.state.store.get_profile(call_context["tenant_id"])
         context["public_phone"] = profile.get("public_phone")
         _record_agent_tool_audit(
             request.app.state.store, room_name,
