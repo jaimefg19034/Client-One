@@ -421,3 +421,15 @@ button{touch-action:manipulation}
   .quick-actions>button{flex-basis:100%}
   .calendar-day{padding-inline:0}
 }
+
+
+/* Desktop collapsed rail must reclaim the space released by the sidebar. */
+@media(min-width:851px){
+  .sidebar-collapsed~.main-area{width:calc(100% - 78px)}
+}
+@media(orientation:landscape) and (max-width:850px) and (max-height:520px){
+  .mobile-bottom-nav{left:50%;right:auto;width:min(560px,calc(100vw - 24px));transform:translateX(-50%)}
+  .mobile-bottom-nav button{min-height:44px}
+  .content-wrap{padding-bottom:calc(88px + env(safe-area-inset-bottom))}
+  .modal-card{max-height:calc(100dvh - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom))!important}
+}
