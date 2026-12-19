@@ -2843,128 +2843,124 @@ async def get_builder_availability(
     slot_step_minutes: int = Query(default=15, ge=1, le=240),
     max_slots: int = Query(default=8, ge=1, le=20),
 ) -> dict[str, Any]:
-    """Return bounded availability to an active call, scoped by trusted room metadata."""
+    """Preview slots from Supabase; the booking RPC always reallocates atomically."""
     room_name = await verify_agent_builder_request(request)
+    raw = await _livekit_admin_rpc(request, "client_one_livekit_get_context", {
+        "p_room_name": room_name,
+    })
+    if not isinstance(raw, dict) or raw.get("outcome") != "in_progress":
+        raise HTTPException(status_code=409, detail="call is no longer active")
+    if date_to < date_from or (date_to - date_from).days > 30:
+        raise HTTPException(status_code=422, detail="date range must be between 1 and 31 calendar days")
+    opening_hours = raw.get("opening_hours") if isinstance(raw.get("opening_hours"), dict) else {}
+    weekdays = {"monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"}
+    if set(opening_hours) != weekdays:
+        raise HTTPException(status_code=409, detail="weekly opening hours are not configured")
+    tenant_id = str(raw["tenant_id"])
+    timezone_name = str(raw.get("timezone") or "Europe/Madrid")
+    gateway = _supabase_gateway(request)
     try:
-        # Resolve the active call directly. Availability is an internal backend
-        # calculation, not a context delivery to the model.
-        room_context = request.app.state.store.get_livekit_call_context(room_name)
-        if room_context["outcome"] != "in_progress":
-            raise ConflictError("call is no longer active")
-        tenant_id = room_context["tenant_id"]
-        opening_hours = room_context["opening_hours"]
-        timezone_name = room_context["timezone"]
-        if date_to < date_from or (date_to - date_from).days > 30:
-            raise HTTPException(
-                status_code=422,
-                detail="date range must be between 1 and 31 calendar days",
-            )
-        service = request.app.state.services.get(tenant_id, service_id, active_only=True)
-        duration_minutes = service["duration_minutes"]
-        buffer_before = service["buffer_before_minutes"]
-        buffer_after = service["buffer_after_minutes"]
-        if not opening_hours or set(opening_hours) != set(
-            ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
-        ):
-            raise HTTPException(
-                status_code=409, detail="weekly opening hours are not configured"
-            )
+        service_rows = await gateway.service_select("service_catalog", {
+            "select": "id,name,duration_minutes,buffer_before_minutes,buffer_after_minutes",
+            "id": "eq." + service_id, "tenant_id": "eq." + tenant_id,
+            "active": "eq.true", "limit": "1",
+        })
+        if not service_rows:
+            raise HTTPException(status_code=404, detail="active service not found")
+        service = service_rows[0]
         zone = ZoneInfo(timezone_name)
         range_start = datetime.combine(date_from, datetime.min.time(), tzinfo=zone)
-        range_end = datetime.combine(
-            date_to + timedelta(days=1), datetime.min.time(), tzinfo=zone
+        range_end = datetime.combine(date_to + timedelta(days=1), datetime.min.time(), tzinfo=zone)
+        exception_rows = await gateway.service_select("calendar_exceptions", {
+            "select": "exception_date,intervals", "tenant_id": "eq." + tenant_id,
+            "and": "(exception_date.gte." + date_from.isoformat() + ",exception_date.lte." + date_to.isoformat() + ")",
+            "limit": "31",
+        })
+        exceptions = {str(item["exception_date"]): item["intervals"] for item in exception_rows}
+        active_resources = await gateway.service_select("schedulable_resources", {
+            "select": "id,name,description", "tenant_id": "eq." + tenant_id,
+            "kind": "eq.technician", "active": "eq.true", "limit": "100",
+        })
+        eligibility = await gateway.service_select("service_resource_eligibility", {
+            "select": "resource_id", "tenant_id": "eq." + tenant_id,
+            "service_id": "eq." + service_id, "limit": "100",
+        })
+        eligible_ids = {str(item["resource_id"]) for item in eligibility}
+        eligible_resources = (
+            [item for item in active_resources if str(item["id"]) in eligible_ids]
+            if active_resources and eligible_ids else active_resources
         )
-        exceptions = {
-            item["date"]: item["intervals"]
-            for item in request.app.state.calendar.list_for_range(
-                tenant_id, date_from, date_to
-            )
-        }
-        active_resources = request.app.state.resources.list(
-            tenant_id, kind="technician", active_only=True
-        )
-        eligible_resources = request.app.state.resources.eligible_for_service(
-            tenant_id, service_id
-        )
-        resource_aware = bool(active_resources or eligible_resources)
-        if resource_aware:
-            occupied_by_resource = {
-                resource["id"]: request.app.state.calendar.get_occupied_intervals(
-                    tenant_id, range_start, range_end, resource_id=resource["id"]
-                )
-                for resource in eligible_resources
+        appointments = await gateway.service_select("appointments", {
+            "select": "resource_id,occupied_start,occupied_end",
+            "tenant_id": "eq." + tenant_id, "status": "eq.scheduled",
+            "occupied_start": "lt." + range_end.isoformat(),
+            "occupied_end": "gt." + range_start.isoformat(),
+            "limit": "1000",
+        })
+        duration = int(service["duration_minutes"])
+        buffer_before = int(service["buffer_before_minutes"])
+        buffer_after = int(service["buffer_after_minutes"])
+        if active_resources:
+            occupied_by_resource: dict[str, list[tuple[datetime, datetime]]] = {
+                str(item["id"]): [] for item in eligible_resources
             }
+            for item in appointments:
+                resource_id = item.get("resource_id")
+                if resource_id is None or str(resource_id) not in occupied_by_resource:
+                    continue
+                occupied_by_resource[str(resource_id)].append((
+                    datetime.fromisoformat(str(item["occupied_start"]).replace("Z", "+00:00")),
+                    datetime.fromisoformat(str(item["occupied_end"]).replace("Z", "+00:00")),
+                ))
             slots = generate_resource_available_slots(
                 resources=eligible_resources,
                 occupied_intervals_by_resource=occupied_by_resource,
-                opening_hours=opening_hours,
-                timezone_name=timezone_name,
-                date_from=date_from,
-                date_to=date_to,
-                duration_minutes=duration_minutes,
-                exceptions=exceptions,
-                slot_step_minutes=slot_step_minutes,
-                max_slots=max_slots,
-                not_before=datetime.now(timezone.utc),
-                buffer_before_minutes=buffer_before,
-                buffer_after_minutes=buffer_after,
+                opening_hours=opening_hours, timezone_name=timezone_name,
+                date_from=date_from, date_to=date_to, duration_minutes=duration,
+                exceptions=exceptions, slot_step_minutes=slot_step_minutes,
+                max_slots=max_slots, not_before=datetime.now(timezone.utc),
+                buffer_before_minutes=buffer_before, buffer_after_minutes=buffer_after,
             )
+            resource_scope = "eligible_resources"
         else:
-            occupied = request.app.state.calendar.get_occupied_intervals(
-                tenant_id, range_start, range_end
-            )
+            occupied = [
+                (
+                    datetime.fromisoformat(str(item["occupied_start"]).replace("Z", "+00:00")),
+                    datetime.fromisoformat(str(item["occupied_end"]).replace("Z", "+00:00")),
+                )
+                for item in appointments
+            ]
             slots = generate_available_slots(
-                opening_hours=opening_hours,
-                timezone_name=timezone_name,
-                date_from=date_from,
-                date_to=date_to,
-                duration_minutes=duration_minutes,
-                occupied_intervals=occupied,
-                exceptions=exceptions,
-                slot_step_minutes=slot_step_minutes,
-                max_slots=max_slots,
+                opening_hours=opening_hours, timezone_name=timezone_name,
+                date_from=date_from, date_to=date_to, duration_minutes=duration,
+                occupied_intervals=occupied, exceptions=exceptions,
+                slot_step_minutes=slot_step_minutes, max_slots=max_slots,
                 not_before=datetime.now(timezone.utc),
-                buffer_before_minutes=buffer_before,
-                buffer_after_minutes=buffer_after,
+                buffer_before_minutes=buffer_before, buffer_after_minutes=buffer_after,
             )
-    except HTTPException as exc:
-        outcome = "invalid_input" if exc.status_code == 422 else (
-            "conflict" if exc.status_code == 409 else "error"
-        )
-        _record_agent_tool_audit(
-            request.app.state.store, room_name,
-            tool_name="availability_lookup", outcome=outcome,
-        )
+            resource_scope = "tenant"
+    except HTTPException:
         raise
-    except NotFoundError as exc:
-        _record_agent_tool_audit(request.app.state.store, room_name, tool_name="availability_lookup", outcome="error")
-        raise HTTPException(status_code=404, detail="room not found") from exc
-    except LookupError as exc:
-        _record_agent_tool_audit(request.app.state.store, room_name, tool_name="availability_lookup", outcome="error")
-        raise HTTPException(status_code=404, detail="room not found") from exc
-    except ConflictError as exc:
-        _record_agent_tool_audit(request.app.state.store, room_name, tool_name="availability_lookup", outcome="conflict")
-        raise HTTPException(status_code=409, detail="call is no longer active") from exc
-    except ValueError as exc:
-        _record_agent_tool_audit(request.app.state.store, room_name, tool_name="availability_lookup", outcome="invalid_input")
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    _record_agent_tool_audit(
-        request.app.state.store, room_name, tool_name="availability_lookup",
+    except SupabaseAuthError as exc:
+        raise _supabase_error(exc) from exc
+    except (ValueError, KeyError, TypeError) as exc:
+        raise HTTPException(status_code=422, detail="calendar configuration is invalid") from exc
+    await _record_supabase_agent_tool_event(
+        request, room_name, tool_name="availability_lookup",
         outcome="success" if slots else "no_availability",
-        summary={"service_id": service["id"], "slots_returned": len(slots)},
+        summary={"slot_count": len(slots)},
     )
     return {
         "available_slots": slots,
         "timezone": timezone_name,
-        "duration_minutes": duration_minutes,
+        "duration_minutes": duration,
         "service": {"id": service["id"], "name": service["name"]},
         "buffer_before_minutes": buffer_before,
         "buffer_after_minutes": buffer_after,
         "count": len(slots),
-        "resource_scope": ("eligible_resources" if resource_aware else "tenant"),
+        "resource_scope": resource_scope,
         "confirmation_required": True,
     }
-
 
 
 class ResourceCatalogCreate(BaseModel):
