@@ -55,6 +55,14 @@ class FakeSupabaseBusiness:
                 "buffer_before_minutes": 0, "buffer_after_minutes": 0}]
         return []
 
+    async def update_password(self, access_token, password):
+        self.calls.append(("update_password", access_token, password))
+        return {"id": "user-1"}
+
+    async def sign_out(self, access_token):
+        self.calls.append(("sign_out", access_token))
+        return None
+
     async def get_user(self, token):
         if token != "access":
             from app.supabase_gateway import SupabaseAuthError
@@ -596,5 +604,21 @@ def test_builder_contact_capture_requires_and_forwards_consent(monkeypatch, tmp_
         assert response.status_code == 200
         call = [item for item in fake.calls if item[0] == "service_rpc" and item[1] == "client_one_livekit_create_contact"][-1]
         assert call[2]["p_caller_consented"] is True
+    finally:
+        client.__exit__(None, None, None)
+
+
+def test_supabase_recovery_completion_updates_password_with_recovery_access_token(monkeypatch, tmp_path):
+    client, fake = setup_client(monkeypatch, tmp_path, role="owner")
+    try:
+        response = client.put(
+            "/api/v2/auth/recovery/complete",
+            headers={"Authorization": "Bearer recovery-access-token"},
+            json={"new_password": "a-very-long-new-password-123"},
+        )
+        assert response.status_code == 200
+        assert response.json()["status"] == "password_updated"
+        assert ("update_password", "recovery-access-token", "a-very-long-new-password-123") in fake.calls
+        assert ("sign_out", "recovery-access-token") in fake.calls
     finally:
         client.__exit__(None, None, None)
