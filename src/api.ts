@@ -83,7 +83,7 @@ export async function api<T>(config: Config, path: string, init: RequestInit = {
   try {
     let response = await send(config.token);
     const refreshToken = sessionStorage.getItem('co_refresh') || '';
-    const authEndpoint = path.includes('/auth/login') || path.includes('/auth/refresh') || path.includes('/auth/logout');
+    const authEndpoint = path.includes('/auth/login') || path.includes('/auth/refresh') || path.includes('/auth/logout') || path.includes('/auth/recover') || path.includes('/auth/recovery/complete');
     if (response.status === 401 && refreshToken && !authEndpoint) {
       const refreshedToken = await refreshSupabaseSession(base, refreshToken);
       if (refreshedToken) response = await send(refreshedToken);
