@@ -194,6 +194,11 @@ function App() {
   const [saving, setSaving] = useState(false);
   const activeLoadController = useRef<AbortController | null>(null);
   const toastTimer = useRef<number | null>(null);
+  // Demo controls are enabled only when no authenticated workspace is configured.
+  // During connection attempts or outages, fail closed instead of silently editing demo state.
+  const demoMode = !config.token.trim() || !config.tenantId.trim();
+  const canOperate = demoMode || (connected && ['owner', 'admin', 'operator'].includes(currentRole));
+  const canManage = demoMode || (connected && ['owner', 'admin'].includes(currentRole));
 
   useEffect(() => () => {
     if (toastTimer.current !== null) window.clearTimeout(toastTimer.current);
@@ -529,11 +534,7 @@ function App() {
   const accountLabel = connected ? (accountEmail || 'Cuenta conectada') : 'Vista de demostración';
   const accountRoleLabel = connected ? (roleLabels[currentRole] || 'Miembro') : 'Sin cuenta conectada';
   const accountInitials = accountEmail ? accountEmail.slice(0, 2).toUpperCase() : 'CO';
-  // Demo controls are enabled only when no authenticated workspace is configured.
-  // During connection attempts or outages, fail closed instead of silently editing demo state.
-  const demoMode = !config.token.trim() || !config.tenantId.trim();
-  const canOperate = demoMode || (connected && ['owner', 'admin', 'operator'].includes(currentRole));
-  const canManage = demoMode || (connected && ['owner', 'admin'].includes(currentRole));
+
 
   return <div className="app-shell">
     <a className="skip-link" href="#main-content">Saltar al contenido</a>
