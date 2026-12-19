@@ -34,11 +34,14 @@ El frontend nunca recibe una clave secreta. La publishable key puede estar en el
 ## Variables de entorno previstas
 ```dotenv
 SUPABASE_URL=https://wtopmknjqvnvgkxqzzre.supabase.co
-SUPABASE_PUBLISHABLE_KEY=sb_publishable_... # pública; nunca es una secret key
-SUPABASE_SECRET_KEY=sb_secret_...            # solo backend; no configurar en VITE_/NEXT_PUBLIC_
+NEXT_PUBLIC_SUPABASE_URL=https://wtopmknjqvnvgkxqzzre.supabase.co
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_... # pública; segura en navegador
+SUPABASE_SECRET_KEY=sb_secret_...            # solo backend; nunca NEXT_PUBLIC_/VITE_
 ```
 
 La clave publicable obtenida del proyecto no se incluye en el repositorio. La secret key no se ha recuperado ni compartido.
+
+La última revisión de Advisors devolvió cero avisos de severidad warning/critical y los checks de seguridad, rendimiento y salud finalizaron como completos. Siguen apareciendo avisos informativos de índices no utilizados porque la base está vacía (0 filas); no se eliminan índices útiles antes de tener carga real. La prueba SQL con el rol `authenticated` sin identidad devolvió cero organizaciones visibles y el helper de membresía devolvió `false`; una consulta como `anon` fue rechazada por permisos.
 
 ## Estado de Advisors tras el endurecimiento
 Se corrigieron los solapamientos de políticas, se añadieron índices para las claves foráneas detectadas y se añadió clave primaria a la outbox. El último hallazgo pendiente era un solapamiento de políticas de inserción en `memberships`; se consolidó en una política única. Repetir Advisors tras esta migración para confirmar el estado final.
