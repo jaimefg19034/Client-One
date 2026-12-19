@@ -85,9 +85,10 @@ export default function HeroOrb() {
     mobile.addEventListener?.('change', update);
     return () => mobile.removeEventListener?.('change', update);
   }, []);
+  if (lowPower) return <div className="hero-orb hero-orb-static" role="img" aria-label="Núcleo visual de Client One, optimizado para móviles"><div className="static-orb-core"><span/><i/><b/></div></div>;
   return (
     <div className="hero-orb" aria-label="Visualización 3D interactiva del núcleo de Client One" role="img">
-      <Canvas camera={{ position: [0, 0, 4.6], fov: 42 }} dpr={lowPower ? 0.8 : [1, 1.35]} frameloop={lowPower ? 'demand' : 'always'} gl={{ alpha: true, antialias: !lowPower, powerPreference: 'low-power' }}>
+      <Canvas camera={{ position: [0, 0, 4.6], fov: 42 }} dpr={[1, 1.25]} frameloop="always" gl={{ alpha: true, antialias: false, powerPreference: "low-power", stencil: false, depth: true }}>
         <ambientLight intensity={0.7} />
         <pointLight position={[3, 2, 3]} intensity={3.5} color="#00eaff" />
         <pointLight position={[-3, -2, -2]} intensity={2.2} color="#794cff" />
