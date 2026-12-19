@@ -2,11 +2,13 @@ import type { Metadata, Viewport } from 'next';
 import './globals.css';
 
 export const metadata: Metadata = {
+  metadataBase: new URL('https://jaimefg19034.github.io/Client-One/'),
+  alternates: { canonical: '/' },
   title: 'Client One — Cada llamada. Cada solicitud. Bajo control.',
-  description: 'Recepción inteligente para empresas de servicios. Atiende llamadas, recoge solicitudes y conecta cada conversación con agenda y operaciones.',
+  description: 'Recepción inteligente para empresas de servicios: atiende llamadas, recoge solicitudes, organiza contactos y conecta conversaciones con agenda y equipo. Conoce Client One.'
   applicationName: 'Client One',
   formatDetection: { telephone: false, date: false, address: false, email: false },
-  keywords: ['Client One', 'recepcionista IA', 'atención telefónica', 'gestión de citas', 'empresas de servicios', 'automatización'],
+  keywords: ['Client One', 'recepcionista virtual IA', 'recepcionista telefónico', 'atención al cliente para empresas', 'gestión de solicitudes', 'agenda de citas', 'empresas de servicios', 'automatización de recepción'],
   openGraph: {
     title: 'Client One — Cada llamada. Cada solicitud. Bajo control.',
     description: 'La recepción inteligente que conecta conversaciones, clientes y operaciones.',
