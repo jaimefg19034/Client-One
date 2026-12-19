@@ -276,3 +276,35 @@ def test_supabase_session_marks_call_failed_if_context_cannot_be_loaded():
         ))
     assert gateway.calls[-1][0] == "client_one_livekit_finish_call"
     assert gateway.calls[-1][1]["p_outcome"] == "failed"
+
+
+def test_supabase_session_marks_call_failed_if_agent_dispatch_fails():
+    from app.livekit_sessions import start_supabase_livekit_session
+
+    gateway = FakeSupabaseLiveKit()
+    dispatch = FakeDispatch(should_fail=True)
+    with pytest.raises(RuntimeError, match="provider unavailable"):
+        asyncio.run(start_supabase_livekit_session(
+            gateway, tenant_id="tenant-a", agent_name="client-one-agent",
+            livekit_url="wss://example.livekit.cloud", api_key="test-key",
+            api_secret="test-secret", api_module=fake_api(),
+            api_client_factory=lambda: FakeApiClient(dispatch),
+        ))
+    assert gateway.calls[-1][0] == "client_one_livekit_finish_call"
+    assert gateway.calls[-1][1]["p_outcome"] == "failed"
+
+
+def test_supabase_session_rejects_missing_server_side_persistence_before_room_creation():
+    from app.livekit_sessions import LiveKitNotConfigured, start_supabase_livekit_session
+
+    class NoServiceKey(FakeSupabaseLiveKit):
+        service_rpc_ready = False
+
+    gateway = NoServiceKey()
+    with pytest.raises(LiveKitNotConfigured, match="server-side persistence"):
+        asyncio.run(start_supabase_livekit_session(
+            gateway, tenant_id="tenant-a", agent_name="client-one-agent",
+            livekit_url="wss://example.livekit.cloud", api_key="test-key",
+            api_secret="test-secret", api_module=fake_api(),
+        ))
+    assert gateway.calls == []
