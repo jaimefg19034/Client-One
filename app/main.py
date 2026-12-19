@@ -1734,7 +1734,7 @@ async def get_builder_availability(
         agent_context = AgentOperations(
             request.app.state.store, room_name=room_name,
             service_catalog=request.app.state.services,
-        ).get_business_context()
+        ).get_business_context(persist_snapshot=False)
         room_context = request.app.state.store.get_livekit_call_context(room_name)
         tenant_id = room_context["tenant_id"]
         if date_to < date_from or (date_to - date_from).days > 30:
