@@ -978,11 +978,22 @@ async def receive_builder_call_report(
     room_name = await verify_agent_builder_request(request)
     if not hmac.compare_digest(payload.room, room_name):
         raise HTTPException(status_code=401, detail="report room does not match trusted room")
+    try:
+        if not payload.started_at or not payload.ended_at:
+            raise ValueError("call report timestamps are required")
+        started_at = datetime.fromisoformat(payload.started_at.replace("Z", "+00:00"))
+        ended_at = datetime.fromisoformat(payload.ended_at.replace("Z", "+00:00"))
+        if started_at.tzinfo is None or ended_at.tzinfo is None:
+            raise ValueError("call report timestamps must include a timezone")
+        if ended_at < started_at:
+            raise ValueError("call report end precedes start")
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="invalid call report timestamps") from exc
     result = await _livekit_admin_rpc(request, "client_one_livekit_record_report", {
         "p_room_name": room_name, "p_job_id": payload.job_id,
         "p_summary": payload.summary, "p_results": payload.results,
-        "p_started_at": payload.started_at.isoformat(),
-        "p_ended_at": payload.ended_at.isoformat(),
+        "p_started_at": started_at.astimezone(timezone.utc).isoformat(),
+        "p_ended_at": ended_at.astimezone(timezone.utc).isoformat(),
     })
     return {
         "received": True,
