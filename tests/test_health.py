@@ -30,9 +30,9 @@ def test_readiness_checks_configured_supabase_gateway():
 
     previous = getattr(app.state, "supabase", None)
     try:
-        with TestClient(app):
+        with TestClient(app) as client:
             app.state.supabase = AvailableSupabase()
-            response = TestClient(app).get("/health/ready")
+            response = client.get("/health/ready")
     finally:
         app.state.supabase = previous
     assert response.status_code == 200
@@ -48,9 +48,9 @@ def test_readiness_fails_when_supabase_is_unavailable():
 
     previous = getattr(app.state, "supabase", None)
     try:
-        with TestClient(app):
+        with TestClient(app) as client:
             app.state.supabase = UnavailableSupabase()
-            response = TestClient(app).get("/health/ready")
+            response = client.get("/health/ready")
     finally:
         app.state.supabase = previous
     assert response.status_code == 503
