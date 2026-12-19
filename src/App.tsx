@@ -244,7 +244,8 @@ function App() {
       setLivekitStatus(livekit ?? {});
       setCalls(rows(c)); setRequests(rows(r)); setContacts(rows(co)); setServices(rows(s)); setAppointments(rows(a));
       setConnected(true);
-      sessionStorage.setItem('co_token', config.token);
+      const activeToken = sessionStorage.getItem('co_token') || config.token;
+      sessionStorage.setItem('co_token', activeToken);
       sessionStorage.setItem('co_tenant', config.tenantId);
       localStorage.setItem('co_api', config.baseUrl);
       void me;
