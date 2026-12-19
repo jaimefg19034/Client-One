@@ -181,6 +181,7 @@ function App() {
   const [resources, setResources] = useState<RecordItem[]>([]);
   const [serviceEligibility, setServiceEligibility] = useState<Record<string,string[]>>({});
   const [currentRole, setCurrentRole] = useState('viewer');
+  const [accountEmail, setAccountEmail] = useState('');
   const [automationEvents, setAutomationEvents] = useState<RecordItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -256,6 +257,7 @@ function App() {
       setCalls(rows(c)); setRequests(rows(r)); setContacts(rows(co)); setServices(rows(s)); setAppointments(rows(a)); setCalendarExceptions(rows(exceptionRows)); setResources(rows(resourceRows)); setAutomationEvents(rows(automation));
       const activeMembership = Array.isArray(me?.organizations) ? me.organizations.find((item: RecordItem) => String(item.id) === activeConfig.tenantId) : null;
       setCurrentRole(String(activeMembership?.role || 'viewer'));
+      setAccountEmail(String(me?.user?.email || ''));
       setConnected(true);
       const activeToken = sessionStorage.getItem('co_token') || activeConfig.token;
       sessionStorage.setItem('co_token', activeToken);
@@ -321,7 +323,7 @@ function App() {
     try { if (connected) await api(config, '/api/v2/auth/logout', { method: 'POST' }); } catch { /* local sign-out remains available */ }
     sessionStorage.removeItem('co_token'); sessionStorage.removeItem('co_refresh'); sessionStorage.removeItem('co_expires_at'); sessionStorage.removeItem('co_tenant');
     setConfig({ ...config, token: '', tenantId: '' });
-    setConnected(false); setLoading(false); setError(''); setProfile({});
+    setConnected(false); setLoading(false); setError(''); setProfile({}); setAccountEmail('');
     setCalls(demoCalls); setRequests(demoRequests); setContacts(demoContacts);
     setServices(demoServices); setAppointments(demoAppointments); setCalendarExceptions([]); setResources([]); setAutomationEvents([]); setCurrentRole('viewer');
     setPage('overview'); setQuery(''); setModal(null); setDraft({});
@@ -475,7 +477,11 @@ function App() {
   const activeRequests = requests.filter(x => !['resolved', 'cancelled'].includes(getStatus(x))).length;
   const todayCalls = calls.filter(x => getDate(x) && new Date(getDate(x)).toDateString() === new Date().toDateString()).length;
   const pendingAppointments = appointments.filter(x => { const start = new Date(x.starts_at).getTime(); return Number.isFinite(start) && start >= Date.now() && !['cancelled', 'completed'].includes(getStatus(x)); }).length;
-  const companyName = profile.company_name || profile.name || 'ClimaNova';
+  const companyName = profile.company_name || profile.name || (connected ? 'Tu empresa' : 'Empresa de demostración');
+  const roleLabels: Record<string,string> = { owner: 'Propietario', admin: 'Administrador', operator: 'Operador', viewer: 'Solo lectura' };
+  const accountLabel = connected ? (accountEmail || 'Cuenta conectada') : 'Vista de demostración';
+  const accountRoleLabel = connected ? (roleLabels[currentRole] || 'Miembro') : 'Sin cuenta conectada';
+  const accountInitials = accountEmail ? accountEmail.slice(0, 2).toUpperCase() : 'CO';
 
   return <div className="app-shell">
     <a className="skip-link" href="#main-content">Saltar al contenido</a>
@@ -503,7 +509,7 @@ function App() {
           {!collapsed && <button className="tiny-icon" onClick={() => connected ? void loadData() : setModal('connect')} aria-label="Conectar o sincronizar">{connected ? <RefreshCw size={14}/> : <ArrowUpRight size={14}/>}</button>}
         </div>
         <button className="profile-button" onClick={() => changePage('settings')} aria-label="Abrir configuración de cuenta">
-          <div className="profile-avatar">CO</div>{!collapsed && <><span><b>Administrador</b><small>Cuenta de empresa</small></span><MoreHorizontal size={17}/></>}
+          <div className="profile-avatar">{accountInitials}</div>{!collapsed && <><span><b>{accountLabel}</b><small>{accountRoleLabel}</small></span><MoreHorizontal size={17}/></>}
         </button>
       </div>
     </aside>
