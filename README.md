@@ -52,7 +52,7 @@ En el menú de espacio de trabajo selecciona **Conectar espacio de trabajo** e i
 - ID de organización (tenant).
 - Token de sesión válido.
 
-El token se mantiene en `sessionStorage`, no en el almacenamiento persistente. El backend todavía no expone registro/login público, por lo que la interfaz no inventa un sistema de autenticación ni genera credenciales. La capa local ya prepara tokens de verificación y recuperación de un solo uso, además de un limitador de intentos; aún no hay endpoints públicos ni envío de correo. Antes de producción habrá que conectar un proveedor de correo, usar un limitador compartido, habilitar signup/login seguro, cookies HttpOnly, CSRF y controles antiabuso.
+La aplicación de dashboard sigue usando temporalmente el sistema v1 de conexión con token manual. Ya existe una API v2 de autenticación y onboarding sobre Supabase Auth/PostgreSQL (`/api/v2/*`), pero todavía no está conectada al dashboard porque las operaciones de negocio v1 siguen usando SQLite. El registro público está desactivado por defecto. Antes de habilitarlo hay que terminar la migración de datos operativos, configurar las URLs de Auth y el correo transaccional, y mover el limitador a un almacén compartido.
 
 ## Backend
 
