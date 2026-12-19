@@ -950,6 +950,7 @@ async def get_builder_business_context(request: Request) -> dict[str, Any]:
         "public_email": raw.get("public_email") or "",
         "website": raw.get("website") or "",
         "service_area": raw.get("service_area") or "",
+        "after_hours_message": raw.get("after_hours_message") or "",
     }
     await _livekit_admin_rpc(request, "client_one_livekit_save_context", {
         "p_room_name": room_name, "p_context": context,
@@ -1311,16 +1312,16 @@ class LegacyLiveKitAdapter:
             if arguments.get("p_caller_confirmed") is not True:
                 raise HTTPException(status_code=403, detail="caller confirmation is required")
             context = self.store.get_livekit_call_context(room_name)
-            service = self.request.app.state.services.get(
-                context["tenant_id"], str(arguments["p_service_id"]), active_only=True
-            )
             starts_at = datetime.fromisoformat(str(arguments["p_starts_at"]).replace("Z", "+00:00"))
-            ends_at = starts_at + timedelta(minutes=int(service["duration_minutes"]))
             key = str(arguments["p_idempotency_key"])
             existing = self.store.get_appointment_by_idempotency(context["tenant_id"], key)
             if existing is not None:
                 item, created = existing, False
             else:
+                service = self.request.app.state.services.get(
+                    context["tenant_id"], str(arguments["p_service_id"]), active_only=True
+                )
+                ends_at = starts_at + timedelta(minutes=int(service["duration_minutes"]))
                 item = self.store.create_appointment(
                     context["tenant_id"], service_name=service["name"],
                     service_id=service["id"], starts_at=starts_at, ends_at=ends_at,
