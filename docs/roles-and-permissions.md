@@ -30,6 +30,7 @@ Los permisos de propietario y administrador son equivalentes en las áreas funci
 - El catálogo, la configuración del recepcionista, los recursos y los cierres de calendario solo son editables por propietario y administrador.
 - El usuario de solo lectura ve los datos, pero no botones de creación, edición, cancelación, cambio de estado ni lanzamiento de sesiones de voz.
 - En la vista de demostración sin una sesión autenticada, los controles siguen habilitados para permitir explorar el producto. Los cambios de esa vista no son datos persistentes de una empresa.
+- Si hay credenciales de una organización configuradas pero la API está conectando o temporalmente fuera de servicio, la interfaz bloquea las escrituras locales de demostración. No convierte un fallo de red en una falsa operación completada.
 
 ## Reglas de seguridad
 
