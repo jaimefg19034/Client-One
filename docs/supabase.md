@@ -23,6 +23,8 @@ El frontend nunca recibe una clave secreta. La publishable key puede estar en el
 
 ## Seguridad
 - RLS activado en todas las tablas del esquema público.
+- Los helpers de RLS se pueden ejecutar desde el rol `authenticated` gracias a `USAGE` limitado sobre `private`; las tablas privadas siguen sin permisos de acceso para usuarios finales.
+- Las políticas de lectura/escritura se separaron para evitar solapamientos innecesarios; el alta inicial de owner y la gestión de miembros comparten una sola política de inserción.
 - Las tablas no conceden acceso a `anon`; `authenticated` recibe permisos sujetos a políticas RLS.
 - Los helpers de autorización viven en `private`, con `search_path` vacío y ejecución limitada.
 - Las políticas diferencian owner/admin/operator/viewer. Los administradores no pueden promover usuarios a owner.
@@ -37,6 +39,9 @@ SUPABASE_SECRET_KEY=sb_secret_...            # solo backend; no configurar en VI
 ```
 
 La clave publicable obtenida del proyecto no se incluye en el repositorio. La secret key no se ha recuperado ni compartido.
+
+## Estado de Advisors tras el endurecimiento
+Se corrigieron los solapamientos de políticas, se añadieron índices para las claves foráneas detectadas y se añadió clave primaria a la outbox. El último hallazgo pendiente era un solapamiento de políticas de inserción en `memberships`; se consolidó en una política única. Repetir Advisors tras esta migración para confirmar el estado final.
 
 ## Límites pendientes
 1. El backend FastAPI sigue usando SQLite; falta implementar el adaptador PostgreSQL/Supabase y migrar las operaciones transaccionales.
