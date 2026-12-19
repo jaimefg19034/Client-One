@@ -4,70 +4,80 @@
 
 Client One es un SaaS multisectorial: un núcleo común de recepción conversacional, gestión de solicitudes, agenda y automatizaciones, especializado mediante la configuración de cada empresa.
 
-## Aplicación web
+## Web pública y aplicación
 
-El frontend vive en \`src/\` y utiliza React 18, TypeScript y Vite. La interfaz incluye:
-- Centro de mando con actividad, indicadores, llamadas y solicitudes.
-- Llamadas, solicitudes, agenda, contactos y catálogo de servicios.
-- Configuración del perfil de empresa y del contexto de recepción.
-- Vistas informativas para equipo, recursos y automatizaciones.
-- Conexión autenticada con la API mediante token de sesión y tenant.
-- Modo demostración claramente identificado; permite probar altas y cambios en memoria, sin escribir datos ficticios en el backend. Los cambios de la demo desaparecen al recargar.
-- Diseño responsive para escritorio, tablet y móvil.
+La web utiliza **Next.js 14+ App Router, React 18, TypeScript estricto, Tailwind CSS, Framer Motion y React Three Fiber / Three.js**.
 
-### Desarrollo local
+- `/` es la landing pública de Client One: propuesta de valor, capacidades, demo interactiva simulada y soluciones.
+- `/dashboard/` conserva la aplicación privada existente: centro de mando, llamadas, solicitudes, agenda, contactos, recepcionista, servicios, equipo, automatizaciones y configuración.
+- La landing y el dashboard comparten marca y sistema de diseño, pero son experiencias separadas.
+- La demo de conversación en la landing es una simulación local. No crea contactos, citas ni solicitudes reales.
+- No hay todavía pasarela de pago ni checkout conectado. Los botones no simulan cobros; el acceso al dashboard sigue requiriendo las credenciales de una sesión válida.
+
+## Desarrollo local
 
 Requiere Node.js 20 o superior y Python 3.11+ para el backend.
 
-\`\`\`bash
+```bash
 npm install
 npm run dev
-\`\`\`
+```
 
-Frontend: http://localhost:5173
+Frontend: http://localhost:3000
 
-Opcionalmente define \`VITE_API_URL\` en un archivo \`.env.local\` para indicar la URL del backend. Por defecto apunta a \`http://127.0.0.1:8000\`. La API debe permitir CORS desde el origen del frontend.
+Opcionalmente define `NEXT_PUBLIC_API_URL` en `.env.local` para indicar la URL del backend. Por defecto, la aplicación permite introducir la URL desde el diálogo de conexión. En local puede utilizarse `http://127.0.0.1:8000`. La API debe permitir CORS desde el origen del frontend.
 
-Compilación de producción:
+Compilación:
 
-\`\`\`bash
+```bash
 npm run build
-npm run preview
-\`\`\`
+npm run start
+```
 
-### Conectar con el backend
+Comprobación de tipos:
+
+```bash
+npm run lint
+```
+
+## Publicación estática
+
+El proyecto mantiene `output: 'export'` para la vista previa de GitHub Pages. El workflow de GitHub Actions construye Next.js y publica el directorio `out/`. La configuración aplica el prefijo `/Client-One` en Pages.
+
+La exportación estática sirve la landing y el shell del dashboard. Las operaciones autenticadas del dashboard necesitan una API desplegada y accesible por HTTPS. El frontend estático no sustituye al backend.
+
+## Conectar con el backend
 
 En el menú de espacio de trabajo selecciona **Conectar espacio de trabajo** e introduce:
 - URL de la API.
 - ID de organización (tenant).
 - Token de sesión válido.
 
-El token se mantiene en \`sessionStorage\`, no en el almacenamiento persistente. El backend todavía no expone registro/login público, por lo que la interfaz no inventa un sistema de autenticación ni genera credenciales. Para producción habrá que implementar signup/login seguro, cookies HttpOnly, CSRF, recuperación y verificación de correo.
-
-## Vista previa temporal
-
-La demo web puede publicarse temporalmente en GitHub Pages en `https://jaimefg19034.github.io/Client-One/`. Es una vista del frontend, no un entorno de producción: utiliza datos de ejemplo y no incluye un backend público. Las altas y cambios de demostración viven únicamente en memoria del navegador y se pierden al recargar. El despliegue se ejecuta automáticamente al actualizar `main` mediante `.github/workflows/deploy-pages.yml`.
+El token se mantiene en `sessionStorage`, no en el almacenamiento persistente. El backend todavía no expone registro/login público, por lo que la interfaz no inventa un sistema de autenticación ni genera credenciales. Para producción habrá que implementar signup/login seguro, cookies HttpOnly, CSRF, recuperación y verificación de correo.
 
 ## Backend
 
 El backend FastAPI mantiene los datos multiempresa, permisos por rol, catálogo de servicios, solicitudes, contactos, llamadas, agenda y herramientas seguras para LiveKit. Consulta:
-- \`docs/architecture.md\`
-- \`docs/api.md\`
-- \`docs/livekit-integration.md\`
-- \`docs/agent-tools.md\`
-- \`docs/automation.md\`
-- \`docs/scheduling.md\`
+- `docs/architecture.md`
+- `docs/api.md`
+- `docs/livekit-integration.md`
+- `docs/agent-tools.md`
+- `docs/automation.md`
+- `docs/scheduling.md`
 
-## Límites actuales de la interfaz
+## Límites actuales
 
+- No hay checkout, suscripciones ni confirmación de pago implementados.
+- La demo de la landing es ilustrativa y no llama al backend.
 - Las métricas gráficas y algunos indicadores del centro de mando son ilustrativos hasta disponer de endpoints agregados y métricas fiables.
 - La agenda muestra las citas devueltas por API; la cuadrícula semanal es una navegación visual inicial, no una vista de calendario por horas.
 - La vista de llamadas no reproduce audio ni muestra transcripciones; la API expone metadatos y resúmenes.
-- Administración de miembros, horarios individuales, ausencias, roles detallados, canales telefónicos y edición avanzada de agentes aún requieren endpoints y pantallas adicionales.
+- Administración de miembros, horarios individuales, ausencias, roles detallados y canales telefónicos aún requieren endpoints y pantallas adicionales.
 - La pantalla de recepcionista edita el perfil de empresa; no modifica directamente el agente de LiveKit Cloud.
-- El modo demostración usa datos ficticios y no representa información real.
+- El modo demostración del dashboard usa datos ficticios y no representa información real.
 
 ## Principios de producto
+
 - El producto es genérico; la experiencia de cada empresa es especializada.
 - La IA interpreta la conversación. El backend valida permisos, conserva el estado y ejecuta acciones.
 - Nunca se confirma una cita, aviso o registro si el sistema no ha confirmado la operación.
