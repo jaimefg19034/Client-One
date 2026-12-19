@@ -98,3 +98,13 @@
 .call-agent-state{display:inline-flex;align-items:center;width:max-content;max-width:100%;margin-top:7px;padding:4px 7px;border:1px solid #55452d;border-radius:5px;background:#282116;color:#dfbd82;font-size:8px;letter-spacing:.15px}
 .call-agent-state.is-running{border-color:#245443;background:#10271f;color:#78d5aa}
 .call-agent-state.is-ended{border-color:#34445a;background:#172333;color:#9eb4d0}
+
+.call-context{margin-top:9px;border-top:1px solid #263446;padding-top:8px}
+.call-context>summary{cursor:pointer;list-style:none;color:#b8a2ef;font-size:9px;font-weight:650;display:flex;align-items:center;gap:6px}
+.call-context>summary::-webkit-details-marker{display:none}
+.call-context>summary:after{content:'+';font-size:13px;color:#a18bd8;margin-left:2px}
+.call-context[open]>summary:after{content:'−'}
+.call-context>.call-results-grid{margin-top:10px;padding:10px;background:#111a29;border:1px solid #2d3048;border-radius:8px}
+.call-context .call-results-grid>div{border-bottom:1px solid #272b40;padding:7px 0}
+.call-context .call-results-grid>div:last-child{border-bottom:0}
+.call-context .call-results-grid b{white-space:pre-wrap;overflow-wrap:anywhere}
