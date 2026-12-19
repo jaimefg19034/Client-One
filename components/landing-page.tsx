@@ -1,7 +1,7 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { motion, useInView } from 'framer-motion';
+import { motion, useInView, useReducedMotion } from 'framer-motion';
 import { ArrowDown, ArrowRight, AudioLines, CalendarCheck, Check, ChevronRight, Command, Headphones, Layers3, MessageSquareText, Network, PhoneCall, Send, ShieldCheck, Workflow, Zap } from 'lucide-react';
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
@@ -27,7 +27,8 @@ function MagneticLink({ href, className, children }: { href: string; className: 
 }
 
 function Reveal({ children, className = '' }: { children: ReactNode; className?: string }) {
-  return <motion.div className={className} variants={fadeUp} initial="hidden" whileInView="visible" viewport={{ once: true, amount: 0.16 }}>{children}</motion.div>;
+  const reduce = useReducedMotion();
+  return <motion.div className={className} variants={reduce ? undefined : fadeUp} initial={reduce ? false : 'hidden'} whileInView="visible" viewport={{ once: true, amount: 0.16 }}>{children}</motion.div>;
 }
 
 function FeatureCard({ icon: Icon, eyebrow, title, copy, className = '', visual }: { icon: LucideIcon; eyebrow: string; title: string; copy: string; className?: string; visual?: React.ReactNode }) {
@@ -45,8 +46,9 @@ function FeatureCard({ icon: Icon, eyebrow, title, copy, className = '', visual 
 function Metrics() {
   const ref = useRef<HTMLDivElement>(null);
   const visible = useInView(ref, { once: true, amount: 0.45 });
+  const reduce = useReducedMotion();
   const items = [{ value: '01', label: 'Recepción inteligente y conversación' }, { value: '02', label: 'Contexto propio de cada empresa' }, { value: '03', label: 'Validación antes de cada acción' }, { value: '04', label: 'Operaciones conectadas en un espacio' }];
-  return <div className="metric-section"><div className="landing-container"><div className="metric-grid" ref={ref}>{items.map((item, index) => <motion.div className="metric" key={item.value + item.label} initial={{ opacity: 0, y: 18 }} animate={visible ? { opacity: 1, y: 0 } : {}} transition={{ delay: index * 0.12, duration: 0.55 }}><strong>{item.value}</strong><span>{item.label}</span></motion.div>)}</div><p className="metric-note">Cuatro capas del producto. Las operaciones reales dependen de la configuración y de las integraciones activas.</p></div></div>;
+  return <div className="metric-section"><div className="landing-container"><div className="metric-grid" ref={ref}>{items.map((item, index) => <motion.div className="metric" key={item.value + item.label} initial={reduce ? false : { opacity: 0, y: 18 }} animate={reduce ? { opacity: 1 } : visible ? { opacity: 1, y: 0 } : {}} transition={{ delay: reduce ? 0 : index * 0.12, duration: reduce ? 0 : 0.55 }}><strong>{item.value}</strong><span>{item.label}</span></motion.div>)}</div><p className="metric-note">Cuatro capas del producto. Las operaciones reales dependen de la configuración y de las integraciones activas.</p></div></div>;
 }
 
 function DemoTerminal() {
@@ -87,6 +89,7 @@ function DemoTerminal() {
 
 export default function LandingPage() {
   const [menuOpen, setMenuOpen] = useState(false);
+  const reduce = useReducedMotion();
   useEffect(() => {
     const close = () => setMenuOpen(false);
     window.addEventListener('resize', close);
@@ -105,10 +108,10 @@ export default function LandingPage() {
         <div className="hero-index">SYSTEM 01 / INTELLIGENT OPERATIONS</div>
         <div className="landing-container hero-grid">
           <div className="hero-copy">
-            <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .6 }} className="eyebrow">LA NUEVA CAPA DE ATENCIÓN AL CLIENTE</motion.div>
-            <h1 className="hero-title"><motion.span className="metal" initial={{ opacity: 0, y: 26 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: .12, duration: .7 }}>Cada llamada.</motion.span><motion.span className="metal" initial={{ opacity: 0, y: 26 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: .23, duration: .7 }}>Cada solicitud.</motion.span><motion.span className="glow-word" initial={{ opacity: 0, y: 26 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: .34, duration: .7 }}>Bajo control.</motion.span></h1>
-            <motion.p className="hero-subtitle" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: .55, duration: .7 }}>Client One convierte la atención telefónica en <strong>operaciones coordinadas</strong>: recibe llamadas, entiende lo que necesita cada cliente y conecta cada conversación con solicitudes, agenda y equipo.</motion.p>
-            <motion.div className="hero-actions" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: .68, duration: .6 }}><MagneticLink className="button-primary" href="#demo">Explorar la experiencia <ArrowRight size={15}/></MagneticLink><a className="button-secondary" href="./dashboard/">Entrar a Client One <ChevronRight size={14}/></a></motion.div>
+            <motion.div initial={reduce ? false : { opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: reduce ? 0 : .6 }} className="eyebrow">LA NUEVA CAPA DE ATENCIÓN AL CLIENTE</motion.div>
+            <h1 className="hero-title"><motion.span className="metal" initial={reduce ? false : { opacity: 0, y: 26 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: reduce ? 0 : .12, duration: reduce ? 0 : .7 }}>Cada llamada.</motion.span><motion.span className="metal" initial={reduce ? false : { opacity: 0, y: 26 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: reduce ? 0 : .23, duration: reduce ? 0 : .7 }}>Cada solicitud.</motion.span><motion.span className="glow-word" initial={reduce ? false : { opacity: 0, y: 26 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: reduce ? 0 : .34, duration: reduce ? 0 : .7 }}>Bajo control.</motion.span></h1>
+            <motion.p className="hero-subtitle" initial={reduce ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: reduce ? 0 : .55, duration: reduce ? 0 : .7 }}>Client One convierte la atención telefónica en <strong>operaciones coordinadas</strong>: recibe llamadas, entiende lo que necesita cada cliente y conecta cada conversación con solicitudes, agenda y equipo.</motion.p>
+            <motion.div className="hero-actions" initial={reduce ? false : { opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: reduce ? 0 : .68, duration: reduce ? 0 : .6 }}><MagneticLink className="button-primary" href="#demo">Explorar la experiencia <ArrowRight size={15}/></MagneticLink><a className="button-secondary" href="./dashboard/">Entrar a Client One <ChevronRight size={14}/></a></motion.div>
             <div className="hero-proof"><span className="proof-item"><ShieldCheck size={13}/> Control por empresa</span><i className="proof-divider"/><span className="proof-item"><AudioLines size={13}/> Conversación natural</span><i className="proof-divider"/><span className="proof-item"><Workflow size={13}/> Acciones conectadas</span></div>
           </div>
           <div className="hero-visual"><HeroOrb/><div className="orb-caption"><small>CLIENT ONE CORE</small><strong>Intelligence in motion</strong><span><i className="status-dot"/> Arquitectura modular</span></div></div>
