@@ -108,3 +108,6 @@
 .call-context .call-results-grid>div{border-bottom:1px solid #272b40;padding:7px 0}
 .call-context .call-results-grid>div:last-child{border-bottom:0}
 .call-context .call-results-grid b{white-space:pre-wrap;overflow-wrap:anywhere}
+
+.call-activity-mark.is-tool{background:#263044;color:#b9c9e5}
+.call-activity-item:has(.call-activity-mark.is-tool){background:#151c2a;border-color:#303b50}
