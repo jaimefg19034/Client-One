@@ -347,3 +347,29 @@ def test_password_recovery_redirects_to_single_page_app_root():
     asyncio.run(run())
     assert "redirect_to=https%3A%2F%2Fexample.github.io%2FClient-One%2Fauth%2F" in seen["url"]
     assert "/auth/reset-password" not in seen["url"]
+
+
+def test_ping_checks_supabase_postgrest_gateway():
+    seen = {}
+
+    def handler(request):
+        seen["method"] = request.method
+        seen["url"] = str(request.url)
+        seen["apikey"] = request.headers.get("apikey")
+        return httpx.Response(200, json={"openapi": "3.0.0"})
+
+    async def run():
+        client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+        gateway = SupabaseGateway(
+            SupabaseSettings("https://example.supabase.co", "sb_publishable_" + "p" * 30),
+            client,
+        )
+        try:
+            assert await gateway.ping() is True
+        finally:
+            await client.aclose()
+
+    asyncio.run(run())
+    assert seen["method"] == "GET"
+    assert seen["url"].endswith("/rest/v1/")
+    assert seen["apikey"].startswith("sb_publishable_")
