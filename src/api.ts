@@ -22,11 +22,14 @@ export class ApiError extends Error {
   constructor(message: string, status: number) { super(message); this.status = status; }
 }
 
-let refreshInFlight: Promise<string | null> | null = null;
+let refreshInFlight: { key: string; promise: Promise<string | null> } | null = null;
 
 function refreshSupabaseSession(base: string, refreshToken: string): Promise<string | null> {
-  if (refreshInFlight) return refreshInFlight;
-  refreshInFlight = (async () => {
+  // Share only refreshes for the same backend and rotating refresh token.
+  // A stale request for another account/API must never be reused.
+  const key = base + "\\n" + refreshToken;
+  if (refreshInFlight?.key === key) return refreshInFlight.promise;
+  const promise = (async () => {
     const controller = new AbortController();
     const timeout = window.setTimeout(() => controller.abort(), 10000);
     try {
@@ -56,8 +59,11 @@ function refreshSupabaseSession(base: string, refreshToken: string): Promise<str
     } finally {
       window.clearTimeout(timeout);
     }
-  })().finally(() => { refreshInFlight = null; });
-  return refreshInFlight;
+  })().finally(() => {
+    if (refreshInFlight?.promise === promise) refreshInFlight = null;
+  });
+  refreshInFlight = { key, promise };
+  return promise;
 }
 
 export async function api<T>(config: Config, path: string, init: RequestInit = {}): Promise<T> {
