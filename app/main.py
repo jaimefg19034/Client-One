@@ -235,6 +235,10 @@ class ProfileUpdate(BaseModel):
     special_instructions: str | None = Field(default=None, max_length=1500)
     after_hours_message: str | None = Field(default=None, max_length=300)
     public_phone: str | None = Field(default=None, max_length=40)
+    public_address: str | None = Field(default=None, max_length=240)
+    public_email: str | None = Field(default=None, max_length=254)
+    website: str | None = Field(default=None, max_length=240)
+    service_area: str | None = Field(default=None, max_length=500)
     opening_hours: dict[str, Any] | None = None
     services: list[str] | None = Field(default=None, max_length=100)
 
