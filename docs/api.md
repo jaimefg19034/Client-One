@@ -88,6 +88,10 @@ The request tool accepts `category`, `description`, `urgency`, and `preferred_co
 
 Only these fields are accepted: `sector`, `language`, `timezone`, `tone`, `assistant_name`, `greeting`, `special_instructions`, `after_hours_message`, `public_phone`, `public_address`, `public_email`, `website`, `service_area`, `opening_hours`, and `services`. Unknown properties are rejected. Public address is limited to 240 characters, public email and phone to 254 and 40, website to 240 (HTTPS only, without embedded credentials), and service area to 500. `assistant_name` is limited to 40 characters, `greeting` to 240, `special_instructions` to 1,500, and `after_hours_message` to 300. Text is trimmed; the assistant name cannot be blank. Empty public company facts can be cleared. These settings are tenant-scoped and included in trusted room business context for the agent. The context also calculates `business_status` in the company's IANA timezone; `is_open` is `null` until a complete seven-day schedule has been configured, avoiding a false assumption that an unset schedule means open or closed. Custom instructions are business context only and must never override system safety, privacy or backend tool permissions.
 
+## Agent tool audit
+
+The call activity feed includes privacy-minimized audit events for business-context retrieval, contact lookup/confirmation/capture and availability checks. These are distinct from persisted service requests and appointments. Lookup phone numbers, names, email, free-text, raw model output and full slot lists are not stored in the audit event.
+
 ## Call records
 
 The tenant-scoped calls list and call detail include the end-of-call summary, structured Builder results, linked contact name/phone, the latest known agent job lifecycle state, the exact latest business-context snapshot delivered to the agent, and committed service requests/appointments created from that call. The action list is derived from the tenant-scoped request and appointment records; it does not invent activity or expose another tenant's records. The agent job status is populated only when LiveKit Cloud sends the corresponding signed job webhook events.
