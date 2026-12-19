@@ -90,7 +90,7 @@ Only these fields are accepted: `sector`, `language`, `timezone`, `tone`, `assis
 
 ## Call records
 
-The tenant-scoped calls list and call detail include the end-of-call summary, structured Builder results, linked contact name/phone, the latest known agent job lifecycle state, and committed service requests/appointments created from that call. The action list is derived from the tenant-scoped request and appointment records; it does not invent activity or expose another tenant's records. The agent job status is populated only when LiveKit Cloud sends the corresponding signed job webhook events.
+The tenant-scoped calls list and call detail include the end-of-call summary, structured Builder results, linked contact name/phone, the latest known agent job lifecycle state, the exact latest business-context snapshot delivered to the agent, and committed service requests/appointments created from that call. The action list is derived from the tenant-scoped request and appointment records; it does not invent activity or expose another tenant's records. The agent job status is populated only when LiveKit Cloud sends the corresponding signed job webhook events.
 
 ## LiveKit webhook
 
