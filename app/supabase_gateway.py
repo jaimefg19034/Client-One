@@ -6,8 +6,11 @@ boundary; no service-role key is accepted by this module.
 """
 from __future__ import annotations
 
+import asyncio
+import hashlib
 import os
 import re
+import time
 from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urlsplit
@@ -63,6 +66,10 @@ class SupabaseGateway:
         self.settings = settings
         self._client = client or httpx.AsyncClient(timeout=httpx.Timeout(8.0, connect=3.0))
         self._owns_client = client is None
+        self._user_cache: dict[str, tuple[float, dict[str, Any]]] = {}
+        self._user_inflight: dict[str, asyncio.Task[dict[str, Any]]] = {}
+        self._membership_cache: dict[str, tuple[float, dict[str, Any]]] = {}
+        self._membership_inflight: dict[str, asyncio.Task[dict[str, Any]]] = {}
 
     async def close(self) -> None:
         if self._owns_client:
@@ -163,6 +170,10 @@ class SupabaseGateway:
 
     async def sign_out(self, access_token: str) -> None:
         await self._request("POST", "/auth/v1/logout", access_token=access_token)
+        token_hash = hashlib.sha256(access_token.encode()).hexdigest()
+        self._user_cache.pop(token_hash, None)
+        for key in [key for key in self._membership_cache if key.startswith(token_hash + ":")]:
+            self._membership_cache.pop(key, None)
 
     async def recover(self, email: str) -> None:
         body: dict[str, Any] = {"email": email}
@@ -177,11 +188,31 @@ class SupabaseGateway:
         )
         return result if isinstance(result, dict) else {}
 
-    async def get_user(self, access_token: str) -> dict[str, Any]:
+    async def _load_user(self, access_token: str) -> dict[str, Any]:
         result = await self._request("GET", "/auth/v1/user", access_token=access_token)
         if not isinstance(result, dict) or not result.get("id") or not result.get("email"):
             raise SupabaseAuthError("invalid or expired authentication", 401)
         return result
+
+    async def get_user(self, access_token: str) -> dict[str, Any]:
+        key = hashlib.sha256(access_token.encode()).hexdigest()
+        now = time.monotonic()
+        cached = self._user_cache.get(key)
+        if cached and cached[0] > now:
+            return dict(cached[1])
+        task = self._user_inflight.get(key)
+        if task is None:
+            task = asyncio.create_task(self._load_user(access_token))
+            self._user_inflight[key] = task
+        try:
+            user = await task
+            self._user_cache[key] = (time.monotonic() + 5.0, dict(user))
+            if len(self._user_cache) > 1024:
+                self._user_cache.clear()
+            return dict(user)
+        finally:
+            if self._user_inflight.get(key) is task and task.done():
+                self._user_inflight.pop(key, None)
 
     async def rest_select(
         self, access_token: str, table: str, params: dict[str, str]
@@ -313,7 +344,7 @@ class SupabaseGateway:
             return result
         raise SupabaseAuthError("database returned an invalid appointment")
 
-    async def get_membership(
+    async def _load_membership(
         self, access_token: str, user_id: str, tenant_id: str
     ) -> dict[str, Any]:
         rows = await self.rest_select(
@@ -329,6 +360,29 @@ class SupabaseGateway:
         if not organizations:
             raise SupabaseAuthError("organization not found", 404)
         return {**organizations[0], "role": rows[0]["role"]}
+
+    async def get_membership(
+        self, access_token: str, user_id: str, tenant_id: str
+    ) -> dict[str, Any]:
+        token_hash = hashlib.sha256(access_token.encode()).hexdigest()
+        key = token_hash + ":" + tenant_id
+        now = time.monotonic()
+        cached = self._membership_cache.get(key)
+        if cached and cached[0] > now:
+            return dict(cached[1])
+        task = self._membership_inflight.get(key)
+        if task is None:
+            task = asyncio.create_task(self._load_membership(access_token, user_id, tenant_id))
+            self._membership_inflight[key] = task
+        try:
+            membership = await task
+            self._membership_cache[key] = (time.monotonic() + 5.0, dict(membership))
+            if len(self._membership_cache) > 1024:
+                self._membership_cache.clear()
+            return dict(membership)
+        finally:
+            if self._membership_inflight.get(key) is task and task.done():
+                self._membership_inflight.pop(key, None)
 
     async def list_organizations(self, access_token: str) -> list[dict[str, Any]]:
         result = await self._request(
