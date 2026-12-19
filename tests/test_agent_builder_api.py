@@ -74,7 +74,7 @@ def test_builder_can_lookup_only_exact_contact_in_its_tenant(monkeypatch, tmp_pa
         confirmed = client.post(
             "/internal/v1/livekit/builder/contacts/confirm",
             headers=builder_headers(),
-            json={"contact_id": found.json()["contact_id"]},
+            json={"contact_id": found.json()["contact_id"], "caller_confirmed": True},
         )
         assert confirmed.status_code == 200
         assert confirmed.json()["linked"] is True
@@ -110,6 +110,7 @@ def test_builder_creates_and_links_caller_contact_idempotently(monkeypatch, tmp_
             "display_name": "Carlos Ruiz",
             "phone": "+34 600 222 333",
             "email": "carlos@example.com",
+            "caller_consented": True,
         }
         created = client.post(path, headers=builder_headers(), json=payload)
         assert created.status_code == 200
@@ -141,7 +142,7 @@ def test_builder_contact_create_requires_confirmation_for_existing_match(monkeyp
         response = client.post(
             "/internal/v1/livekit/builder/contacts",
             headers=builder_headers(),
-            json={"display_name": "Ana", "phone": "34600111222"},
+            json={"display_name": "Ana", "phone": "34600111222", "caller_consented": True},
         )
         assert response.status_code == 200
         assert response.json()["requires_confirmation"] is True
@@ -362,6 +363,7 @@ def test_builder_request_creates_only_in_room_mapped_tenant(monkeypatch, tmp_pat
         "category": "averia",
         "description": "El equipo no enfría",
         "urgency": "high",
+        "caller_authorized": True,
     }
 
     with TestClient(app) as client:
@@ -369,7 +371,7 @@ def test_builder_request_creates_only_in_room_mapped_tenant(monkeypatch, tmp_pat
         contact_response = client.post(
             "/internal/v1/livekit/builder/contacts",
             headers=builder_headers(),
-            json={"display_name": "Cliente de prueba", "phone": "+34600123456"},
+            json={"display_name": "Cliente de prueba", "phone": "+34600123456", "caller_consented": True},
         )
         assert contact_response.status_code == 200
         contact = contact_response.json()
@@ -438,7 +440,7 @@ def test_builder_books_service_with_server_duration_and_idempotent_retry(monkeyp
         contact_response = client.post(
             "/internal/v1/livekit/builder/contacts",
             headers=builder_headers(),
-            json={"display_name": "Cliente de agenda", "phone": "+34600999888"},
+            json={"display_name": "Cliente de agenda", "phone": "+34600999888", "caller_consented": True},
         )
         assert contact_response.status_code == 200
         contact = contact_response.json()
@@ -456,7 +458,7 @@ def test_builder_books_service_with_server_duration_and_idempotent_retry(monkeyp
         starts_at = (datetime.now(timezone.utc) + timedelta(days=2)).replace(
             second=0, microsecond=0
         )
-        body = {"service_id": service["id"], "starts_at": starts_at.isoformat()}
+        body = {"service_id": service["id"], "starts_at": starts_at.isoformat(), "caller_confirmed": True}
         path = "/internal/v1/livekit/builder/appointments"
         first = client.post(path, headers=builder_headers(), json=body)
         assert first.status_code == 201
@@ -514,7 +516,7 @@ def test_builder_booking_requires_active_call_and_rejects_model_controlled_field
 
         app.state.store.finish_call(tenant_id, call["id"], outcome="completed")
         finished = client.post(path, headers=builder_headers(), json={
-            "service_id": service["id"], "starts_at": starts_at.isoformat(),
+            "service_id": service["id"], "starts_at": starts_at.isoformat(), "caller_confirmed": True,
         })
         assert finished.status_code == 409
         assert app.state.store.list_appointments(tenant_id) == []
@@ -542,7 +544,7 @@ def test_builder_booking_cannot_use_another_tenants_service(monkeypatch, tmp_pat
         response = client.post(
             "/internal/v1/livekit/builder/appointments",
             headers=builder_headers(),
-            json={"service_id": service["id"], "starts_at": starts_at.isoformat()},
+            json={"service_id": service["id"], "starts_at": starts_at.isoformat(), "caller_confirmed": True},
         )
         assert response.status_code == 404
         assert app.state.store.list_appointments(tenant_id) == []
@@ -610,6 +612,7 @@ def test_builder_service_request_retry_reports_existing_without_duplicate_audit_
             "category": "mantenimiento",
             "description": "El equipo necesita una revisión anual",
             "urgency": "normal",
+            "caller_authorized": True,
         }
         first = client.post(path, headers=builder_headers(), json=payload)
         retry = client.post(path, headers=builder_headers(), json=payload)
