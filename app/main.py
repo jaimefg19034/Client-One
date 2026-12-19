@@ -633,7 +633,9 @@ async def lifespan(app: FastAPI):
         yield
     finally:
         if app.state.supabase is not None:
-            await app.state.supabase.close()
+            close = getattr(app.state.supabase, "close", None)
+            if callable(close):
+                await close()
 
 
 app = FastAPI(
