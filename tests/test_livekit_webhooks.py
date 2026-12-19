@@ -470,7 +470,7 @@ def test_integration_retention_cleanup_keeps_recent_webhook_deduplication(api):
 
 @pytest.mark.parametrize(
     "summary",
-    ["x" * 2001, "resumen\\x00inyectado", "resumen\\x7finyectado"],
+    ["x" * 2001, "resumen\x00inyectado", "resumen\x7finyectado"],
 )
 def test_call_finalization_rejects_oversized_or_control_character_summary(api, summary):
     client, store = api
