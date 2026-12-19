@@ -164,6 +164,7 @@ class AgentOperations:
         if item.get("ambiguous"):
             result["ambiguous"] = True
         if item.get("id"):
+            result["id"] = item["id"]
             result["contact_id"] = item["id"]
         if item.get("display_name"):
             result["display_name"] = item["display_name"]
