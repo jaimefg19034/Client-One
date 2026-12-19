@@ -242,6 +242,11 @@ class SupabasePasswordUpdate(BaseModel):
     current_password: str = Field(min_length=1, max_length=1024)
     new_password: str = Field(min_length=12, max_length=1024)
 
+class SupabasePasswordRecoveryComplete(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    new_password: str = Field(min_length=12, max_length=1024)
+
+
 
 class SupabasePasswordRecoveryUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -1346,6 +1351,29 @@ async def supabase_recover(payload: SupabaseRecover, request: Request) -> dict[s
             raise HTTPException(status_code=429, detail=str(exc)) from exc
         # Avoid account enumeration: a recover request always has the same response.
     return {"status": "accepted", "message": "Si la cuenta existe, recibirás instrucciones para recuperar el acceso."}
+
+
+@app.put("/api/v2/auth/recovery/complete", tags=["supabase-auth"])
+async def supabase_complete_password_recovery(
+    payload: SupabasePasswordRecoveryComplete,
+    request: Request,
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+    identity: dict[str, Any] = Depends(supabase_identity),
+) -> dict[str, str]:
+    if credentials is None:
+        raise HTTPException(status_code=401, detail="authentication required")
+    _auth_rate_limit(request, f"supabase-recovery-complete:user:{identity['user']['id']}", limit=5, window=900, block=900)
+    try:
+        gateway = _supabase_gateway(request)
+        await gateway.update_password(credentials.credentials, payload.new_password)
+        try:
+            await gateway.sign_out(credentials.credentials)
+        except SupabaseAuthError:
+            pass
+    except SupabaseAuthError as exc:
+        code = exc.status_code if exc.status_code in {400, 401, 429} else 502
+        raise HTTPException(status_code=code, detail="no se pudo actualizar la contraseña con el enlace de recuperación") from exc
+    return {"status": "password_updated", "message": "Contraseña actualizada. Inicia sesión de nuevo."}
 
 
 @app.put("/api/v2/auth/password", tags=["supabase-auth"])
