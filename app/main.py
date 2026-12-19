@@ -1877,10 +1877,12 @@ async def supabase_list_calendar_exceptions(
         "order": "exception_date.asc",
         "limit": "180",
     }
-    if date_from:
+    if date_from and date_to:
+        params["and"] = "(exception_date.gte." + date_from.isoformat() + ",exception_date.lte." + date_to.isoformat() + ")"
+    elif date_from:
         params["exception_date"] = "gte." + date_from.isoformat()
-    if date_to:
-        params["exception_date"] = (params.get("exception_date", "") + ("," if "exception_date" in params else "") + "lte." + date_to.isoformat())
+    elif date_to:
+        params["exception_date"] = "lte." + date_to.isoformat()
     try:
         items = await _supabase_gateway(request).rest_select(access["token"], "calendar_exceptions", params)
     except SupabaseAuthError as exc:
