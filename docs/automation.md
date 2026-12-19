@@ -69,3 +69,16 @@ Optional controls: `SUPABASE_OUTBOX_LEASE_SECONDS`, `SUPABASE_OUTBOX_MAX_ATTEMPT
 The secret API key is sent only in the `apikey` header; it is not a JWT and is never sent as a Bearer token. The worker claims one event at a time through service-role-only RPCs using `SKIP LOCKED`, a lease timestamp and an ownership check on completion/failure. Expired leases can be reclaimed; attempts are bounded; retries use exponential backoff capped at five minutes; event IDs are stable for downstream deduplication. Error records contain only a sanitized error class, never response bodies, credentials or URLs.
 
 The worker also purges delivered/failed events older than 90 days on startup and once per day; pending and processing events are never purged. The worker is implemented and its HTTP/RPC behavior has unit tests, but it is intentionally not running: no secret key, webhook URL or webhook signing secret has been configured in a server environment. The SQLite worker remains for legacy v1 events. n8n is optional; any HTTPS webhook receiver that verifies the HMAC signature can consume the events.
+
+
+## Consulta operativa desde el dashboard
+
+La pantalla Automatizaciones → Actividad reciente consulta los últimos 50 eventos que devuelve la API para la empresa activa. La búsqueda y el filtro de estado se aplican sobre esos eventos cargados en el navegador; no amplían la ventana histórica del servidor.
+
+- Busca por tipo de evento, identificador, estado o clase/mensaje de error sanitizado.
+- Filtra por pendiente, procesando, entregado o fallido.
+- El botón de actualización vuelve a solicitar el estado actual al backend.
+- CSV exporta únicamente los resultados visibles tras aplicar los filtros, con UTF-8 BOM y separador punto y coma para facilitar su apertura en hojas de cálculo configuradas en español.
+- Los valores se entrecomillan, se escapan las comillas y se neutralizan prefijos de fórmulas (=, +, -, @ y tabuladores) para reducir el riesgo de CSV formula injection.
+
+El CSV es una exportación operativa de la ventana visible, no un archivo de auditoría completo ni un mecanismo de reintento. Los eventos fallidos no se reenvían desde la interfaz; cualquier política de replay debe permanecer en el worker y conservar idempotencia.
