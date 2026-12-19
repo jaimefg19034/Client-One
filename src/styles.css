@@ -227,3 +227,11 @@ tbody tr:hover{background:#1b2b3f}
   .topbar-actions{gap:7px}
   .account-shortcut .top-avatar{height:27px;width:27px}
 }
+
+
+/* Consistent interaction states for every actionable control */
+button:disabled{cursor:not-allowed!important;opacity:.52}
+button:disabled:hover{transform:none!important;filter:none!important;box-shadow:none!important}
+button:focus-visible,a:focus-visible,select:focus-visible{outline:2px solid #9bc8ff;outline-offset:3px}
+.settings-nav-item{scroll-margin-top:88px}
+.select-chip{cursor:default;user-select:none}
