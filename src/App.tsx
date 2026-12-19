@@ -186,10 +186,12 @@ function App() {
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
   const [modal, setModal] = useState<'connect' | 'request' | 'contact' | 'service' | 'appointment' | 'resource' | 'service-resources' | null>(null);
-  const [authMode, setAuthMode] = useState<'login' | 'signup'>('login');
+  const [authMode, setAuthMode] = useState<'login' | 'signup' | 'recover'>('login');
   const [authStep, setAuthStep] = useState<'credentials' | 'organization' | 'create-organization'>('credentials');
   const [authEmail, setAuthEmail] = useState('');
   const [authPassword, setAuthPassword] = useState('');
+  const [authConfirmPassword, setAuthConfirmPassword] = useState('');
+  const [recoveryToken, setRecoveryToken] = useState('');
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState('');
   const [authMessage, setAuthMessage] = useState('');
@@ -208,6 +210,18 @@ function App() {
 
   useEffect(() => () => {
     if (toastTimer.current !== null) window.clearTimeout(toastTimer.current);
+  }, []);
+
+  useEffect(() => {
+    const hash = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+    const token = hash.get('access_token') || '';
+    if (hash.get('type') === 'recovery' && token) {
+      setRecoveryToken(token);
+      setAuthMode('recover');
+      setAuthStep('credentials');
+      setModal('connect');
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    }
   }, []);
 
   useEffect(() => {
@@ -391,6 +405,41 @@ function App() {
       setAuthPassword('');
     } catch (cause) {
       setAuthError(cause instanceof Error ? cause.message : 'No se pudo completar el registro.');
+    } finally { setAuthBusy(false); }
+  };
+
+  const recoverPassword = async () => {
+    if (!config.baseUrl.trim() || !authEmail.trim()) {
+      setAuthError('Introduce la URL de la API y el correo de tu cuenta.');
+      return;
+    }
+    setAuthBusy(true); setAuthError(''); setAuthMessage('');
+    try {
+      const result = await api<any>({ ...config, token: '', tenantId: '' }, '/api/v2/auth/recover', {
+        method: 'POST', body: JSON.stringify({ email: authEmail.trim() }),
+      });
+      setAuthMessage(result?.message || 'Si la cuenta existe, recibirás instrucciones para recuperar el acceso.');
+    } catch (cause) {
+      setAuthError(cause instanceof Error ? cause.message : 'No se pudo solicitar la recuperación.');
+    } finally { setAuthBusy(false); }
+  };
+
+  const completePasswordRecovery = async () => {
+    if (!recoveryToken || authPassword.length < 12 || authPassword !== authConfirmPassword) {
+      setAuthError('Comprueba el enlace y asegúrate de que ambas contraseñas coinciden y tienen al menos 12 caracteres.');
+      return;
+    }
+    setAuthBusy(true); setAuthError(''); setAuthMessage('');
+    try {
+      const recoveryConfig: Config = { ...config, token: recoveryToken, tenantId: '' };
+      const result = await api<any>(recoveryConfig, '/api/v2/auth/recovery/complete', {
+        method: 'PUT', body: JSON.stringify({ new_password: authPassword }),
+      });
+      setRecoveryToken(''); setAuthPassword(''); setAuthConfirmPassword('');
+      setAuthMode('login');
+      setAuthMessage(result?.message || 'Contraseña actualizada. Inicia sesión de nuevo.');
+    } catch (cause) {
+      setAuthError(cause instanceof Error ? cause.message : 'No se pudo actualizar la contraseña.');
     } finally { setAuthBusy(false); }
   };
 
