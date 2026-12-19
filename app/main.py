@@ -1845,6 +1845,15 @@ async def get_builder_availability(
                 buffer_before_minutes=buffer_before,
                 buffer_after_minutes=buffer_after,
             )
+    except HTTPException as exc:
+        outcome = "invalid_input" if exc.status_code == 422 else (
+            "conflict" if exc.status_code == 409 else "error"
+        )
+        _record_agent_tool_audit(
+            request.app.state.store, room_name,
+            tool_name="availability_lookup", outcome=outcome,
+        )
+        raise
     except NotFoundError as exc:
         _record_agent_tool_audit(request.app.state.store, room_name, tool_name="availability_lookup", outcome="error")
         raise HTTPException(status_code=404, detail="room not found") from exc
