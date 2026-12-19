@@ -796,19 +796,31 @@ async def receive_livekit_webhook(request: Request) -> dict[str, Any]:
     if not isinstance(event_id, str) or not event_id or not isinstance(event_type, str) or not event_type:
         raise HTTPException(status_code=400, detail="incomplete LiveKit event")
 
-    try:
-        result = request.app.state.store.process_livekit_webhook(
-            event_id=event_id,
-            event_type=event_type,
-            room_name=room_name,
-            job_id=job_id,
-            job_status=job_status,
-            job_state_updated_at=job_state_updated_at,
-        )
-    except ConflictError as exc:
-        raise HTTPException(status_code=409, detail="conflicting LiveKit event identity") from exc
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail="invalid LiveKit event") from exc
+    gateway = getattr(request.app.state, "supabase", None)
+    if gateway is not None:
+        result = await _livekit_admin_rpc(request, "client_one_livekit_process_webhook", {
+            "p_event_id": event_id,
+            "p_event_type": event_type,
+            "p_room_name": room_name,
+            "p_job_id": job_id,
+            "p_job_status": job_status,
+            "p_job_state_updated_at": job_state_updated_at,
+        })
+    else:
+        try:
+            result = request.app.state.store.process_livekit_webhook(
+                event_id=event_id,
+                event_type=event_type,
+                room_name=room_name,
+                job_id=job_id,
+                job_status=job_status,
+                job_state_updated_at=job_state_updated_at,
+            )
+        except ConflictError as exc:
+            raise HTTPException(status_code=409, detail="conflicting LiveKit event identity") from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="invalid LiveKit event") from exc
+
 
     return {
         "status": "accepted",
