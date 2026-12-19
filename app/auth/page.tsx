@@ -134,7 +134,9 @@ export default function AuthPage() {
       const payload = await response.json().catch(() => null);
       if (response.ok && payload?.status === 'ready') {
         setApiCheck('ready');
-        setApiCheckMessage('Conexión correcta. La API y su base de datos están disponibles.');
+        setApiCheckMessage(payload?.database_provider === 'supabase'
+          ? 'Conexión correcta. La API y Supabase están disponibles.'
+          : 'La API responde con almacenamiento local de desarrollo. Supabase todavía no está conectado; no utilices este entorno para datos reales.');
       } else if (response.status === 503) {
         setApiCheck('error');
         setApiCheckMessage('La API responde, pero todavía no está preparada. Revisa la conexión con la base de datos.');
