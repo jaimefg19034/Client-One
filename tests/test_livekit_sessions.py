@@ -203,3 +203,76 @@ def test_localhost_may_use_plain_websocket_for_development():
         api_client_factory=lambda: FakeApiClient(FakeDispatch()),
     ))
     assert result["server_url"] == "ws://localhost:7880"
+
+
+class FakeSupabaseLiveKit:
+    service_rpc_ready = True
+
+    def __init__(self):
+        self.calls = []
+
+    async def service_rpc(self, function_name, arguments):
+        self.calls.append((function_name, arguments))
+        if function_name == "client_one_livekit_create_call":
+            return {"call_id": "supabase-call-1", "room_name": arguments["p_room_name"]}
+        if function_name == "client_one_livekit_get_context":
+            return {
+                "outcome": "in_progress", "organization_name": "Clima Norte",
+                "assistant_name": "Alex", "sector": "climatización",
+                "timezone": "Europe/Madrid",
+                "opening_hours": {day: [{"start": "09:00", "end": "18:00"}] for day in
+                    ("monday","tuesday","wednesday","thursday","friday","saturday","sunday")},
+                "services": [{"name": "Revisión", "description": "Mantenimiento anual", "duration_minutes": 60}],
+                "service_area": "Madrid",
+                "special_instructions": "No ofrecer reparaciones eléctricas.",
+            }
+        return {"outcome": "failed"}
+
+
+def test_supabase_session_dispatches_only_room_metadata_and_company_context():
+    from app.livekit_sessions import start_supabase_livekit_session
+
+    gateway = FakeSupabaseLiveKit()
+    dispatch = FakeDispatch()
+    result = asyncio.run(start_supabase_livekit_session(
+        gateway, tenant_id="tenant-secret-id", agent_name="client-one-agent",
+        livekit_url="wss://example.livekit.cloud", api_key="test-key",
+        api_secret="test-secret", api_module=fake_api(),
+        api_client_factory=lambda: FakeApiClient(dispatch),
+    ))
+    metadata = json.loads(dispatch.requests[0].metadata)
+    assert result["call_id"] == "supabase-call-1"
+    assert metadata["company"] == "Clima Norte"
+    assert metadata["assistant_name"] == "Alex"
+    assert metadata["business_type"] == "climatización"
+    assert "Revisión" in metadata["services"]
+    assert "Lunes" in metadata["business_hours"]
+    assert metadata["room_name"] == result["room_name"]
+    assert "tenant-secret-id" not in dispatch.requests[0].metadata
+    assert [call[0] for call in gateway.calls[:2]] == [
+        "client_one_livekit_create_call", "client_one_livekit_get_context"
+    ]
+
+
+def test_supabase_session_marks_call_failed_if_context_cannot_be_loaded():
+    from app.livekit_sessions import start_supabase_livekit_session
+
+    class BrokenContext(FakeSupabaseLiveKit):
+        async def service_rpc(self, function_name, arguments):
+            self.calls.append((function_name, arguments))
+            if function_name == "client_one_livekit_create_call":
+                return {"call_id": "supabase-call-1"}
+            if function_name == "client_one_livekit_get_context":
+                raise RuntimeError("context unavailable")
+            return {"outcome": "failed"}
+
+    gateway = BrokenContext()
+    with pytest.raises(RuntimeError, match="context unavailable"):
+        asyncio.run(start_supabase_livekit_session(
+            gateway, tenant_id="tenant-a", agent_name="client-one-agent",
+            livekit_url="wss://example.livekit.cloud", api_key="test-key",
+            api_secret="test-secret", api_module=fake_api(),
+            api_client_factory=lambda: FakeApiClient(FakeDispatch()),
+        ))
+    assert gateway.calls[-1][0] == "client_one_livekit_finish_call"
+    assert gateway.calls[-1][1]["p_outcome"] == "failed"
