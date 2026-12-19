@@ -661,3 +661,60 @@ def test_livekit_session_fails_closed_until_builder_cloud_tools_are_verified(mon
         assert not any(call[0] == "create_livekit_call" for call in fake.calls)
     finally:
         client.__exit__(None, None, None)
+
+
+def test_supabase_livekit_session_requires_all_cloud_verification_gates(monkeypatch, tmp_path):
+    client, _fake = setup_client(monkeypatch, tmp_path)
+    try:
+        monkeypatch.setenv("LIVEKIT_URL", "wss://example.livekit.cloud")
+        monkeypatch.setenv("LIVEKIT_API_KEY", "test-key")
+        monkeypatch.setenv("LIVEKIT_API_SECRET", "test-secret")
+        monkeypatch.setenv("LIVEKIT_AGENT_NAME", "client-one-agent")
+        monkeypatch.setenv("CLIENT_ONE_AGENT_BUILDER_SECRET", "builder-secret-" + "x" * 40)
+        monkeypatch.setenv("CLIENT_ONE_LIVEKIT_DEPLOYMENT_VERIFIED", "false")
+        monkeypatch.setenv("CLIENT_ONE_LIVEKIT_BUILDER_CONFIG_VERIFIED", "true")
+        response = client.post(
+            "/api/v2/organizations/tenant-1/livekit/session",
+            headers={"Authorization": "Bearer access"},
+        )
+        assert response.status_code == 503
+        assert "participant_token" not in response.text
+    finally:
+        client.__exit__(None, None, None)
+
+
+def test_supabase_livekit_session_uses_authenticated_tenant_and_only_returns_scoped_session(
+    monkeypatch, tmp_path,
+):
+    client, fake = setup_client(monkeypatch, tmp_path)
+    try:
+        monkeypatch.setenv("LIVEKIT_URL", "wss://example.livekit.cloud")
+        monkeypatch.setenv("LIVEKIT_API_KEY", "test-key")
+        monkeypatch.setenv("LIVEKIT_API_SECRET", "test-secret")
+        monkeypatch.setenv("LIVEKIT_AGENT_NAME", "client-one-agent")
+        monkeypatch.setenv("CLIENT_ONE_AGENT_BUILDER_SECRET", "builder-secret-" + "x" * 40)
+        monkeypatch.setenv("CLIENT_ONE_LIVEKIT_DEPLOYMENT_VERIFIED", "true")
+        monkeypatch.setenv("CLIENT_ONE_LIVEKIT_BUILDER_CONFIG_VERIFIED", "true")
+
+        async def fake_start(gateway, **kwargs):
+            assert gateway is fake
+            assert kwargs["tenant_id"] == "tenant-1"
+            assert kwargs["agent_name"] == "client-one-agent"
+            return {
+                "call_id": "call-1", "room_name": "client-one-room",
+                "server_url": "wss://example.livekit.cloud",
+                "participant_token": "short-lived-token", "token_expires_in": 600,
+            }
+
+        import app.main as main_module
+        monkeypatch.setattr(main_module, "start_supabase_livekit_session", fake_start)
+        response = client.post(
+            "/api/v2/organizations/tenant-1/livekit/session",
+            headers={"Authorization": "Bearer access"},
+        )
+        assert response.status_code == 201
+        assert response.json()["organization"]["id"] == "tenant-1"
+        assert response.json()["session"]["participant_token"] == "short-lived-token"
+        assert response.json()["session"]["token_expires_in"] == 600
+    finally:
+        client.__exit__(None, None, None)
