@@ -262,3 +262,5 @@ button:focus-visible,a:focus-visible,select:focus-visible{outline:2px solid #9bc
 .toast{max-width:min(440px,calc(100vw - 32px));line-height:1.45}
 .toast span{overflow-wrap:anywhere}
 .toast-error{background:#321f25;border-color:#70404a;color:#ffc0c0}
+
+.field-hint{margin:-5px 0 2px;color:var(--muted);font-size:11px;line-height:1.55}.settings-panel .form-stack{max-width:620px}.settings-nav-item:focus-visible{outline:2px solid #78aaff;outline-offset:3px}
