@@ -44,7 +44,8 @@ Estas vistas respetan las políticas RLS de las tablas base.
 ## Seguridad y reglas de negocio en PostgreSQL
 
 - RLS está activado en todas las tablas públicas.
-- Los helpers de autorización viven en `private`, usan `search_path='' ` y ejecución limitada.
+- Los helpers de autorización viven en `private`, usan `search_path=''` y comparan directamente `auth.uid()`. Las políticas de bootstrap usan el mismo contexto de identidad.
+- El alta atómica de empresa se expone mediante un wrapper `SECURITY INVOKER`; su implementación privilegiada está en `private`, valida el usuario autenticado, crea organización/owner/perfil en una transacción y no acepta un owner arbitrario.
 - Las políticas diferencian owner/admin/operator/viewer. Un admin no puede asignar el rol owner.
 - Un trigger impide eliminar o degradar al último owner de una empresa.
 - Los endpoints no aceptan `tenant_id` como prueba de autorización: verifican membresía con el JWT de Supabase y RLS.
@@ -55,7 +56,7 @@ Estas vistas respetan las políticas RLS de las tablas base.
 - Restricciones GiST impiden solapamientos por recurso y también entre citas sin recurso asignado.
 - Los wrappers RPC expuestos en `public` son `SECURITY INVOKER`; delegan en implementaciones `SECURITY DEFINER` ubicadas en `private`. Estas implementaciones comprueban `auth.uid()` y el rol tenant, fijan `search_path=''` y tienen EXECUTE revocado a `public/anon`.
 - La función privada de enqueue no es invocable directamente por usuarios autenticados.
-- Supabase Advisors no detecta avisos warning/critical después de mover las implementaciones privilegiadas fuera del esquema expuesto.
+- Supabase Advisors no detecta avisos warning/critical; los checks de seguridad, rendimiento y salud están completos después de mover las implementaciones privilegiadas fuera del esquema expuesto.
 
 ## Variables de entorno
 
@@ -90,13 +91,14 @@ La asignación de citas usa técnicos activos y elegibilidad por servicio. Si no
 
 La última consulta de Advisors devolvió cero avisos de severidad warning/critical y checks de seguridad, rendimiento y salud completos. Quedan avisos informativos de índices sin uso porque la base aún no tiene carga real; no se eliminan índices preventivamente.
 
-Se comprobó por SQL:
-- RLS activo en tablas públicas.
-- Vistas de lectura con seguridad de invocador.
-- RPC de negocio con `search_path` vacío.
-- RPC de escritura y outbox con roles/permisos restringidos.
-- `authenticated` sin permisos directos de escritura sobre solicitudes/citas.
-- No se han creado usuarios ficticios ni cargado datos reales.
+Se comprobó por SQL, usando dos identidades sintéticas dentro de una transacción que se revirtió:
+- Cada usuario ve solo su propia empresa; el usuario 1 obtiene cero filas al consultar la empresa del usuario 2.
+- `get_my_organizations` devuelve el tenant correcto y el rol owner.
+- Crear solicitud, cambiar estado, crear cita y cancelarla produce cuatro eventos outbox en la misma transacción.
+- El trigger impide eliminar al último owner.
+- Un INSERT directo de cita queda bloqueado por permisos; la función privada de enqueue no es ejecutable directamente por `authenticated`.
+- RLS activo en tablas públicas y vistas con seguridad de invocador.
+- No se han creado usuarios de prueba persistentes ni cargado datos reales.
 
 ## Pendiente antes de producción
 
