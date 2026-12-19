@@ -344,6 +344,12 @@ function App() {
           const values = { name: String(draft.name).trim(), description: draft.description || '', duration_minutes: duration, buffer_before_minutes: bufferBefore, buffer_after_minutes: bufferAfter };
           if (draft.id) setServices(current => current.map(item => getId(item) === String(draft.id) ? { ...item, ...values } : item));
           else setServices(current => [{ id: demoId('SV'), ...values, active: true }, ...current]);
+        } else if (modal === 'resource') {
+          const name = String(draft.name || '').trim();
+          if (!name) throw new Error('Indica el nombre del recurso.');
+          const values = { name, kind: draft.kind || 'technician', description: String(draft.description || '').trim(), active: draft.active !== false };
+          if (draft.id) setResources(current => current.map(item => getId(item) === String(draft.id) ? { ...item, ...values } : item));
+          else setResources(current => [{ id: demoId('RS'), ...values }, ...current]);
         } else if (modal === 'appointment') {
           const start = new Date(draft.starts_at);
           const duration = Number(draft.duration_minutes || 60);
@@ -368,6 +374,12 @@ function App() {
         const payload = { name: String(draft.name).trim(), description: draft.description || null, duration_minutes: duration, buffer_before_minutes: bufferBefore, buffer_after_minutes: bufferAfter };
         if (draft.id) await api(config, path('/services/' + encodeURIComponent(String(draft.id))), { method: 'PATCH', body: JSON.stringify(payload) });
         else await api(config, path('/services'), { method: 'POST', body: JSON.stringify(payload) });
+      } else if (modal === 'resource') {
+        const name = String(draft.name || '').trim();
+        if (!name) throw new Error('Indica el nombre del recurso.');
+        const payload = { name, kind: draft.kind || 'technician', description: String(draft.description || '').trim() || null };
+        if (draft.id) await api(config, path('/resources/' + encodeURIComponent(String(draft.id))), { method: 'PATCH', body: JSON.stringify(payload) });
+        else await api(config, path('/resources'), { method: 'POST', body: JSON.stringify(payload) });
       } else if (modal === 'appointment') {
         const start = new Date(draft.starts_at);
         const end = new Date(start.getTime() + Number(draft.duration_minutes || 60) * 60000);
@@ -387,6 +399,20 @@ function App() {
       await api(config, path('/requests/' + encodeURIComponent(getId(item)) + '/status'), { method: 'PATCH', body: JSON.stringify({ status }) });
       await loadData(); notify('Estado actualizado.');
     } catch (e) { notify(e instanceof Error ? e.message : 'No se pudo actualizar.', 'error'); }
+  };
+
+  const toggleResource = async (item: RecordItem) => {
+    const active = !Boolean(item.active);
+    if (!connected) {
+      setResources(current => current.map(resource => getId(resource) === getId(item) ? { ...resource, active } : resource));
+      notify('Estado actualizado en la vista previa. No se ha enviado al servidor.');
+      return;
+    }
+    try {
+      await api(config, path('/resources/' + encodeURIComponent(getId(item))), { method: 'PATCH', body: JSON.stringify({ active }) });
+      await loadData();
+      notify(active ? 'Recurso activado.' : 'Recurso desactivado.');
+    } catch (e) { notify(e instanceof Error ? e.message : 'No se pudo actualizar el recurso.', 'error'); }
   };
 
   const filteredRequests = useMemo(() => requests.filter(x => {
@@ -481,7 +507,7 @@ function App() {
           try { await api(config,path('/services/'+encodeURIComponent(getId(item))),{method:'PATCH',body:JSON.stringify({active})}); await loadData(); notify(active?'Servicio activado.':'Servicio desactivado.'); }
           catch(e) { notify(e instanceof Error ? e.message : 'No se pudo actualizar el servicio.', 'error'); }
         }} connected={connected}/>} 
-        {page === 'team' && <Team connected={connected}/>}
+        {page === 'team' && <Team connected={connected} resources={resources} canManage={currentRole === 'owner' || currentRole === 'admin'} onCreate={() => {setDraft({kind:'technician',description:''});setModal('resource');}} onEdit={(item: RecordItem) => {setDraft({...item});setModal('resource');}} onToggle={toggleResource}/ >}/>}
         {page === 'automations' && <Automations connected={connected} events={automationEvents}/>}
         {page === 'settings' && <Settings profile={profile} connected={connected} config={config} onConnect={() => setModal('connect')} onDisconnect={signOut} onChangePassword={async (currentPassword, newPassword) => {
           const result = await api<{access_token:string;refresh_token:string;expires_in?:number}>(config, '/api/v2/auth/password', {method:'PUT', body:JSON.stringify({current_password:currentPassword,new_password:newPassword})});
