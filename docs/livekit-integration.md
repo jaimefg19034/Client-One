@@ -94,7 +94,7 @@ Successful business-context retrievals, contact lookup/confirmation/capture and 
 
 ## Exact business context snapshot
 
-When the Builder calls `get_business_context`, Client One stores the exact JSON context returned to the agent on the room-bound call record. If the context is refreshed after a business-profile change, the stored snapshot is replaced with the latest delivered version and its timestamp. Internal availability calculations explicitly disable snapshot persistence, so they cannot masquerade as context delivered to the model. The Calls view exposes this snapshot so an operator can see which company facts, hours, instructions, service catalogue and business status were supplied. Snapshot storage is best-effort: oversize context or a storage failure is logged and does not block a valid context response.
+When the Builder calls `get_business_context`, Client One stores the exact JSON context returned to the agent on the room-bound call record. If the context is refreshed after a business-profile change, the stored snapshot is replaced with the latest delivered version and its timestamp. The availability endpoint reads only the required schedule and timezone from the trusted call context; it does not invoke model-context delivery or overwrite this snapshot. The Calls view exposes this snapshot so an operator can see which company facts, hours, instructions, service catalogue and business status were supplied. Snapshot storage is best-effort: oversize context or a storage failure is logged and does not block a valid context response.
 
 ## Client One interface synchronization
 
