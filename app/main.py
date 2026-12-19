@@ -833,7 +833,10 @@ async def create_builder_service_request(
             operation_id="builder-" + fingerprint,
             **payload_data,
         )
-        _record_agent_tool_audit(request.app.state.store, room_name, tool_name="service_request_create", outcome="success")
+        _record_agent_tool_audit(
+            request.app.state.store, room_name, tool_name="service_request_create",
+            outcome="success" if result.get("created") else "already_exists",
+        )
         return result
     except NotFoundError as exc:
         _record_agent_tool_audit(request.app.state.store, room_name, tool_name="service_request_create", outcome="error")
