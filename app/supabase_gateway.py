@@ -226,7 +226,7 @@ class SupabaseGateway:
             "organizations", "memberships", "business_profiles", "contacts",
             "calls_with_contacts", "service_requests_with_context",
             "appointments_with_context", "service_catalog", "schedulable_resources",
-            "calendar_exceptions",
+            "calendar_exceptions", "service_resource_eligibility",
         }:
             raise ValueError("unsupported Supabase table")
         result = await self._request(
@@ -283,7 +283,7 @@ class SupabaseGateway:
             "get_my_organizations", "create_organization",
             "create_service_request", "update_service_request_status",
             "create_appointment", "reschedule_appointment", "cancel_appointment",
-            "get_automation_events",
+            "get_automation_events", "set_service_resource_eligibility",
         }:
             raise ValueError("unsupported Supabase RPC")
         return await self._request(
