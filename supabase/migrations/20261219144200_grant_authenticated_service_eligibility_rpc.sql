@@ -1,0 +1,1 @@
+grant execute on function private.set_service_resource_eligibility(uuid,uuid,uuid[]) to authenticated;
