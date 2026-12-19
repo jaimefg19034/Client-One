@@ -78,13 +78,15 @@ function Core() {
 
 export default function HeroOrb() {
   const [lowPower, setLowPower] = useState(false);
+  const [ready, setReady] = useState(false);
   useEffect(() => {
     const mobile = window.matchMedia('(max-width: 700px), (prefers-reduced-motion: reduce)');
-    const update = () => setLowPower(mobile.matches);
+    const update = () => { setLowPower(mobile.matches); setReady(true); };
     update();
     mobile.addEventListener?.('change', update);
     return () => mobile.removeEventListener?.('change', update);
   }, []);
+  if (!ready) return <div className="hero-orb-fallback" aria-hidden="true" />;
   if (lowPower) return <div className="hero-orb hero-orb-static" role="img" aria-label="Núcleo visual de Client One, optimizado para móviles"><div className="static-orb-core"><span/><i/><b/></div></div>;
   return (
     <div className="hero-orb" aria-label="Visualización 3D interactiva del núcleo de Client One" role="img">
