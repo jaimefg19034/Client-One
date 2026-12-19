@@ -1869,7 +1869,7 @@ async def supabase_create_resource(
         raise HTTPException(status_code=403, detail="insufficient permissions")
     try:
         resource = await _supabase_gateway(request).create_resource(
-            access["token"], tenant_id=tenant_id, user_id=access["identity"]["user"]["id"],
+            access["token"], tenant_id=tenant_id, user_id=access["user"]["id"],
             name=payload.name, kind=payload.kind, description=payload.description,
         )
     except SupabaseAuthError as exc:
