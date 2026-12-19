@@ -154,6 +154,15 @@ class ClientOneStore:
                 );
                 CREATE INDEX IF NOT EXISTS idx_account_action_tokens_user
                     ON account_action_tokens(user_id, purpose, expires_at);
+                CREATE TABLE IF NOT EXISTS auth_rate_limit_buckets (
+                    bucket_hash TEXT PRIMARY KEY,
+                    window_started_at TEXT NOT NULL,
+                    attempts INTEGER NOT NULL CHECK(attempts >= 0),
+                    blocked_until TEXT,
+                    updated_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_auth_rate_limit_updated
+                    ON auth_rate_limit_buckets(updated_at);
 
                 CREATE TABLE IF NOT EXISTS business_profiles (
                     tenant_id TEXT PRIMARY KEY,
@@ -669,6 +678,90 @@ class ClientOneStore:
                    WHERE user_id=? AND purpose='password_reset' AND consumed_at IS NULL""",
                 (now_text, row["user_id"]),
             )
+
+    def consume_auth_rate_limit(
+        self, bucket_key: str, *, limit: int = 5,
+        window_seconds: int = 900, block_seconds: int = 900,
+    ) -> dict[str, Any]:
+        """Atomically consume a privacy-preserving fixed-window auth rate limit."""
+        if not isinstance(bucket_key, str) or not 1 <= len(bucket_key) <= 512:
+            raise ValueError("rate-limit bucket key must contain 1 to 512 characters")
+        if not 1 <= limit <= 100 or not 1 <= window_seconds <= 86400:
+            raise ValueError("invalid authentication rate-limit policy")
+        if not 1 <= block_seconds <= 86400:
+            raise ValueError("block_seconds must be between 1 and 86400")
+        bucket_hash = hashlib.sha256(bucket_key.encode("utf-8")).hexdigest()
+        now = datetime.now(timezone.utc)
+        now_text = now.isoformat()
+        window_start = now - timedelta(seconds=window_seconds)
+        blocked_until = None
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute(
+                """SELECT window_started_at,attempts,blocked_until
+                   FROM auth_rate_limit_buckets WHERE bucket_hash=?""",
+                (bucket_hash,),
+            ).fetchone()
+            if row is None:
+                attempts = 1
+                started_at = now_text
+                allowed = True
+            else:
+                existing_block = (
+                    datetime.fromisoformat(row["blocked_until"])
+                    if row["blocked_until"] else None
+                )
+                existing_start = datetime.fromisoformat(row["window_started_at"])
+                if existing_block is not None and existing_block > now:
+                    attempts = int(row["attempts"])
+                    started_at = row["window_started_at"]
+                    blocked_until = existing_block
+                    allowed = False
+                elif existing_start <= window_start or existing_block is not None:
+                    attempts = 1
+                    started_at = now_text
+                    allowed = True
+                else:
+                    attempts = int(row["attempts"]) + 1
+                    started_at = row["window_started_at"]
+                    allowed = attempts <= limit
+                    if not allowed:
+                        blocked_until = now + timedelta(seconds=block_seconds)
+            db.execute(
+                """INSERT INTO auth_rate_limit_buckets(
+                    bucket_hash,window_started_at,attempts,blocked_until,updated_at
+                ) VALUES(?,?,?,?,?)
+                ON CONFLICT(bucket_hash) DO UPDATE SET
+                    window_started_at=excluded.window_started_at,
+                    attempts=excluded.attempts,
+                    blocked_until=excluded.blocked_until,
+                    updated_at=excluded.updated_at""",
+                (
+                    bucket_hash, started_at, attempts,
+                    blocked_until.isoformat() if blocked_until else None, now_text,
+                ),
+            )
+        retry_after = (
+            max(1, int((blocked_until - now).total_seconds() + 0.999))
+            if blocked_until else 0
+        )
+        return {
+            "allowed": allowed,
+            "remaining": max(0, limit - attempts) if allowed else 0,
+            "retry_after_seconds": retry_after,
+        }
+
+    def cleanup_auth_rate_limits(self, *, retention_hours: int = 48) -> int:
+        """Remove old hashed rate-limit buckets to keep the local store bounded."""
+        if not 1 <= retention_hours <= 720:
+            raise ValueError("rate-limit retention must be between 1 and 720 hours")
+        cutoff = (datetime.now(timezone.utc) - timedelta(hours=retention_hours)).isoformat()
+        with self._connect() as db:
+            cursor = db.execute(
+                "DELETE FROM auth_rate_limit_buckets WHERE updated_at<?",
+                (cutoff,),
+            )
+            return cursor.rowcount
 
     def cleanup_expired_account_tokens(self, *, retention_days: int = 7) -> int:
         """Remove expired/consumed one-time tokens after a short audit retention window."""
