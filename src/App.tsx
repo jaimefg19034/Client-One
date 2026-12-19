@@ -308,7 +308,7 @@ function App() {
   useEffect(() => {
     if (!connected || !modal || modal === 'connect') return;
     if (currentRole === 'owner' || currentRole === 'admin') return;
-    if (currentRole === 'operator' && ['request', 'contact', 'appointment'].includes(modal)) return;
+    if (currentRole === 'operator' && ['request', 'contact', 'appointment'].some(kind => kind === modal)) return;
     setModal(null);
     setDraft({});
   }, [connected, currentRole, modal]);
