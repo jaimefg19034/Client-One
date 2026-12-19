@@ -1,0 +1,172 @@
+from fastapi.testclient import TestClient
+
+from app.main import app
+
+
+class FakeSupabaseBusiness:
+    def __init__(self, role="owner"):
+        self.role = role
+        self.calls = []
+
+    async def close(self):
+        return None
+
+    async def get_user(self, token):
+        if token != "access":
+            from app.supabase_gateway import SupabaseAuthError
+            raise SupabaseAuthError("invalid or expired authentication", 401)
+        return {"id": "user-1", "email": "owner@example.com"}
+
+    async def get_membership(self, token, user_id, tenant_id):
+        if tenant_id != "tenant-1":
+            from app.supabase_gateway import SupabaseAuthError
+            raise SupabaseAuthError("organization not found", 404)
+        return {"id": tenant_id, "name": "Empresa", "slug": "empresa", "role": self.role}
+
+    async def rest_select(self, token, table, params):
+        self.calls.append(("select", table, params))
+        if table == "business_profiles":
+            return [{"tenant_id": "tenant-1", "assistant_name": "Alex", "timezone": "Europe/Madrid"}]
+        if table == "contacts":
+            return [{"id": "contact-1", "tenant_id": "tenant-1", "display_name": "Ana", "phone": None, "email": None}]
+        if table == "calls_with_contacts":
+            return [{"id": "call-1", "outcome": "completed", "summary": "Consulta", "contact_name": "Ana"}]
+        if table == "service_requests_with_context":
+            return [{"id": "request-1", "status": "new", "contact_name": "Ana"}]
+        if table == "service_catalog":
+            return [{"id": "service-1", "name": "Revisión", "active": True}]
+        if table == "appointments_with_context":
+            return [{"id": "appointment-1", "service_name": "Revisión", "status": "scheduled"}]
+        return []
+
+    async def rest_insert(self, token, table, row):
+        self.calls.append(("insert", table, row))
+        return {"id": "new-1", **row}
+
+    async def rest_update(self, token, table, params, values):
+        self.calls.append(("update", table, params, values))
+        return [{"id": params.get("id", "tenant-1"), **values}]
+
+    async def create_service_request(self, token, **kwargs):
+        self.calls.append(("create_request", kwargs))
+        return {"id": "request-2", "tenant_id": kwargs["tenant_id"], "status": "new"}
+
+    async def update_service_request_status(self, token, **kwargs):
+        self.calls.append(("update_request_status", kwargs))
+        return {"id": kwargs["request_id"], "status": kwargs["status"]}
+
+    async def create_appointment(self, token, **kwargs):
+        self.calls.append(("create_appointment", kwargs))
+        return {"id": "appointment-2", "status": "scheduled", **kwargs}
+
+    async def reschedule_appointment(self, token, **kwargs):
+        self.calls.append(("reschedule_appointment", kwargs))
+        return {"id": kwargs["appointment_id"], "starts_at": kwargs["starts_at"]}
+
+    async def cancel_appointment(self, token, **kwargs):
+        self.calls.append(("cancel_appointment", kwargs))
+        return {"id": kwargs["appointment_id"], "status": "cancelled"}
+
+
+def setup_client(monkeypatch, tmp_path, role="owner"):
+    monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "supabase-business.sqlite3"))
+    monkeypatch.setenv("SUPABASE_URL", "https://example.supabase.co")
+    monkeypatch.setenv("SUPABASE_PUBLISHABLE_KEY", "sb_publishable_" + "x" * 30)
+    client = TestClient(app)
+    client.__enter__()
+    fake = FakeSupabaseBusiness(role)
+    client.app.state.supabase = fake
+    return client, fake
+
+
+def test_supabase_business_read_routes_are_tenant_scoped(monkeypatch, tmp_path):
+    client, fake = setup_client(monkeypatch, tmp_path)
+    try:
+        headers = {"Authorization": "Bearer access"}
+        profile = client.get("/api/v2/organizations/tenant-1/profile", headers=headers)
+        contacts = client.get("/api/v2/organizations/tenant-1/contacts", headers=headers)
+        calls = client.get("/api/v2/organizations/tenant-1/calls", headers=headers)
+        requests = client.get("/api/v2/organizations/tenant-1/requests", headers=headers)
+        services = client.get("/api/v2/organizations/tenant-1/services?active_only=false", headers=headers)
+        appointments = client.get("/api/v2/organizations/tenant-1/appointments", headers=headers)
+        assert profile.status_code == 200 and profile.json()["profile"]["assistant_name"] == "Alex"
+        assert contacts.status_code == 200 and contacts.json()["items"][0]["id"] == "contact-1"
+        assert calls.status_code == 200 and calls.json()["items"][0]["contact_name"] == "Ana"
+        assert requests.status_code == 200 and requests.json()["items"][0]["status"] == "new"
+        assert services.status_code == 200 and services.json()["items"][0]["name"] == "Revisión"
+        assert appointments.status_code == 200 and appointments.json()["items"][0]["status"] == "scheduled"
+        assert all(call[2].get("tenant_id") == "eq.tenant-1" for call in fake.calls if call[0] == "select")
+    finally:
+        client.__exit__(None, None, None)
+
+
+def test_supabase_business_write_routes_use_role_checks_and_transactional_rpcs(monkeypatch, tmp_path):
+    client, fake = setup_client(monkeypatch, tmp_path)
+    try:
+        headers = {"Authorization": "Bearer access"}
+        contact = client.post("/api/v2/organizations/tenant-1/contacts", headers=headers, json={
+            "display_name": "Ana", "phone": "+34600111222", "email": "ana@example.com"
+        })
+        request = client.post("/api/v2/organizations/tenant-1/requests", headers=headers, json={
+            "category": "Reparación", "description": "Revisar equipo", "urgency": "normal"
+        })
+        status_change = client.patch("/api/v2/organizations/tenant-1/requests/request-1/status", headers=headers, json={
+            "status": "in_progress"
+        })
+        appointment = client.post("/api/v2/organizations/tenant-1/appointments", headers=headers, json={
+            "service_name": "Revisión", "starts_at": "2030-01-02T10:00:00+01:00",
+            "ends_at": "2030-01-02T11:00:00+01:00"
+        })
+        assert contact.status_code == 201
+        assert request.status_code == 201
+        assert status_change.status_code == 200
+        assert appointment.status_code == 201
+        assert any(call[0] == "create_request" for call in fake.calls)
+        assert any(call[0] == "update_request_status" for call in fake.calls)
+        assert any(call[0] == "create_appointment" for call in fake.calls)
+    finally:
+        client.__exit__(None, None, None)
+
+
+def test_supabase_operator_cannot_anonymize_contacts_or_edit_services(monkeypatch, tmp_path):
+    client, fake = setup_client(monkeypatch, tmp_path, role="operator")
+    try:
+        headers = {"Authorization": "Bearer access"}
+        anonymize = client.delete("/api/v2/organizations/tenant-1/contacts/contact-1", headers=headers)
+        service = client.patch("/api/v2/organizations/tenant-1/services/service-1", headers=headers, json={"active": False})
+        assert anonymize.status_code == 403
+        assert service.status_code == 403
+        assert not any(call[0] == "update" for call in fake.calls)
+    finally:
+        client.__exit__(None, None, None)
+
+
+def test_supabase_viewer_is_read_only_for_operational_writes(monkeypatch, tmp_path):
+    client, fake = setup_client(monkeypatch, tmp_path, role="viewer")
+    try:
+        headers = {"Authorization": "Bearer access"}
+        contact = client.post("/api/v2/organizations/tenant-1/contacts", headers=headers, json={"display_name": "Ana"})
+        request = client.post("/api/v2/organizations/tenant-1/requests", headers=headers, json={
+            "category": "Consulta", "description": "Necesito ayuda"
+        })
+        appointment = client.post("/api/v2/organizations/tenant-1/appointments", headers=headers, json={
+            "service_name": "Revisión", "starts_at": "2030-01-02T10:00:00+01:00",
+            "ends_at": "2030-01-02T11:00:00+01:00"
+        })
+        assert contact.status_code == 403
+        assert request.status_code == 403
+        assert appointment.status_code == 403
+        assert not fake.calls
+    finally:
+        client.__exit__(None, None, None)
+
+
+def test_supabase_profile_update_requires_admin(monkeypatch, tmp_path):
+    client, fake = setup_client(monkeypatch, tmp_path, role="operator")
+    try:
+        response = client.patch("/api/v2/organizations/tenant-1/profile",
+            headers={"Authorization": "Bearer access"}, json={"assistant_name": "Alexia"})
+        assert response.status_code == 403
+        assert not fake.calls
+    finally:
+        client.__exit__(None, None, None)
