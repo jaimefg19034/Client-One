@@ -59,6 +59,8 @@ El backend FastAPI mantiene los datos multiempresa, permisos por rol, catálogo 
 - `docs/api.md`
 - `docs/livekit-integration.md`
 - `docs/agent-tools.md`
+- `docs/voice-agent-playbook.md`
+- `docs/voice-agent-evaluation.md`
 - `docs/automation.md`
 - `docs/scheduling.md`
 - `docs/account-verification-and-recovery.md`
