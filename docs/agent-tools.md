@@ -98,3 +98,8 @@ Do not add `resource_id`, technician names, tenant IDs or call IDs as model-cont
 
 When the Builder end-of-call report contains a `results.caller` object with a valid phone number and no existing tenant-local contact has that exact digit-normalized number, Client One creates a contact marked `voice_call`. Existing contacts are never linked or modified solely from a matching phone number: the agent must first use lookup_contact and receive the caller's explicit confirmation through confirm_contact. Ambiguous or unconfirmed existing matches are left unlinked. If a contact was confirmed during the call, the end-of-call report can safely enrich that linked record. Reports without a usable phone still save normally. The Calls view shows whether a contact was linked, and the Contacts view labels records first created by voice reception.
 
+
+
+## Company facts supplied to the receptionist
+
+The trusted room context includes the company's public address, public email, website and service area in addition to its public phone, hours, services and receptionist instructions. These values come from the tenant's business profile, not from caller input. Blank values mean the fact is not configured; the agent must say it cannot confirm the information rather than guessing. The dashboard's **Configuración → Perfil de empresa** is the source of truth for these fields.
