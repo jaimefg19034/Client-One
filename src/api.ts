@@ -28,17 +28,33 @@ export async function api<T>(config: Config, path: string, init: RequestInit = {
   headers.set('Accept', 'application/json');
   if (init.body) headers.set('Content-Type', 'application/json');
   if (config.token) headers.set('Authorization', 'Bearer ' + config.token);
-  const response = await fetch(clean(config.baseUrl) + path, { ...init, headers });
-  if (response.status === 204) return undefined as T;
-  const raw = await response.text();
-  let payload: any = null;
-  try { payload = raw ? JSON.parse(raw) : null; } catch { payload = raw; }
-  if (!response.ok) {
-    const detail = payload?.detail;
-    const message = typeof detail === 'string' ? detail : detail?.message || response.statusText || 'Error de conexión';
-    throw new ApiError(message, response.status);
+  const controller = new AbortController();
+  const timeoutId = window.setTimeout(() => controller.abort(), 20000);
+  const externalSignal = init.signal;
+  const abortFromCaller = () => controller.abort();
+  if (externalSignal?.aborted) controller.abort();
+  else externalSignal?.addEventListener('abort', abortFromCaller, { once: true });
+  try {
+    const response = await fetch(clean(config.baseUrl) + path, { ...init, headers, signal: controller.signal });
+    if (response.status === 204) return undefined as T;
+    const raw = await response.text();
+    let payload: any = null;
+    try { payload = raw ? JSON.parse(raw) : null; } catch { payload = raw; }
+    if (!response.ok) {
+      const detail = payload?.detail;
+      const message = typeof detail === 'string' ? detail : detail?.message || response.statusText || 'Error de conexión';
+      throw new ApiError(message, response.status);
+    }
+    return payload as T;
+  } catch (cause) {
+    if (externalSignal?.aborted) throw cause;
+    if (controller.signal.aborted) throw new ApiError('La API ha tardado demasiado en responder. Comprueba la conexión e inténtalo de nuevo.', 408);
+    if (cause instanceof ApiError) throw cause;
+    throw new ApiError('No se ha podido contactar con la API. Comprueba la URL, la conexión y que el servidor esté activo.', 0);
+  } finally {
+    window.clearTimeout(timeoutId);
+    externalSignal?.removeEventListener('abort', abortFromCaller);
   }
-  return payload as T;
 }
 
 export const orgPath = (tenantId: string, suffix: string) =>
