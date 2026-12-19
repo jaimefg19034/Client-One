@@ -517,6 +517,11 @@ function App() {
   const accountLabel = connected ? (accountEmail || 'Cuenta conectada') : 'Vista de demostración';
   const accountRoleLabel = connected ? (roleLabels[currentRole] || 'Miembro') : 'Sin cuenta conectada';
   const accountInitials = accountEmail ? accountEmail.slice(0, 2).toUpperCase() : 'CO';
+  // Demo controls are enabled only when no authenticated workspace is configured.
+  // During connection attempts or outages, fail closed instead of silently editing demo state.
+  const demoMode = !config.token.trim() || !config.tenantId.trim();
+  const canOperate = demoMode || (connected && ['owner', 'admin', 'operator'].includes(currentRole));
+  const canManage = demoMode || (connected && ['owner', 'admin'].includes(currentRole));
 
   return <div className="app-shell">
     <a className="skip-link" href="#main-content">Saltar al contenido</a>
@@ -579,22 +584,22 @@ function App() {
         {!connected && <div className="inline-note"><Sparkles size={15}/><span><b>Vista previa temporal.</b> Los datos son ficticios. Puedes probar altas y cambios; se mantienen solo en la memoria de esta sesión y desaparecen al recargar. Nada se envía al servidor.</span></div>}
         {error && <div className="alert-banner" role="alert"><AlertCircle size={17}/><span>{error}</span><button onClick={() => setModal('connect')}>Revisar conexión</button></div>}
         {loading && <div className="sync-line"><LoaderCircle size={14}/> Sincronizando datos con Client One API…</div>}
-        {page === 'overview' && <Overview calls={calls} requests={requests} activeRequests={activeRequests} todayCalls={todayCalls} pendingAppointments={pendingAppointments} companyName={companyName} connected={connected} canOperate={!connected || ['owner', 'admin', 'operator'].includes(currentRole)} onNavigate={changePage} onCreate={() => setModal('request')}/>}
+        {page === 'overview' && <Overview calls={calls} requests={requests} activeRequests={activeRequests} todayCalls={todayCalls} pendingAppointments={pendingAppointments} companyName={companyName} connected={connected} canOperate={canOperate} onNavigate={changePage} onCreate={() => setModal('request')}/>}
         {page === 'calls' && <Calls calls={calls} query={query} setQuery={setQuery} connected={connected}/>}
-        {page === 'requests' && <Requests items={filteredRequests} filter={requestFilter} setFilter={setRequestFilter} query={query} setQuery={setQuery} canOperate={!connected || ['owner', 'admin', 'operator'].includes(currentRole)} onCreate={() => {setDraft({urgency:'normal'});setModal('request')}} onUpdate={updateRequest}/>}
-        {page === 'calendar' && <Calendar appointments={appointments} exceptions={calendarExceptions} canManage={!connected || currentRole === 'owner' || currentRole === 'admin'} canOperate={!connected || ['owner', 'admin', 'operator'].includes(currentRole)} onAddClosure={addCalendarClosure} onRemoveClosure={removeCalendarClosure} onCreate={() => {const available=services.filter(item=>item.active!==false);if(!available.length){notify('Crea un servicio activo antes de programar una cita.','error');setPage('services');return;}setDraft({service_id:getId(available[0]),starts_at:'',notes:''});setModal('appointment')}} onCancel={async (item) => {
+        {page === 'requests' && <Requests items={filteredRequests} filter={requestFilter} setFilter={setRequestFilter} query={query} setQuery={setQuery} canOperate={canOperate} onCreate={() => {setDraft({urgency:'normal'});setModal('request')}} onUpdate={updateRequest}/>}
+        {page === 'calendar' && <Calendar appointments={appointments} exceptions={calendarExceptions} canManage={canManage} canOperate={canOperate} onAddClosure={addCalendarClosure} onRemoveClosure={removeCalendarClosure} onCreate={() => {const available=services.filter(item=>item.active!==false);if(!available.length){notify('Crea un servicio activo antes de programar una cita.','error');setPage('services');return;}setDraft({service_id:getId(available[0]),starts_at:'',notes:''});setModal('appointment')}} onCancel={async (item) => {
           if (!window.confirm('¿Cancelar la cita de '+(item.service_name || 'este servicio')+'?')) return;
           if (!connected) { setAppointments(current => current.map(appointment => getId(appointment) === getId(item) ? {...appointment,status:'cancelled'} : appointment)); notify('Cita cancelada solo en esta vista previa.'); return; }
           try { await api(config,path('/appointments/'+encodeURIComponent(getId(item))+'/cancel'),{method:'POST'}); await loadData(); notify('Cita cancelada.'); }
           catch(e) { notify(e instanceof Error ? e.message : 'No se pudo cancelar la cita.', 'error'); }
         }} connected={connected}/>} 
-        {page === 'contacts' && <Contacts items={filteredContacts} query={query} setQuery={setQuery} canCreate={!connected || ['owner', 'admin', 'operator'].includes(currentRole)} onCreate={() => {setDraft({});setModal('contact')}} connected={connected}/>}
-        {page === 'assistant' && <Assistant profile={profile} connected={connected} canManage={!connected || currentRole === 'owner' || currentRole === 'admin'} canOperate={!connected || ['owner', 'admin', 'operator'].includes(currentRole)} livekitStatus={livekitStatus} config={config} tenantId={config.tenantId} onFinished={() => { void loadData(true); }} onConnect={() => setModal('connect')} onSave={async (values) => {
+        {page === 'contacts' && <Contacts items={filteredContacts} query={query} setQuery={setQuery} canCreate={canOperate} onCreate={() => {setDraft({});setModal('contact')}} connected={connected}/>}
+        {page === 'assistant' && <Assistant profile={profile} connected={connected} canManage={canManage} canOperate={canOperate} livekitStatus={livekitStatus} config={config} tenantId={config.tenantId} onFinished={() => { void loadData(true); }} onConnect={() => setModal('connect')} onSave={async (values) => {
           if (!connected) { notify('Conecta la API para guardar la configuración.'); return; }
           try { await api(config, path('/profile'), {method:'PATCH', body:JSON.stringify(values)}); await loadData(); notify('Perfil de empresa actualizado.'); }
           catch(e) { notify(e instanceof Error ? e.message : 'No se pudo guardar.', 'error'); }
         }}/>}
-        {page === 'services' && <Services items={services} canManage={!connected || currentRole === 'owner' || currentRole === 'admin'} onCreate={() => {setDraft({duration_minutes:60,buffer_before_minutes:0,buffer_after_minutes:0});setModal('service')}} onEdit={(item) => {setDraft({id:getId(item),name:item.name,description:item.description || '',duration_minutes:item.duration_minutes,buffer_before_minutes:item.buffer_before_minutes || 0,buffer_after_minutes:item.buffer_after_minutes || 0});setModal('service')}} onEditResources={async (item) => {
+        {page === 'services' && <Services items={services} canManage={canManage} onCreate={() => {setDraft({duration_minutes:60,buffer_before_minutes:0,buffer_after_minutes:0});setModal('service')}} onEdit={(item) => {setDraft({id:getId(item),name:item.name,description:item.description || '',duration_minutes:item.duration_minutes,buffer_before_minutes:item.buffer_before_minutes || 0,buffer_after_minutes:item.buffer_after_minutes || 0});setModal('service')}} onEditResources={async (item) => {
           const serviceId = getId(item);
           if (!connected) {
             setDraft({serviceId,serviceName:item.name,allActiveTechnicians:true,resourceIds:serviceEligibility[serviceId] || []});
@@ -612,9 +617,9 @@ function App() {
           try { await api(config,path('/services/'+encodeURIComponent(getId(item))),{method:'PATCH',body:JSON.stringify({active})}); await loadData(); notify(active?'Servicio activado.':'Servicio desactivado.'); }
           catch(e) { notify(e instanceof Error ? e.message : 'No se pudo actualizar el servicio.', 'error'); }
         }} connected={connected}/>} 
-        {page === 'team' && <Team connected={connected} resources={resources} canManage={!connected || currentRole === 'owner' || currentRole === 'admin'} onCreate={() => {setDraft({kind:'technician',description:''});setModal('resource');}} onEdit={(item: RecordItem) => {setDraft({...item});setModal('resource');}} onToggle={toggleResource}/>} 
+        {page === 'team' && <Team connected={connected} resources={resources} canManage={canManage} onCreate={() => {setDraft({kind:'technician',description:''});setModal('resource');}} onEdit={(item: RecordItem) => {setDraft({...item});setModal('resource');}} onToggle={toggleResource}/>} 
         {page === 'automations' && <Automations connected={connected} events={automationEvents}/>}
-        {page === 'settings' && <Settings profile={profile} connected={connected} canManage={!connected || currentRole === 'owner' || currentRole === 'admin'} config={config} onConnect={() => setModal('connect')} onDisconnect={signOut} onChangePassword={async (currentPassword, newPassword) => {
+        {page === 'settings' && <Settings profile={profile} connected={connected} canManage={canManage} config={config} onConnect={() => setModal('connect')} onDisconnect={signOut} onChangePassword={async (currentPassword, newPassword) => {
           const result = await api<{access_token:string;refresh_token:string;expires_in?:number}>(config, '/api/v2/auth/password', {method:'PUT', body:JSON.stringify({current_password:currentPassword,new_password:newPassword})});
           const nextConfig = {...config, token:result.access_token};
           sessionStorage.setItem('co_token', result.access_token);
