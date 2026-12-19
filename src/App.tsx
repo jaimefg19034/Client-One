@@ -180,6 +180,7 @@ function App() {
   const [query, setQuery] = useState('');
   const [modal, setModal] = useState<'connect' | 'request' | 'contact' | 'service' | 'appointment' | null>(null);
   const [toast, setToast] = useState('');
+  const [toastKind, setToastKind] = useState<'success'|'error'>('success');
   const [requestFilter, setRequestFilter] = useState('all');
   const [draft, setDraft] = useState<RecordItem>({});
   const [saving, setSaving] = useState(false);
@@ -190,8 +191,9 @@ function App() {
     if (toastTimer.current !== null) window.clearTimeout(toastTimer.current);
   }, []);
 
-  const notify = (message: string) => {
+  const notify = (message: string, kind: 'success'|'error' = 'success') => {
     if (toastTimer.current !== null) window.clearTimeout(toastTimer.current);
+    setToastKind(kind);
     setToast(message);
     toastTimer.current = window.setTimeout(() => { setToast(''); toastTimer.current = null; }, 3200);
   };
@@ -344,7 +346,7 @@ function App() {
         await api(config, path('/appointments'), { method: 'POST', body: JSON.stringify({ service_name: draft.service_name, starts_at: start.toISOString(), ends_at: end.toISOString(), notes: draft.notes || null }) });
       }
       setModal(null); setDraft({}); await loadData(); notify('Cambios guardados correctamente.');
-    } catch (e) { notify(e instanceof Error ? e.message : 'No se pudo guardar.'); }
+    } catch (e) { notify(e instanceof Error ? e.message : 'No se pudo guardar.', 'error'); }
     finally { setSaving(false); }
   };
   const updateRequest = async (item: RecordItem, status: string) => {
@@ -356,7 +358,7 @@ function App() {
     try {
       await api(config, path('/requests/' + encodeURIComponent(getId(item)) + '/status'), { method: 'PATCH', body: JSON.stringify({ status }) });
       await loadData(); notify('Estado actualizado.');
-    } catch (e) { notify(e instanceof Error ? e.message : 'No se pudo actualizar.'); }
+    } catch (e) { notify(e instanceof Error ? e.message : 'No se pudo actualizar.', 'error'); }
   };
 
   const filteredRequests = useMemo(() => requests.filter(x => {
@@ -437,7 +439,7 @@ function App() {
           if (!window.confirm('¿Cancelar la cita de '+(item.service_name || 'este servicio')+'?')) return;
           if (!connected) { setAppointments(current => current.map(appointment => getId(appointment) === getId(item) ? {...appointment,status:'cancelled'} : appointment)); notify('Cita cancelada solo en esta vista previa.'); return; }
           try { await api(config,path('/appointments/'+encodeURIComponent(getId(item))+'/cancel'),{method:'POST'}); await loadData(); notify('Cita cancelada.'); }
-          catch(e) { notify(e instanceof Error ? e.message : 'No se pudo cancelar la cita.'); }
+          catch(e) { notify(e instanceof Error ? e.message : 'No se pudo cancelar la cita.', 'error'); }
         }} connected={connected}/>} 
         {page === 'contacts' && <Contacts items={filteredContacts} query={query} setQuery={setQuery} onCreate={() => {setDraft({});setModal('contact')}} connected={connected}/>}
         {page === 'assistant' && <Assistant profile={profile} connected={connected} livekitStatus={livekitStatus} config={config} tenantId={config.tenantId} onFinished={() => { void loadData(true); }} onConnect={() => setModal('connect')} onSave={async (values) => {
@@ -449,7 +451,7 @@ function App() {
           const active = item.active === false;
           if (!connected) { setServices(current => current.map(service => getId(service) === getId(item) ? {...service,active} : service)); notify('Estado actualizado solo en esta vista previa.'); return; }
           try { await api(config,path('/services/'+encodeURIComponent(getId(item))),{method:'PATCH',body:JSON.stringify({active})}); await loadData(); notify(active?'Servicio activado.':'Servicio desactivado.'); }
-          catch(e) { notify(e instanceof Error ? e.message : 'No se pudo actualizar el servicio.'); }
+          catch(e) { notify(e instanceof Error ? e.message : 'No se pudo actualizar el servicio.', 'error'); }
         }} connected={connected}/>} 
         {page === 'team' && <Team connected={connected}/>}
         {page === 'automations' && <Automations connected={connected}/>}
@@ -480,7 +482,7 @@ function App() {
         <button className="primary-button full" onClick={() => void save()} disabled={saving}><Check size={16}/>{saving ? 'Guardando…' : 'Guardar'}</button>
       </div>}
     </Modal>}
-    {toast && <div className="toast" role="status" aria-live="polite" aria-atomic="true"><CheckCircle2 size={17}/>{toast}</div>}
+    {toast && <div className={'toast '+(toastKind==='error'?'toast-error':'')} role={toastKind==='error'?'alert':'status'} aria-live={toastKind==='error'?'assertive':'polite'} aria-atomic="true">{toastKind==='error'?<AlertCircle size={17}/>:<CheckCircle2 size={17}/>}<span>{toast}</span></div>}
   </div>;
 }
 
