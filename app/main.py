@@ -911,276 +911,143 @@ async def get_builder_business_context(request: Request) -> dict[str, Any]:
     return context
 
 
-@app.post(
-    "/internal/v1/livekit/builder/contacts",
-    tags=["internal"],
-)
+@app.post("/internal/v1/livekit/builder/contacts", tags=["internal"])
 async def create_builder_contact(
-    payload: AgentBuilderContactCreate,
-    request: Request,
+    payload: AgentBuilderContactCreate, request: Request,
 ) -> dict[str, Any]:
-    """Capture a caller who has agreed to leave contact details for follow-up."""
+    """Capture a caller only after consent, in the room's Supabase tenant."""
     room_name = await verify_agent_builder_request(request)
-    try:
-        result = AgentOperations(
-            request.app.state.store,
-            room_name=room_name,
-            service_catalog=request.app.state.services,
-        ).create_contact(**payload.model_dump())
-        _record_agent_tool_audit(
-            request.app.state.store, room_name, tool_name="contact_capture",
-            outcome="success" if result.get("created") or result.get("linked") else (
-                "ambiguous" if result.get("ambiguous") else "not_found"
-            ),
-            summary={"contact_created": bool(result.get("created")),
-                     "contact_linked": bool(result.get("linked"))},
-        )
-        return result
-    except NotFoundError as exc:
-        _record_agent_tool_audit(request.app.state.store, room_name, tool_name="contact_capture", outcome="error")
-        raise HTTPException(status_code=404, detail="room not found") from exc
-    except ConflictError as exc:
-        _record_agent_tool_audit(request.app.state.store, room_name, tool_name="contact_capture", outcome="conflict")
-        raise HTTPException(status_code=409, detail="contact cannot be linked to this call") from exc
-    except ValueError as exc:
-        _record_agent_tool_audit(request.app.state.store, room_name, tool_name="contact_capture", outcome="invalid_input")
-        raise HTTPException(status_code=422, detail="invalid caller contact") from exc
+    result = await _livekit_admin_rpc(request, "client_one_livekit_create_contact", {
+        "p_room_name": room_name, "p_display_name": payload.display_name,
+        "p_phone": payload.phone, "p_email": payload.email,
+    })
+    await _record_supabase_agent_tool_event(
+        request, room_name, tool_name="contact_capture",
+        outcome="success" if result.get("created") or result.get("linked") else (
+            "ambiguous" if result.get("ambiguous") else "requires_confirmation"
+        ),
+        summary={"contact_created": bool(result.get("created")),
+                 "contact_linked": bool(result.get("linked"))},
+    )
+    return result
 
 
-@app.post(
-    "/internal/v1/livekit/builder/contacts/confirm",
-    tags=["internal"],
-    status_code=status.HTTP_200_OK,
-)
+@app.post("/internal/v1/livekit/builder/contacts/confirm", tags=["internal"])
 async def confirm_builder_contact(
-    payload: AgentBuilderContactConfirm,
-    request: Request,
+    payload: AgentBuilderContactConfirm, request: Request,
 ) -> dict[str, Any]:
-    """Link an exact lookup result after the caller confirms their identity."""
+    """Link an exact existing contact after the caller confirms their identity."""
     room_name = await verify_agent_builder_request(request)
     try:
-        result = AgentOperations(
-            request.app.state.store,
-            room_name=room_name,
-            service_catalog=request.app.state.services,
-        ).confirm_contact(contact_id=payload.contact_id)
-        _record_agent_tool_audit(
-            request.app.state.store, room_name, tool_name="contact_confirmation",
-            outcome="success",
-            summary={"contact_linked": bool(result.get("linked"))},
-        )
-    except NotFoundError as exc:
-        _record_agent_tool_audit(request.app.state.store, room_name, tool_name="contact_confirmation", outcome="error")
-        raise HTTPException(status_code=404, detail="room or contact not found") from exc
-    except ConflictError as exc:
-        _record_agent_tool_audit(request.app.state.store, room_name, tool_name="contact_confirmation", outcome="conflict")
-        raise HTTPException(status_code=409, detail="contact cannot be linked to this call") from exc
+        contact_id = str(UUID(payload.contact_id))
     except ValueError as exc:
-        _record_agent_tool_audit(request.app.state.store, room_name, tool_name="contact_confirmation", outcome="invalid_input")
         raise HTTPException(status_code=422, detail="invalid contact confirmation") from exc
+    result = await _livekit_admin_rpc(request, "client_one_livekit_confirm_contact", {
+        "p_room_name": room_name, "p_contact_id": contact_id,
+    })
+    await _record_supabase_agent_tool_event(
+        request, room_name, tool_name="contact_confirmation", outcome="success",
+        summary={"contact_linked": bool(result.get("linked"))},
+    )
     return result
 
 
-@app.post(
-    "/internal/v1/livekit/builder/contacts/lookup",
-    tags=["internal"],
-    status_code=status.HTTP_200_OK,
-)
+@app.post("/internal/v1/livekit/builder/contacts/lookup", tags=["internal"])
 async def lookup_builder_contact(
-    payload: AgentBuilderContactLookup,
-    request: Request,
+    payload: AgentBuilderContactLookup, request: Request,
 ) -> dict[str, Any]:
-    """Look up only an exact caller phone match inside the trusted room's tenant."""
+    """Find an exact normalized phone match only inside the trusted tenant."""
     room_name = await verify_agent_builder_request(request)
-    try:
-        result = AgentOperations(
-            request.app.state.store,
-            room_name=room_name,
-            service_catalog=request.app.state.services,
-        ).lookup_contact(phone=payload.phone)
-        _record_agent_tool_audit(
-            request.app.state.store, room_name, tool_name="contact_lookup",
-            outcome="ambiguous" if result.get("ambiguous") else (
-                "success" if result.get("found") else "not_found"
-            ),
-        )
-    except NotFoundError as exc:
-        _record_agent_tool_audit(request.app.state.store, room_name, tool_name="contact_lookup", outcome="error")
-        raise HTTPException(status_code=404, detail="room not found") from exc
-    except ConflictError as exc:
-        _record_agent_tool_audit(request.app.state.store, room_name, tool_name="contact_lookup", outcome="conflict")
-        raise HTTPException(status_code=409, detail="call is no longer active") from exc
-    except ValueError as exc:
-        _record_agent_tool_audit(request.app.state.store, room_name, tool_name="contact_lookup", outcome="invalid_input")
-        raise HTTPException(status_code=422, detail="invalid phone lookup") from exc
+    result = await _livekit_admin_rpc(request, "client_one_livekit_lookup_contact", {
+        "p_room_name": room_name, "p_phone": payload.phone,
+    })
+    await _record_supabase_agent_tool_event(
+        request, room_name, tool_name="contact_lookup",
+        outcome="ambiguous" if result.get("ambiguous") else (
+            "success" if result.get("found") else "not_found"
+        ),
+    )
     return result
 
 
-@app.post(
-    "/internal/v1/livekit/builder/report",
-    tags=["internal"],
-    status_code=status.HTTP_200_OK,
-)
+@app.post("/internal/v1/livekit/builder/report", tags=["internal"])
 async def receive_builder_call_report(
-    payload: AgentBuilderCallReport,
-    request: Request,
+    payload: AgentBuilderCallReport, request: Request,
 ) -> dict[str, Any]:
-    """Receive the Builder's structured end-of-call report for the trusted room."""
+    """Persist the end-of-call summary against the room's mapped call."""
     room_name = await verify_agent_builder_request(request)
     if not hmac.compare_digest(payload.room, room_name):
         raise HTTPException(status_code=401, detail="report room does not match trusted room")
-    try:
-        item = request.app.state.store.record_livekit_call_report(
-            room_name,
-            job_id=payload.job_id,
-            summary=payload.summary,
-            results=payload.results,
-            started_at=payload.started_at,
-            ended_at=payload.ended_at,
-        )
-    except NotFoundError as exc:
-        raise HTTPException(status_code=404, detail="call not found") from exc
-    except ConflictError as exc:
-        raise HTTPException(status_code=409, detail="conflicting call report") from exc
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail="invalid call report") from exc
+    result = await _livekit_admin_rpc(request, "client_one_livekit_record_report", {
+        "p_room_name": room_name, "p_job_id": payload.job_id,
+        "p_summary": payload.summary, "p_results": payload.results,
+        "p_started_at": payload.started_at.isoformat(),
+        "p_ended_at": payload.ended_at.isoformat(),
+    })
     return {
         "received": True,
-        "call_id": item["id"],
-        "summary_saved": bool(item.get("summary")),
-        "structured_results_saved": item.get("agent_results") is not None,
+        "call_id": result["call_id"],
+        "summary_saved": bool(result.get("summary_saved")),
+        "structured_results_saved": bool(result.get("structured_results_saved")),
     }
 
 
-@app.post(
-    "/internal/v1/livekit/builder/requests",
-    status_code=status.HTTP_201_CREATED,
-    tags=["internal"],
-)
+@app.post("/internal/v1/livekit/builder/requests", status_code=status.HTTP_201_CREATED, tags=["internal"])
 async def create_builder_service_request(
-    payload: AgentBuilderServiceRequestCreate,
-    request: Request,
+    payload: AgentBuilderServiceRequestCreate, request: Request,
 ) -> dict[str, Any]:
-    """Create a request for the room trusted by Builder's templated secret headers."""
+    """Create an idempotent request using the tenant resolved from Supabase."""
     room_name = await verify_agent_builder_request(request)
-    try:
-        payload_data = payload.model_dump()
-        fingerprint = hashlib.sha256(
-            json.dumps(
-                payload_data, sort_keys=True, ensure_ascii=False, separators=(",", ":")
-            ).encode("utf-8")
-        ).hexdigest()
-        result = AgentOperations(
-            request.app.state.store, room_name=room_name,
-            service_catalog=request.app.state.services,
-        ).create_service_request(
-            operation_id="builder-" + fingerprint,
-            **payload_data,
-        )
-        _record_agent_tool_audit(
-            request.app.state.store, room_name, tool_name="service_request_create",
-            outcome="success" if result.get("created") else "already_exists",
-        )
-        return result
-    except NotFoundError as exc:
-        _record_agent_tool_audit(request.app.state.store, room_name, tool_name="service_request_create", outcome="error")
-        raise HTTPException(status_code=404, detail="room not found") from exc
-    except ConflictError as exc:
-        _record_agent_tool_audit(request.app.state.store, room_name, tool_name="service_request_create", outcome="conflict")
-        raise HTTPException(status_code=409, detail="operation conflicts with call state") from exc
-    except ValueError as exc:
-        _record_agent_tool_audit(request.app.state.store, room_name, tool_name="service_request_create", outcome="invalid_input")
-        raise HTTPException(status_code=422, detail="invalid agent operation") from exc
+    payload_data = payload.model_dump()
+    fingerprint = hashlib.sha256(json.dumps(
+        payload_data, sort_keys=True, ensure_ascii=False, separators=(",", ":")
+    ).encode("utf-8")).hexdigest()
+    result = await _livekit_admin_rpc(request, "client_one_livekit_create_request", {
+        "p_room_name": room_name,
+        "p_category": payload.category,
+        "p_description": payload.description,
+        "p_urgency": payload.urgency,
+        "p_preferred_contact_time": payload.preferred_contact_time,
+        "p_idempotency_key": "builder-" + fingerprint,
+    })
+    await _record_supabase_agent_tool_event(
+        request, room_name, tool_name="service_request_create",
+        outcome="success" if result.get("created") else "already_exists",
+    )
+    return result
 
 
-@app.post(
-    "/internal/v1/livekit/builder/appointments",
-    status_code=status.HTTP_201_CREATED,
-    tags=["internal"],
-)
+@app.post("/internal/v1/livekit/builder/appointments", status_code=status.HTTP_201_CREATED, tags=["internal"])
 async def create_builder_appointment(
-    payload: AgentBuilderAppointmentCreate,
-    request: Request,
+    payload: AgentBuilderAppointmentCreate, request: Request,
 ) -> dict[str, Any]:
-    """Book a configured service for the call mapped to Builder's trusted room."""
+    """Book a service using the authoritative Supabase catalogue and scheduler."""
     room_name = await verify_agent_builder_request(request)
-    try:
-        room_context = request.app.state.store.get_livekit_call_context(room_name)
-        tenant_id = room_context["tenant_id"]
-        normalized_start = payload.starts_at.astimezone(timezone.utc).isoformat()
-        fingerprint_payload = {
-            "room_name": room_name,
-            "service_id": payload.service_id,
-            "starts_at": normalized_start,
-            "notes": payload.notes,
-        }
-        fingerprint = hashlib.sha256(
-            json.dumps(
-                fingerprint_payload, sort_keys=True, ensure_ascii=False,
-                separators=(",", ":"),
-            ).encode("utf-8")
-        ).hexdigest()
-        idempotency_key = "builder-appointment:" + fingerprint
-
-        # A committed retry can safely return its original result even if the
-        # call has since ended or the service catalogue was subsequently edited.
-        existing = request.app.state.store.get_appointment_by_idempotency(
-            tenant_id, idempotency_key
-        )
-        created = existing is None
-        if existing is not None:
-            expected = {
-                "call_id": room_context["call_id"],
-                "service_id": payload.service_id,
-                "starts_at": normalized_start,
-                "notes": payload.notes,
-            }
-            if any(existing[key] != value for key, value in expected.items()):
-                raise ConflictError("booking idempotency fingerprint conflict")
-            item = existing
-        else:
-            if room_context["outcome"] != "in_progress":
-                raise ConflictError("call is no longer active")
-            service = request.app.state.services.get(
-                tenant_id, payload.service_id, active_only=True
-            )
-            starts_at = datetime.fromisoformat(normalized_start)
-            ends_at = starts_at + timedelta(minutes=service["duration_minutes"])
-            item = request.app.state.store.create_appointment(
-                tenant_id,
-                service_id=service["id"],
-                starts_at=starts_at,
-                ends_at=ends_at,
-                call_id=room_context["call_id"],
-                contact_id=room_context.get("contact_id"),
-                notes=payload.notes,
-                idempotency_key=idempotency_key,
-            )
-    except NotFoundError as exc:
-        _record_agent_tool_audit(request.app.state.store, room_name, tool_name="appointment_create", outcome="error")
-        raise HTTPException(status_code=404, detail="room or active service not found") from exc
-    except LookupError as exc:
-        _record_agent_tool_audit(request.app.state.store, room_name, tool_name="appointment_create", outcome="error")
-        raise HTTPException(status_code=404, detail="room or active service not found") from exc
-    except ConflictError as exc:
-        _record_agent_tool_audit(request.app.state.store, room_name, tool_name="appointment_create", outcome="conflict")
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
-    except ValueError as exc:
-        _record_agent_tool_audit(request.app.state.store, room_name, tool_name="appointment_create", outcome="invalid_input")
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    _record_agent_tool_audit(
-        request.app.state.store, room_name, tool_name="appointment_create",
-        outcome="success" if created else "already_exists",
+    normalized_start = payload.starts_at.astimezone(timezone.utc).isoformat()
+    fingerprint_payload = {
+        "room_name": room_name, "service_id": payload.service_id,
+        "starts_at": normalized_start, "notes": payload.notes,
+    }
+    fingerprint = hashlib.sha256(json.dumps(
+        fingerprint_payload, sort_keys=True, ensure_ascii=False, separators=(",", ":")
+    ).encode("utf-8")).hexdigest()
+    result = await _livekit_admin_rpc(request, "client_one_livekit_create_appointment", {
+        "p_room_name": room_name, "p_service_id": payload.service_id,
+        "p_starts_at": normalized_start, "p_notes": payload.notes,
+        "p_idempotency_key": "builder-appointment:" + fingerprint,
+    })
+    await _record_supabase_agent_tool_event(
+        request, room_name, tool_name="appointment_create",
+        outcome="success" if result.get("created") else "already_exists",
     )
     return {
-        "created": created,
-        "already_exists": not created,
-        "appointment_id": item["id"],
-        "service_id": item["service_id"],
-        "service_name": item["service_name"],
-        "starts_at": item["starts_at"],
-        "ends_at": item["ends_at"],
-        "status": item["status"],
+        "created": bool(result.get("created")),
+        "already_exists": bool(result.get("already_exists")),
+        "appointment_id": result["appointment_id"],
+        "service_name": result["service_name"],
+        "starts_at": result["starts_at"],
+        "ends_at": result["ends_at"],
+        "status": result["status"],
     }
 
 
