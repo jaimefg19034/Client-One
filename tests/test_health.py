@@ -61,3 +61,17 @@ def test_api_metadata():
         response = client.get("/api/v1")
     assert response.status_code == 200
     assert response.json()["name"] == "Client One"
+
+
+def test_github_pages_origin_can_call_api_readiness():
+    with TestClient(app) as client:
+        response = client.options(
+            "/health/ready",
+            headers={
+                "Origin": "https://jaimefg19034.github.io",
+                "Access-Control-Request-Method": "GET",
+                "Access-Control-Request-Headers": "accept",
+            },
+        )
+    assert response.status_code == 200
+    assert response.headers["access-control-allow-origin"] == "https://jaimefg19034.github.io"
