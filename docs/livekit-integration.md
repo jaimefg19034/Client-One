@@ -48,7 +48,9 @@ The session provisioning path writes this mapping before dispatching the agent o
 ## Event-to-domain behavior
 
 - `room_finished`: finalize a mapped in-progress call as `completed` once and atomically enqueue `call.completed`. A room closing does not prove a booking or customer notification occurred.
-- Other verified room/participant/job events: currently recorded for idempotency but do not change call state. Do not infer caller identity from an arbitrary participant.
+- `agent_job_pending`: marks the mapped call's agent job as pending; `agent_job_started` marks it running; `agent_job_ended` marks that job attempt as ended. The job ID and `job.state.updated_at` are stored, and older/out-of-order updates are ignored. Only the generic lifecycle state is stored; raw job error text, worker identifiers and agent identifiers are not retained.
+- The Calls view displays the latest known agent lifecycle state. This is webhook-driven and will only populate after the relevant agent job webhook events are enabled in LiveKit Cloud and delivered to the configured HTTPS endpoint.
+- Other verified room/participant events remain recorded for idempotency but do not change business state. Do not infer caller identity from an arbitrary participant.
 
 ## Privacy and retention
 
@@ -62,6 +64,7 @@ Call summaries are trimmed, limited to 2,000 characters, and reject control char
 - [x] Add a unique LiveKit room mapping and webhook receipt table.
 - [x] Implement raw-body signature verification using the official SDK.
 - [x] Add idempotent webhook receipt processing and tenant-bound call updates.
+- [x] Track LiveKit agent job pending/running/ended state using the provider's state-update timestamp to reject out-of-order events.
 - [x] Add authenticated session provisioning, room-scoped participant tokens, and explicit agent dispatch.
 - [x] Add room-scoped Agent Builder HTTP-tool endpoints and a server-injected room-name metadata header contract.
 - [x] Add exact tenant-scoped caller lookup by caller-supplied phone number.
