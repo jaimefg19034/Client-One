@@ -254,7 +254,7 @@ function App() {
       setProfile(p?.profile ?? p ?? {});
       setLivekitStatus(livekit ?? {});
       setCalls(rows(c)); setRequests(rows(r)); setContacts(rows(co)); setServices(rows(s)); setAppointments(rows(a)); setCalendarExceptions(rows(exceptionRows)); setResources(rows(resourceRows)); setAutomationEvents(rows(automation));
-      const activeMembership = Array.isArray(me?.organizations) ? me.organizations.find((item: RecordItem) => String(item.id) === config.tenantId) : null;
+      const activeMembership = Array.isArray(me?.organizations) ? me.organizations.find((item: RecordItem) => String(item.id) === activeConfig.tenantId) : null;
       setCurrentRole(String(activeMembership?.role || 'viewer'));
       setConnected(true);
       const activeToken = sessionStorage.getItem('co_token') || activeConfig.token;
