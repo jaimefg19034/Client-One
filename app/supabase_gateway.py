@@ -102,7 +102,22 @@ class SupabaseGateway:
         if response.status_code >= 400:
             # Never surface provider response bodies; they can contain identifiers
             # or details that should not be reflected to unauthenticated callers.
-            if response.status_code in {400, 422}:
+            if path.startswith("/rest/v1/"):
+                if response.status_code in {400, 422}:
+                    message = "database rejected the supplied values"
+                elif response.status_code == 401:
+                    message = "invalid or expired authentication"
+                elif response.status_code == 403:
+                    message = "insufficient database permissions"
+                elif response.status_code == 404:
+                    message = "database resource not found"
+                elif response.status_code == 409:
+                    message = "database conflict or unavailable time slot"
+                elif response.status_code == 429:
+                    message = "database request rate limit reached"
+                else:
+                    message = "database operation failed"
+            elif response.status_code in {400, 422}:
                 message = "invalid authentication request"
             elif response.status_code == 401:
                 message = "invalid or expired authentication"
