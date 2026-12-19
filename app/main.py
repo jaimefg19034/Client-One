@@ -542,6 +542,15 @@ async def receive_livekit_webhook(request: Request) -> dict[str, Any]:
     event_type = getattr(event, "event", "")
     room = getattr(event, "room", None)
     room_name = getattr(room, "name", None) if room is not None else None
+    job = getattr(event, "job", None)
+    job_id = getattr(job, "id", None) if job is not None else None
+    job_state = getattr(job, "state", None) if job is not None else None
+    job_state_updated_at = getattr(job_state, "updated_at", None) if job_state is not None else None
+    job_status = {
+        "agent_job_pending": "pending",
+        "agent_job_started": "running",
+        "agent_job_ended": "ended",
+    }.get(event_type)
     if not event_id or not event_type:
         raise HTTPException(status_code=400, detail="incomplete LiveKit event")
 
@@ -550,6 +559,9 @@ async def receive_livekit_webhook(request: Request) -> dict[str, Any]:
             event_id=event_id,
             event_type=event_type,
             room_name=room_name,
+            job_id=job_id,
+            job_status=job_status,
+            job_state_updated_at=job_state_updated_at,
         )
     except ConflictError as exc:
         raise HTTPException(status_code=409, detail="conflicting LiveKit event identity") from exc
