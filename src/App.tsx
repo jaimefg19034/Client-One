@@ -408,7 +408,7 @@ function App() {
 
   const createOrganization = async () => {
     const name = newOrganizationName.trim();
-    const slug = name.normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toLowerCase()
+    const slug = name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
       .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48);
     if (!name || !slug) { setAuthError('Introduce el nombre de la empresa.'); return; }
     const token = sessionStorage.getItem('co_token') || config.token;
