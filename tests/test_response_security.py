@@ -22,7 +22,7 @@ def test_authenticated_api_routes_are_never_cacheable():
     assert response.status_code == 401
     assert response.headers["cache-control"] == "no-store, private"
     assert response.headers["pragma"] == "no-cache"
-    assert "authorization" in response.headers["vary"]
+    assert "authorization" in response.headers["vary"].lower()
 
 
 def test_internal_and_webhook_responses_are_never_cacheable():
