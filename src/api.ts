@@ -23,19 +23,52 @@ export class ApiError extends Error {
 }
 
 export async function api<T>(config: Config, path: string, init: RequestInit = {}): Promise<T> {
-  if (!config.baseUrl.trim()) throw new ApiError('Indica la URL pública de Client One API antes de conectar.', 0);
+  if (!config.baseUrl.trim()) throw new ApiError('Indica una URL pública de Client One API antes de conectar.', 0);
+  const base = clean(config.baseUrl);
   const headers = new Headers(init.headers);
   headers.set('Accept', 'application/json');
   if (init.body) headers.set('Content-Type', 'application/json');
-  if (config.token) headers.set('Authorization', 'Bearer ' + config.token);
   const controller = new AbortController();
   const timeoutId = window.setTimeout(() => controller.abort(), 20000);
   const externalSignal = init.signal;
   const abortFromCaller = () => controller.abort();
   if (externalSignal?.aborted) controller.abort();
   else externalSignal?.addEventListener('abort', abortFromCaller, { once: true });
+
+  const send = (token: string) => {
+    const requestHeaders = new Headers(headers);
+    if (token) requestHeaders.set('Authorization', 'Bearer ' + token);
+    else requestHeaders.delete('Authorization');
+    return fetch(base + path, { ...init, headers: requestHeaders, signal: controller.signal });
+  };
+
   try {
-    const response = await fetch(clean(config.baseUrl) + path, { ...init, headers, signal: controller.signal });
+    let response = await send(config.token);
+    const refreshToken = sessionStorage.getItem('co_refresh') || '';
+    const authEndpoint = path.includes('/auth/login') || path.includes('/auth/refresh') || path.includes('/auth/logout');
+    if (response.status === 401 && refreshToken && !authEndpoint) {
+      const refreshed = await fetch(base + '/api/v2/auth/refresh', {
+        method: 'POST',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refresh_token: refreshToken }),
+        signal: controller.signal,
+      });
+      if (refreshed.ok) {
+        const session = await refreshed.json();
+        if (session?.access_token && session?.refresh_token) {
+          sessionStorage.setItem('co_token', session.access_token);
+          sessionStorage.setItem('co_refresh', session.refresh_token);
+          if (session.expires_in) sessionStorage.setItem('co_expires_at', String(Date.now() + session.expires_in * 1000));
+          window.dispatchEvent(new CustomEvent('client-one-token-refreshed', { detail: { access_token: session.access_token } }));
+          response = await send(session.access_token);
+        }
+      } else {
+        sessionStorage.removeItem('co_token');
+        sessionStorage.removeItem('co_refresh');
+        sessionStorage.removeItem('co_expires_at');
+        window.dispatchEvent(new Event('client-one-session-expired'));
+      }
+    }
     if (response.status === 204) return undefined as T;
     const raw = await response.text();
     let payload: any = null;
