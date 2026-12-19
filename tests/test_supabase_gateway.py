@@ -166,3 +166,41 @@ def test_organization_rpc_forwards_user_token_and_never_service_role():
     assert seen["authorization"] == "Bearer user-jwt"
     assert seen["apikey"].startswith("sb_publishable_")
     assert '"p_name":"Acme"' in seen["body"]
+
+
+
+def test_concurrent_user_verification_is_coalesced():
+    calls = {"count": 0}
+
+    async def handler(request):
+        calls["count"] += 1
+        await asyncio.sleep(0.02)
+        return httpx.Response(200, json={"id": "user-1", "email": "person@example.com"})
+
+    async def run():
+        client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+        gateway = SupabaseGateway(
+            SupabaseSettings("https://example.supabase.co", "sb_publishable_" + "x" * 30),
+            client,
+        )
+        users = await asyncio.gather(
+            gateway.get_user("same-token"),
+            gateway.get_user("same-token"),
+            gateway.get_user("same-token"),
+        )
+        await client.aclose()
+        return users
+
+    users = asyncio.run(run())
+    assert calls["count"] == 1
+    assert all(user["id"] == "user-1" for user in users)
+
+
+def test_email_validator_rejects_bad_addresses():
+    from app.supabase_gateway import valid_email
+
+    assert valid_email("person@example.com")
+    assert valid_email("first.last+client@example.co.uk")
+    assert not valid_email("no-at-symbol")
+    assert not valid_email("person..double@example.com")
+    assert not valid_email("person@example")
