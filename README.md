@@ -8,10 +8,9 @@ Client One es un SaaS multisectorial: un núcleo común de recepción conversaci
 
 La web utiliza **Next.js 14+ App Router, React 18, TypeScript estricto, Tailwind CSS, Framer Motion y React Three Fiber / Three.js**.
 
-- `/` es la landing pública de Client One: propuesta de valor, capacidades, demo interactiva simulada y soluciones.
+- `/` es la landing pública de Client One: propuesta de valor, capacidades, precios orientativos y preguntas frecuentes.
 - `/dashboard/` conserva la aplicación privada existente: centro de mando, llamadas, solicitudes, agenda, contactos, recepcionista, servicios, equipo, automatizaciones y configuración.
 - La landing y el dashboard comparten marca y sistema de diseño, pero son experiencias separadas.
-- La demo de conversación en la landing es una simulación local. No crea contactos, citas ni solicitudes reales.
 - No hay todavía pasarela de pago ni checkout conectado. Los botones no simulan cobros; el acceso al dashboard sigue requiriendo las credenciales de una sesión válida.
 
 ## Desarrollo local
@@ -68,7 +67,6 @@ El backend FastAPI mantiene los datos multiempresa, permisos por rol, catálogo 
 ## Límites actuales
 
 - No hay checkout, suscripciones ni confirmación de pago implementados.
-- La demo de la landing es ilustrativa y no llama al backend.
 - Las métricas gráficas y algunos indicadores del centro de mando son ilustrativos hasta disponer de endpoints agregados y métricas fiables.
 - La agenda muestra las citas devueltas por API; la cuadrícula semanal es una navegación visual inicial, no una vista de calendario por horas.
 - La vista de llamadas no reproduce audio ni muestra transcripciones; la API expone metadatos y resúmenes.
