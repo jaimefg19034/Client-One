@@ -570,7 +570,7 @@ function App() {
         {!connected && <div className="inline-note"><Sparkles size={15}/><span><b>Vista previa temporal.</b> Los datos son ficticios. Puedes probar altas y cambios; se mantienen solo en la memoria de esta sesión y desaparecen al recargar. Nada se envía al servidor.</span></div>}
         {error && <div className="alert-banner" role="alert"><AlertCircle size={17}/><span>{error}</span><button onClick={() => setModal('connect')}>Revisar conexión</button></div>}
         {loading && <div className="sync-line"><LoaderCircle size={14}/> Sincronizando datos con Client One API…</div>}
-        {page === 'overview' && <Overview calls={calls} requests={requests} activeRequests={activeRequests} todayCalls={todayCalls} pendingAppointments={pendingAppointments} companyName={companyName} connected={connected} onNavigate={changePage} onCreate={() => setModal('request')}/>}
+        {page === 'overview' && <Overview calls={calls} requests={requests} activeRequests={activeRequests} todayCalls={todayCalls} pendingAppointments={pendingAppointments} companyName={companyName} connected={connected} canOperate={!connected || ['owner', 'admin', 'operator'].includes(currentRole)} onNavigate={changePage} onCreate={() => setModal('request')}/>}
         {page === 'calls' && <Calls calls={calls} query={query} setQuery={setQuery} connected={connected}/>}
         {page === 'requests' && <Requests items={filteredRequests} filter={requestFilter} setFilter={setRequestFilter} query={query} setQuery={setQuery} canOperate={!connected || ['owner', 'admin', 'operator'].includes(currentRole)} onCreate={() => {setDraft({urgency:'normal'});setModal('request')}} onUpdate={updateRequest}/>}
         {page === 'calendar' && <Calendar appointments={appointments} exceptions={calendarExceptions} canManage={!connected || currentRole === 'owner' || currentRole === 'admin'} canOperate={!connected || ['owner', 'admin', 'operator'].includes(currentRole)} onAddClosure={addCalendarClosure} onRemoveClosure={removeCalendarClosure} onCreate={() => {const available=services.filter(item=>item.active!==false);if(!available.length){notify('Crea un servicio activo antes de programar una cita.','error');setPage('services');return;}setDraft({service_id:getId(available[0]),starts_at:'',notes:''});setModal('appointment')}} onCancel={async (item) => {
@@ -667,7 +667,7 @@ function SearchBox({value,onChange,placeholder='Buscar…'}:{value:string;onChan
 function Empty({icon:Icon,title,description,action}:{icon:any;title:string;description:string;action?:any}) {
   return <div className="empty-state"><div className="empty-icon"><Icon size={22}/></div><b>{title}</b><p>{description}</p>{action}</div>;
 }
-function Overview({calls,requests,activeRequests,todayCalls,pendingAppointments,companyName,connected,onNavigate,onCreate}:{calls:RecordItem[];requests:RecordItem[];activeRequests:number;todayCalls:number;pendingAppointments:number;companyName:string;connected:boolean;onNavigate:(p:Page)=>void;onCreate:()=>void}) {
+function Overview({calls,requests,activeRequests,todayCalls,pendingAppointments,companyName,connected,canOperate,onNavigate,onCreate}:{calls:RecordItem[];requests:RecordItem[];activeRequests:number;todayCalls:number;pendingAppointments:number;companyName:string;connected:boolean;canOperate:boolean;onNavigate:(p:Page)=>void;onCreate:()=>void}) {
   const recent = [...calls].sort((a,b)=>new Date(getDate(b) || 0).getTime()-new Date(getDate(a)||0).getTime()).slice(0,4);
   return <>
     <div className="welcome-strip"><div><div className="eyebrow">VISIÓN GENERAL <span className="live-tag"><i/> {connected?'DATOS EN DIRECTO':'ENTORNO DE PRUEBA'}</span></div><h1>{'Hola, ' + companyName + '.'}</h1><p>Esto es lo que está ocurriendo en tu operación hoy.</p></div><div className="welcome-date"><CalendarDays size={15}/>{new Intl.DateTimeFormat('es-ES',{weekday:'long',day:'numeric',month:'long'}).format(new Date())}</div></div>
@@ -700,7 +700,7 @@ function Overview({calls,requests,activeRequests,todayCalls,pendingAppointments,
         <button className="text-link attention-link" onClick={()=>onNavigate('requests')}>Revisar solicitudes <ArrowUpRight size={14}/></button>
       </section>
     </div>
-    <div className="quick-actions"><div><b>Accesos rápidos</b><span>Continúa con las tareas habituales</span></div><button onClick={onCreate}><Plus size={16}/> Nueva solicitud</button><button onClick={()=>onNavigate('calendar')}><CalendarDays size={16}/> Abrir agenda</button><button onClick={()=>onNavigate('contacts')}><Users size={16}/> Ver contactos</button></div>
+    <div className="quick-actions"><div><b>Accesos rápidos</b><span>Continúa con las tareas habituales</span></div>{canOperate?<button onClick={onCreate}><Plus size={16}/> Nueva solicitud</button>:null}<button onClick={()=>onNavigate('calendar')}><CalendarDays size={16}/> Abrir agenda</button><button onClick={()=>onNavigate('contacts')}><Users size={16}/> Ver contactos</button></div>
   </>;
 }
 
