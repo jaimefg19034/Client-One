@@ -141,3 +141,8 @@ Tenant owners/admins can create, edit and activate/deactivate technicians, rooms
 ## Supabase calendar closures
 
 The Supabase-backed calendar supports full-day closure exceptions in `calendar_exceptions`. Owners/admins can add and remove dates in the dashboard; all members can read them. An empty interval array means closed for the whole local business date. A database trigger validates every appointment insert and reschedule against the tenant's configured weekly opening hours and date exception, using the business profile's IANA timezone. An exception overrides the weekly hours for that date and blocks booking even when no weekly schedule has been configured. If no exception exists and no weekly schedule is configured, the trigger does not invent one; the LiveKit availability tool separately refuses to quote slots until a complete weekly schedule exists. Partial-day exception windows are not yet exposed in the dashboard.
+
+
+## Per-service technician eligibility
+
+Owners/admins can set the eligible technician set for each service from the service catalogue. The change is atomic: existing eligibility rows are replaced in one database transaction, and the database rejects inactive, non-technician or cross-tenant resource IDs. An empty selection means any active technician is eligible. If no eligibility rows exist, the scheduler preserves the same default behavior. The assignment engine still chooses the least-loaded eligible technician and prevents overlapping appointments.
