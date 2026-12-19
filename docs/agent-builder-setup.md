@@ -21,6 +21,35 @@ Never expose room_name as a model-facing parameter. Replace `https://YOUR_PUBLIC
 
 Do not hard-code a company-specific greeting in Agent Builder's static welcome-greeting field. Leave the static welcome greeting disabled/empty so the agent can first retrieve the current company context and then use the tenant's configured `greeting` and `assistant_name`. This prevents the Builder's static greeting from contradicting changes made in the Client One workspace.
 
+
+## Current base receptionist profile (19 December 2026)
+
+The primary Builder agent `Alex` has been updated to a reusable, Spanish-first receptionist profile. Its current configuration version is `abv_53ysxkks972`; it is **not deployed**.
+
+- Mode: cascaded pipeline.
+- LLM: `google/gemini-3.5-flash-lite`.
+- STT: `deepgram/nova-3`, language `es`.
+- TTS: `cartesia/sonic-3.6`, language `es-ES`, the previously tested Spanish voice ID is retained.
+- Noise cancellation: `krisp-bvc-telephony`.
+- Expressive speech and greeting interruption enabled.
+- Company identity, assistant name, sector, services, hours, service area, booking/contact policies and special instructions are metadata variables, not hardcoded ClimaNova details.
+
+The metadata keys are `company`, `assistant_name`, `business_type`, `services`, `business_hours`, `service_area`, `booking_policy`, `contact_policy` and `special_instructions`. Dispatch must provide the current tenant's values. Defaults deliberately say that information is not configured rather than inventing company facts.
+
+The current base agent has no HTTP tools and no end-of-call report endpoint configured. It must not claim to create requests, send notifications or book appointments until the corresponding authenticated Builder HTTP tools below are configured against a deployed HTTPS API. This is intentional: the current backend's internal Builder endpoints still use the legacy SQLite persistence path, while the dashboard's active v2 business data is Supabase-backed. Do not mark the agent as production-ready until that persistence boundary is migrated.
+
+### Model and cost notes
+
+LiveKit's current Cartesia documentation lists `cartesia/sonic-3.6` as supporting Spanish and an EU endpoint. The tested voice is retained rather than switching to an untested voice just because another model is newer. LiveKit's pipeline guidance recommends cascaded pipelines as the default starting point for most production agents; realtime models remain an alternative when their turn-taking trade-offs are acceptable.
+
+LiveKit Build currently includes limited inference credits, not unlimited inference. Agent Builder preview sessions consume inference credits even though they do not count as ordinary hosted-agent usage. Keep preview calls short and purposeful; do not run repeated voice tests while developing unrelated UI. No agent has been deployed and no phone number has been purchased.
+
+References:
+- https://docs.livekit.io/agents/models/pipelines/
+- https://docs.livekit.io/agents/models/tts/cartesia/
+- https://docs.livekit.io/agents/start/builder/
+- https://livekit.com/pricing
+
 ## HTTP tools to create
 
 All tools use the two shared headers.
