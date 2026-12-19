@@ -72,6 +72,7 @@ def test_signup_uses_only_configured_confirmation_redirect():
 
     def handler(request):
         seen["body"] = request.read().decode()
+        seen["url"] = str(request.url)
         return httpx.Response(200, json={"id": "user-1", "email": "person@example.com"})
 
     async def run():
@@ -88,7 +89,30 @@ def test_signup_uses_only_configured_confirmation_redirect():
         await client.aclose()
 
     asyncio.run(run())
-    assert '"emailRedirectTo":"https://app.example.com/auth/confirm"' in seen["body"]
+    assert '"email":"person@example.com"' in seen["body"]
+    assert "redirect_to=https%3A%2F%2Fapp.example.com%2Fauth%2Fconfirm" in seen["url"]
+
+
+def test_recover_uses_redirect_query_parameter():
+    seen = {}
+
+    def handler(request):
+        seen["url"] = str(request.url)
+        seen["body"] = request.read().decode()
+        return httpx.Response(200, json={})
+
+    async def run():
+        client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+        gateway = SupabaseGateway(
+            SupabaseSettings("https://example.supabase.co", "sb_publishable_" + "x" * 30, "https://app.example.com"),
+            client,
+        )
+        await gateway.recover("person@example.com")
+        await client.aclose()
+
+    asyncio.run(run())
+    assert "/auth/v1/recover?redirect_to=https%3A%2F%2Fapp.example.com%2Fauth%2Freset-password" in seen["url"]
+    assert '"email":"person@example.com"' in seen["body"]
 
 
 def test_provider_errors_are_sanitized_and_keep_status():
