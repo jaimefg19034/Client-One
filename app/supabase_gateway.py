@@ -1,0 +1,200 @@
+"""Supabase Auth and PostgREST gateway used by the v2 API.
+
+Only the publishable key is configured here. User-scoped database calls always
+forward the caller's access token so PostgreSQL RLS remains the authorization
+boundary; no service-role key is accepted by this module.
+"""
+from __future__ import annotations
+
+import os
+import re
+from dataclasses import dataclass
+from typing import Any
+from urllib.parse import urlsplit
+
+import httpx
+
+
+class SupabaseNotConfigured(RuntimeError):
+    """Raised when the Supabase public connection settings are incomplete."""
+
+
+class SupabaseAuthError(RuntimeError):
+    """Provider error with a deliberately sanitized public status."""
+
+
+@dataclass(frozen=True)
+class SupabaseSettings:
+    url: str
+    publishable_key: str
+    app_url: str | None = None
+
+    @classmethod
+    def from_env(cls) -> "SupabaseSettings | None":
+        url = os.getenv("SUPABASE_URL", "").strip().rstrip("/")
+        key = os.getenv("SUPABASE_PUBLISHABLE_KEY", "").strip()
+        app_url = os.getenv("CLIENT_ONE_APP_URL", "").strip() or None
+        if not url and not key:
+            return None
+        if not url or not key:
+            raise SupabaseNotConfigured("SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY must be configured together")
+        parsed = urlsplit(url)
+        if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment:
+            raise SupabaseNotConfigured("SUPABASE_URL must be a clean HTTPS project URL")
+        if key.startswith("sb_secret_") or "service_role" in key.lower():
+            raise SupabaseNotConfigured("Only a Supabase publishable key may be used by this client")
+        if len(key) < 20:
+            raise SupabaseNotConfigured("SUPABASE_PUBLISHABLE_KEY is invalid")
+        if app_url:
+            app = urlsplit(app_url)
+            local_http = app.scheme == "http" and app.hostname in {"localhost", "127.0.0.1", "::1"}
+            if (app.scheme != "https" and not local_http) or not app.hostname or app.username or app.password or app.query or app.fragment:
+                raise SupabaseNotConfigured("CLIENT_ONE_APP_URL must be HTTPS (except localhost)")
+            app_url = app_url.rstrip("/")
+        return cls(url=url, publishable_key=key, app_url=app_url)
+
+
+class SupabaseGateway:
+    def __init__(self, settings: SupabaseSettings, client: httpx.AsyncClient | None = None):
+        self.settings = settings
+        self._client = client or httpx.AsyncClient(timeout=httpx.Timeout(8.0, connect=3.0))
+        self._owns_client = client is None
+
+    async def close(self) -> None:
+        if self._owns_client:
+            await self._client.aclose()
+
+    def _headers(self, access_token: str | None = None) -> dict[str, str]:
+        headers = {"apikey": self.settings.publishable_key, "Accept": "application/json"}
+        if access_token:
+            headers["Authorization"] = "Bearer " + access_token
+        return headers
+
+    async def _request(
+        self,
+        method: str,
+        path: str,
+        *,
+        access_token: str | None = None,
+        json_body: dict[str, Any] | None = None,
+        params: dict[str, str] | None = None,
+    ) -> Any:
+        try:
+            response = await self._client.request(
+                method,
+                self.settings.url + path,
+                headers=self._headers(access_token),
+                json=json_body,
+                params=params,
+            )
+        except httpx.TimeoutException as exc:
+            raise SupabaseAuthError("Supabase authentication service timed out") from exc
+        except httpx.HTTPError as exc:
+            raise SupabaseAuthError("Supabase authentication service is unavailable") from exc
+        if response.status_code >= 400:
+            # Never surface provider response bodies; they can contain identifiers
+            # or details that should not be reflected to unauthenticated callers.
+            if response.status_code in {400, 422}:
+                message = "invalid authentication request"
+            elif response.status_code == 401:
+                message = "invalid or expired authentication"
+            elif response.status_code == 429:
+                message = "too many authentication attempts"
+            elif response.status_code == 409:
+                message = "resource already exists"
+            else:
+                message = "authentication service rejected the request"
+            raise SupabaseAuthError(message, response.status_code)
+        if response.status_code == 204 or not response.content:
+            return None
+        try:
+            return response.json()
+        except ValueError as exc:
+            raise SupabaseAuthError("authentication service returned an invalid response") from exc
+
+    async def sign_up(self, email: str, password: str) -> dict[str, Any]:
+        body: dict[str, Any] = {"email": email, "password": password}
+        if self.settings.app_url:
+            body["options"] = {"emailRedirectTo": self.settings.app_url + "/auth/confirm"}
+        result = await self._request("POST", "/auth/v1/signup", json_body=body)
+        return result if isinstance(result, dict) else {}
+
+    async def sign_in(self, email: str, password: str) -> dict[str, Any]:
+        result = await self._request(
+            "POST", "/auth/v1/token",
+            params={"grant_type": "password"},
+            json_body={"email": email, "password": password},
+        )
+        if not isinstance(result, dict) or not result.get("access_token") or not result.get("refresh_token"):
+            raise SupabaseAuthError("authentication service returned an incomplete session")
+        return result
+
+    async def refresh(self, refresh_token: str) -> dict[str, Any]:
+        result = await self._request(
+            "POST", "/auth/v1/token",
+            params={"grant_type": "refresh_token"},
+            json_body={"refresh_token": refresh_token},
+        )
+        if not isinstance(result, dict) or not result.get("access_token") or not result.get("refresh_token"):
+            raise SupabaseAuthError("authentication service returned an incomplete session")
+        return result
+
+    async def sign_out(self, access_token: str) -> None:
+        await self._request("POST", "/auth/v1/logout", access_token=access_token)
+
+    async def recover(self, email: str) -> None:
+        body: dict[str, Any] = {"email": email}
+        if self.settings.app_url:
+            body["redirect_to"] = self.settings.app_url + "/auth/reset-password"
+        await self._request("POST", "/auth/v1/recover", json_body=body)
+
+    async def update_password(self, access_token: str, password: str) -> dict[str, Any]:
+        result = await self._request(
+            "PUT", "/auth/v1/user",
+            access_token=access_token,
+            json_body={"password": password},
+        )
+        return result if isinstance(result, dict) else {}
+
+    async def get_user(self, access_token: str) -> dict[str, Any]:
+        result = await self._request("GET", "/auth/v1/user", access_token=access_token)
+        if not isinstance(result, dict) or not result.get("id") or not result.get("email"):
+            raise SupabaseAuthError("invalid or expired authentication", 401)
+        return result
+
+    async def list_organizations(self, access_token: str) -> list[dict[str, Any]]:
+        result = await self._request(
+            "POST", "/rest/v1/rpc/get_my_organizations", access_token=access_token, json_body={}
+        )
+        if not isinstance(result, list):
+            raise SupabaseAuthError("database returned an invalid organization list")
+        return result
+
+    async def create_organization(
+        self, access_token: str, *, name: str, slug: str, sector: str, timezone: str
+    ) -> dict[str, Any]:
+        result = await self._request(
+            "POST", "/rest/v1/rpc/create_organization",
+            access_token=access_token,
+            json_body={
+                "p_name": name,
+                "p_slug": slug,
+                "p_sector": sector,
+                "p_timezone": timezone,
+            },
+        )
+        if not isinstance(result, list) or len(result) != 1 or not isinstance(result[0], dict):
+            raise SupabaseAuthError("database returned an invalid organization result")
+        return result[0]
+
+
+def valid_email(value: str) -> bool:
+    clean = value.strip()
+    if len(clean) > 320 or ".." in clean:
+        return False
+    return bool(re.fullmatch(
+        r"[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@"
+        r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
+        r"(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+",
+        clean,
+    ))
