@@ -1803,8 +1803,8 @@ async def get_builder_availability(
                 tenant_id, range_start, range_end
             )
             slots = generate_available_slots(
-                opening_hours=agent_context["opening_hours"],
-                timezone_name=agent_context["timezone"],
+                opening_hours=opening_hours,
+                timezone_name=timezone_name,
                 date_from=date_from,
                 date_to=date_to,
                 duration_minutes=duration_minutes,
