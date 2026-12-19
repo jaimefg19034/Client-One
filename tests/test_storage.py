@@ -353,7 +353,7 @@ def test_contact_data_is_normalized_and_bounded_at_storage_boundary(store):
         {"email": "not-an-email"},
         {"email": "name@domain"},
         {"email": "name@domain.com\\nBcc:attacker@example.com"},
-        {"display_name": "Cliente\\x00 oculto"},
+        {"display_name": "Cliente\x00 oculto"},
     ],
 )
 def test_contact_creation_rejects_invalid_or_unsafe_fields(store, fields):
