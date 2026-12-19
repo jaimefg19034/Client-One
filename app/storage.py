@@ -152,6 +152,10 @@ class ClientOneStore:
                     special_instructions TEXT NOT NULL DEFAULT '',
                     after_hours_message TEXT NOT NULL DEFAULT '',
                     public_phone TEXT,
+                    public_address TEXT NOT NULL DEFAULT '',
+                    public_email TEXT NOT NULL DEFAULT '',
+                    website TEXT NOT NULL DEFAULT '',
+                    service_area TEXT NOT NULL DEFAULT '',
                     opening_hours_json TEXT NOT NULL DEFAULT '{}',
                     services_json TEXT NOT NULL DEFAULT '[]',
                     updated_at TEXT NOT NULL,
@@ -306,6 +310,10 @@ class ClientOneStore:
                 "greeting": "TEXT NOT NULL DEFAULT ''",
                 "special_instructions": "TEXT NOT NULL DEFAULT ''",
                 "after_hours_message": "TEXT NOT NULL DEFAULT ''",
+                "public_address": "TEXT NOT NULL DEFAULT ''",
+                "public_email": "TEXT NOT NULL DEFAULT ''",
+                "website": "TEXT NOT NULL DEFAULT ''",
+                "service_area": "TEXT NOT NULL DEFAULT ''",
             }
             for column, definition in profile_migrations.items():
                 if column not in profile_columns:
@@ -603,7 +611,8 @@ class ClientOneStore:
     def update_profile(self, tenant_id: str, **fields: Any) -> dict[str, Any]:
         allowed = {"sector", "language", "timezone", "tone", "assistant_name",
                    "greeting", "special_instructions", "after_hours_message",
-                   "public_phone", "opening_hours", "services"}
+                   "public_phone", "public_address", "public_email", "website",
+                   "service_area", "opening_hours", "services"}
         unknown = set(fields) - allowed
         if unknown:
             raise ValueError(f"unsupported profile fields: {', '.join(sorted(unknown))}")
@@ -611,15 +620,31 @@ class ClientOneStore:
             return self.get_profile(tenant_id)
         values: dict[str, Any] = {}
         for key, value in fields.items():
-            if key in {"assistant_name", "greeting", "special_instructions", "after_hours_message"}:
-                if not isinstance(value, str):
+            if key in {"assistant_name", "greeting", "special_instructions", "after_hours_message",
+                       "public_phone", "public_address", "public_email", "website", "service_area"}:
+                if value is not None and not isinstance(value, str):
                     raise ValueError(f"{key} must be text")
-                value = value.strip()
-                limits = {"assistant_name": 40, "greeting": 240, "special_instructions": 1500, "after_hours_message": 300}
+                value = (value or "").strip()
+                limits = {
+                    "assistant_name": 40, "greeting": 240, "special_instructions": 1500,
+                    "after_hours_message": 300, "public_phone": 40, "public_address": 240,
+                    "public_email": 254, "website": 240, "service_area": 500,
+                }
                 if key == "assistant_name" and not value:
                     raise ValueError("assistant_name cannot be empty")
                 if len(value) > limits[key]:
                     raise ValueError(f"{key} exceeds {limits[key]} characters")
+                if any(ord(char) < 32 or ord(char) == 127 for char in value):
+                    raise ValueError(f"{key} contains unsupported control characters")
+                if key == "public_email" and value and (
+                    value.count("@") != 1 or " " in value
+                    or "." not in value.rsplit("@", 1)[-1]
+                ):
+                    raise ValueError("public_email must be a valid email address")
+                if key == "website" and value and not re.fullmatch(
+                    r"https://[^\s/$.?#].[^\s]*", value, flags=re.IGNORECASE
+                ):
+                    raise ValueError("website must be an HTTPS URL")
             if key == "timezone":
                 if not isinstance(value, str) or not value.strip():
                     raise ValueError("timezone must be a valid IANA timezone")
@@ -1282,6 +1307,7 @@ class ClientOneStore:
                 """SELECT b.tenant_id,b.call_id,c.outcome,c.started_at,c.contact_id,
                           o.name AS organization_name,
                           p.sector,p.language,p.timezone,p.tone,p.public_phone,
+                          p.public_address,p.public_email,p.website,p.service_area,
                           p.assistant_name,p.greeting,p.special_instructions,p.after_hours_message,
                           p.opening_hours_json,p.services_json
                    FROM livekit_room_bindings b
