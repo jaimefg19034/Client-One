@@ -1030,10 +1030,14 @@ async def receive_builder_call_report(
     if not hmac.compare_digest(payload.room, room_name):
         raise HTTPException(status_code=401, detail="report room does not match trusted room")
     try:
-        if not payload.started_at or not payload.ended_at:
-            raise ValueError("call report timestamps are required")
-        started_at = datetime.fromisoformat(payload.started_at.replace("Z", "+00:00"))
-        ended_at = datetime.fromisoformat(payload.ended_at.replace("Z", "+00:00"))
+        ended_at = (
+            datetime.fromisoformat(payload.ended_at.replace("Z", "+00:00"))
+            if payload.ended_at else datetime.now(timezone.utc)
+        )
+        started_at = (
+            datetime.fromisoformat(payload.started_at.replace("Z", "+00:00"))
+            if payload.started_at else ended_at
+        )
         if started_at.tzinfo is None or ended_at.tzinfo is None:
             raise ValueError("call report timestamps must include a timezone")
         if ended_at < started_at:
