@@ -213,7 +213,7 @@ function App() {
     try {
       const requestOptions = { signal: controller.signal };
       const [me, p, c, r, co, s, a, livekit] = await Promise.all([
-        api<any>(config, '/api/v1/me', requestOptions),
+        api<any>(config, '/api/v2/me', requestOptions),
         api<any>(config, path('/profile'), requestOptions),
         api<any>(config, path('/calls'), requestOptions),
         api<any>(config, path('/requests'), requestOptions),
@@ -287,8 +287,8 @@ function App() {
   }, [mobileOpen]);
   const signOut = async () => {
     activeLoadController.current?.abort();
-    try { if (connected) await api(config, '/api/v1/logout', { method: 'POST' }); } catch { /* local sign-out remains available */ }
-    sessionStorage.removeItem('co_token'); sessionStorage.removeItem('co_tenant');
+    try { if (connected) await api(config, '/api/v2/auth/logout', { method: 'POST' }); } catch { /* local sign-out remains available */ }
+    sessionStorage.removeItem('co_token'); sessionStorage.removeItem('co_refresh'); sessionStorage.removeItem('co_expires_at'); sessionStorage.removeItem('co_tenant');
     setConfig({ ...config, token: '', tenantId: '' });
     setConnected(false); setLoading(false); setError(''); setProfile({});
     setCalls(demoCalls); setRequests(demoRequests); setContacts(demoContacts);
@@ -458,7 +458,7 @@ function App() {
         {page === 'team' && <Team connected={connected}/>}
         {page === 'automations' && <Automations connected={connected}/>}
         {page === 'settings' && <Settings profile={profile} connected={connected} config={config} onConnect={() => setModal('connect')} onDisconnect={signOut} onChangePassword={async (currentPassword, newPassword) => {
-          const result = await api<{access_token:string}>(config, '/api/v1/password/change', {method:'POST', body:JSON.stringify({current_password:currentPassword,new_password:newPassword})});
+          const result = await api<{access_token:string}>(config, '/api/v2/auth/password', {method:'POST', body:JSON.stringify({current_password:currentPassword,new_password:newPassword})});
           const nextConfig = {...config, token:result.access_token};
           sessionStorage.setItem('co_token', result.access_token);
           setConfig(nextConfig);
