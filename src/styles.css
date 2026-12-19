@@ -601,3 +601,9 @@ button{touch-action:manipulation}
 .automation-filter-result{white-space:nowrap;color:#7f91a8;font-size:9px;font-variant-numeric:tabular-nums}
 .automation-no-results{min-height:110px}
 @media(max-width:600px){.automation-filters{grid-template-columns:minmax(0,1fr) auto}.automation-search{grid-column:1/-1}.automation-status-filter{grid-column:1}.automation-filter-result{grid-column:2;justify-self:end}.automation-metrics{padding:10px;gap:5px}.automation-metrics>div{align-items:flex-start;flex-direction:column;gap:4px;padding:8px}.automation-event-row{align-items:flex-start;padding:11px 12px}.automation-event-status{margin-top:1px}}
+
+.automation-filter-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px}
+.automation-export{display:inline-flex;align-items:center;justify-content:center;gap:5px;height:30px;padding:0 9px;border:1px solid #2b3d53;border-radius:7px;background:#142236;color:#a8bdd8;font-size:9px}
+.automation-export:hover:not(:disabled){background:#1b2b40;color:#e0ebf9}
+.automation-export:disabled{opacity:.4;cursor:not-allowed}
+@media(max-width:600px){.automation-filter-actions{grid-column:2;grid-row:2}.automation-filter-result{grid-column:auto;justify-self:auto}}
