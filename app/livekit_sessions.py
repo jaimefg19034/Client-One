@@ -203,6 +203,7 @@ async def start_supabase_livekit_session(
             "room_name": room_name,
             "company": str(business.get("organization_name") or "Empresa")[:160],
             "assistant_name": str(business.get("assistant_name") or "Alex")[:40],
+            "greeting": str(business.get("greeting") or "")[:500],
             "business_type": str(business.get("sector") or "empresa de servicios")[:120],
             "services": services_text[:1800],
             "business_hours": hours_text[:1200],
