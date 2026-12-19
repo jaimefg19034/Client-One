@@ -7,7 +7,7 @@ import {
   ContactRound, LayoutDashboard, LogOut, Menu, MessageSquareText, MoreHorizontal,
   Phone, Plus, Search, Send, Settings2, ShieldCheck, Sparkles, Users, Workflow,
   Wrench, X, Zap, Building2, RefreshCw, CalendarCheck,
-  AlertCircle, LoaderCircle, Radio, BriefcaseBusiness, PanelLeftClose, PanelLeftOpen
+  AlertCircle, LoaderCircle, Radio, PanelLeftClose, PanelLeftOpen
 } from 'lucide-react';
 import { api, Config, formatDate, orgPath, rows } from './api';
 import VoiceTest from './VoiceTest';
