@@ -14,6 +14,7 @@ import VoiceTest from './VoiceTest';
 
 type Page = 'overview' | 'calls' | 'requests' | 'calendar' | 'contacts' | 'assistant' | 'services' | 'team' | 'automations' | 'settings';
 type RecordItem = Record<string, any>;
+type OrganizationOption = { id: string; name: string; slug?: string; role: string };
 const navigation: { group: string; items: { id: Page; label: string; icon: any; hint?: string }[] }[] = [
   { group: 'OPERACIONES', items: [
     { id: 'overview', label: 'Centro de mando', icon: LayoutDashboard },
@@ -170,6 +171,8 @@ function App() {
     tenantId: sessionStorage.getItem('co_tenant') || ''
   }));
   const [connected, setConnected] = useState(false);
+  const [organizations, setOrganizations] = useState<OrganizationOption[]>([]);
+  const [workspaceMenuOpen, setWorkspaceMenuOpen] = useState(false);
   const [profile, setProfile] = useState<RecordItem>({});
   const [livekitStatus, setLivekitStatus] = useState<RecordItem>({});
   const [calls, setCalls] = useState<RecordItem[]>(demoCalls);
@@ -271,7 +274,9 @@ function App() {
       setProfile(p?.profile ?? p ?? {});
       setLivekitStatus(livekit ?? {});
       setCalls(rows(c)); setRequests(rows(r)); setContacts(rows(co)); setServices(rows(s)); setAppointments(rows(a)); setCalendarExceptions(rows(exceptionRows)); setResources(rows(resourceRows)); setAutomationEvents(rows(automation));
-      const activeMembership = Array.isArray(me?.organizations) ? me.organizations.find((item: RecordItem) => String(item.id) === activeConfig.tenantId) : null;
+      const membershipRows = Array.isArray(me?.organizations) ? me.organizations : [];
+      setOrganizations(membershipRows);
+      const activeMembership = membershipRows.find((item: RecordItem) => String(item.id) === activeConfig.tenantId) || null;
       setCurrentRole(String(activeMembership?.role || 'viewer'));
       setAccountEmail(String(me?.user?.email || ''));
       setConnected(true);
@@ -296,7 +301,7 @@ function App() {
         setCalls(demoCalls); setRequests(demoRequests); setContacts(demoContacts);
         setServices(demoServices); setAppointments(demoAppointments);
         setCalendarExceptions([]); setResources([]); setServiceEligibility({});
-        setAutomationEvents([]); setCurrentRole('viewer'); setAccountEmail('');
+        setAutomationEvents([]); setOrganizations([]); setCurrentRole('viewer'); setAccountEmail('');
       }
       setError(e instanceof Error
         ? (silent && !authRejected ? 'No se ha podido sincronizar. Se mantienen los últimos datos cargados; vuelve a intentarlo cuando se recupere la conexión.' : e.message)
@@ -347,7 +352,40 @@ function App() {
     return () => { activeLoadController.current?.abort(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  const switchOrganization = (organization: OrganizationOption) => {
+    if (!organization?.id || organization.id === config.tenantId || !config.token) {
+      setWorkspaceMenuOpen(false);
+      return;
+    }
+    activeLoadController.current?.abort();
+    const nextConfig = { ...config, tenantId: organization.id };
+    sessionStorage.setItem('co_tenant', organization.id);
+    setConfig(nextConfig);
+    setWorkspaceMenuOpen(false);
+    setConnected(false);
+    setLoading(true);
+    setError('');
+    setProfile({});
+    setLivekitStatus({});
+    setCalls([]);
+    setRequests([]);
+    setContacts([]);
+    setServices([]);
+    setAppointments([]);
+    setCalendarExceptions([]);
+    setResources([]);
+    setServiceEligibility({});
+    setAutomationEvents([]);
+    setCurrentRole('viewer');
+    setPage('overview');
+    setQuery('');
+    void loadData(false, nextConfig).then(ok => {
+      if (ok) notify('Espacio de trabajo cambiado.');
+    });
+  };
+
   const changePage = (next: Page) => {
+    setWorkspaceMenuOpen(false);
     setPage(next);
     setMobileOpen(false);
     setQuery('');
@@ -368,10 +406,11 @@ function App() {
   }, [mobileOpen]);
   const signOut = async () => {
     activeLoadController.current?.abort();
+    setWorkspaceMenuOpen(false);
     try { if (connected) await api(config, '/api/v2/auth/logout', { method: 'POST' }); } catch { /* local sign-out remains available */ }
     sessionStorage.removeItem('co_token'); sessionStorage.removeItem('co_refresh'); sessionStorage.removeItem('co_expires_at'); sessionStorage.removeItem('co_tenant');
     setConfig({ ...config, token: '', tenantId: '' });
-    setConnected(false); setLoading(false); setError(''); setProfile({}); setLivekitStatus({}); setAccountEmail('');
+    setConnected(false); setLoading(false); setError(''); setProfile({}); setLivekitStatus({}); setOrganizations([]); setAccountEmail('');
     setCalls(demoCalls); setRequests(demoRequests); setContacts(demoContacts);
     setServices(demoServices); setAppointments(demoAppointments); setCalendarExceptions([]); setResources([]); setServiceEligibility({}); setAutomationEvents([]); setCurrentRole('viewer');
     setPage('overview'); setQuery(''); setModal(null); setDraft({});
@@ -545,10 +584,21 @@ function App() {
         {!collapsed && <div className="brand-word">client<span>one</span><small>OPERATIONS PLATFORM</small></div>}
         <button className="icon-button sidebar-toggle" onClick={() => setCollapsed(!collapsed)} aria-label={collapsed ? 'Expandir menú' : 'Contraer menú'} aria-expanded={!collapsed} aria-controls="primary-navigation">{collapsed ? <PanelLeftOpen size={17}/> : <PanelLeftClose size={17}/>}</button>
       </div>
-      <button className="workspace-switch" onClick={() => changePage('settings')} title="Abrir configuración de empresa" aria-label={`Empresa activa: ${companyName}. Abrir configuración`}>
-        <div className="workspace-avatar"><Building2 size={16}/></div>
-        {!collapsed && <><span><b>{companyName}</b><small>Empresa activa · Configuración</small></span></>}
-      </button>
+      <div className="workspace-switch-wrap">
+        <button className="workspace-switch" onClick={() => organizations.length > 1 ? setWorkspaceMenuOpen(open => !open) : changePage('settings')} title={organizations.length > 1 ? 'Cambiar de empresa' : 'Abrir configuración de empresa'} aria-label={organizations.length > 1 ? `Empresa activa: ${companyName}. Cambiar de empresa` : `Empresa activa: ${companyName}. Abrir configuración`} aria-haspopup={organizations.length > 1 ? 'menu' : undefined} aria-expanded={organizations.length > 1 ? workspaceMenuOpen : undefined}>
+          <div className="workspace-avatar"><Building2 size={16}/></div>
+          {!collapsed && <><span><b>{companyName}</b><small>{organizations.length > 1 ? `${organizations.length} empresas disponibles` : 'Empresa activa · Configuración'}</small></span>{organizations.length > 1 ? <ChevronDown size={15}/> : null}</>}
+        </button>
+        {workspaceMenuOpen && organizations.length > 1 ? <div className="workspace-menu" role="menu" aria-label="Cambiar de empresa">
+          <div className="workspace-menu-heading">TUS EMPRESAS</div>
+          {organizations.map(organization => <button type="button" role="menuitem" key={organization.id} className={'workspace-menu-item ' + (organization.id === config.tenantId ? 'selected' : '')} onClick={() => switchOrganization(organization)} aria-current={organization.id === config.tenantId ? 'true' : undefined}>
+            <span className="workspace-menu-mark"><Building2 size={14}/></span>
+            <span className="workspace-menu-copy"><b>{organization.name}</b><small>{({owner:'Propietario',admin:'Administrador',operator:'Operador',viewer:'Solo lectura'} as Record<string,string>)[organization.role] || 'Miembro'}</small></span>
+            {organization.id === config.tenantId ? <Check size={15}/> : null}
+          </button>)}
+          <button type="button" className="workspace-menu-settings" onClick={() => changePage('settings')}><Settings2 size={14}/> Configuración de empresa</button>
+        </div> : null}
+      </div>
       <nav className="nav-scroll" id="primary-navigation" aria-label="Navegación principal">
         {navigation.map(group => <div className="nav-group" key={group.group}>
           {!collapsed && <div className="nav-caption">{group.group}</div>}
