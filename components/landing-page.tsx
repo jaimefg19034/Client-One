@@ -11,6 +11,21 @@ const HeroOrb = dynamic(() => import('./hero-orb'), { ssr: false, loading: () =>
 
 const fadeUp: Variants = { hidden: { opacity: 0, y: 22 }, visible: { opacity: 1, y: 0, transition: { duration: 0.7, ease: [0.2, 0.7, 0.2, 1] } } };
 
+function MagneticLink({ href, className, children }: { href: string; className: string; children: ReactNode }) {
+  const linkRef = useRef<HTMLAnchorElement>(null);
+  return <a ref={linkRef} href={href} className={className}
+    onPointerMove={event => {
+      if (event.pointerType === 'touch' || !linkRef.current) return;
+      const rect = event.currentTarget.getBoundingClientRect();
+      const x = (event.clientX - rect.left - rect.width / 2) * 0.075;
+      const y = (event.clientY - rect.top - rect.height / 2) * 0.075;
+      linkRef.current.style.transform = `translate3d(${Math.max(-4, Math.min(4, x))}px,${Math.max(-4, Math.min(4, y))}px,0)`;
+    }}
+    onPointerLeave={() => { if (linkRef.current) linkRef.current.style.transform = ''; }}>
+    {children}
+  </a>;
+}
+
 function Reveal({ children, className = '' }: { children: ReactNode; className?: string }) {
   return <motion.div className={className} variants={fadeUp} initial="hidden" whileInView="visible" viewport={{ once: true, amount: 0.16 }}>{children}</motion.div>;
 }
@@ -81,7 +96,7 @@ export default function LandingPage() {
     <header className="landing-nav-wrap"><nav className="landing-nav" aria-label="Navegación principal">
       <a href="#inicio" className="brand-lockup"><span className="brand-symbol"><Command size={17}/></span><span>CLIENT ONE<small>INTELLIGENT FRONT DESK</small></span></a>
       <div className="nav-links"><a href="#plataforma">Plataforma</a><a href="#experiencia">Experiencia</a><a href="#planes">Soluciones</a></div>
-      <div className="nav-actions"><a className="nav-login" href="./dashboard/">Acceder</a><a className="nav-cta" href="#demo">Solicitar demo <ArrowRight size={13}/></a><button className="mobile-menu" onClick={() => setMenuOpen(v => !v)} aria-label={menuOpen ? 'Cerrar menú' : 'Abrir menú'} aria-expanded={menuOpen}><Layers3 size={18}/></button></div>
+      <div className="nav-actions"><a className="nav-login" href="./dashboard/">Acceder</a><MagneticLink className="nav-cta" href="#demo">Solicitar demo <ArrowRight size={13}/></MagneticLink><button className="mobile-menu" onClick={() => setMenuOpen(v => !v)} aria-label={menuOpen ? 'Cerrar menú' : 'Abrir menú'} aria-expanded={menuOpen}><Layers3 size={18}/></button></div>
     </nav>
     {menuOpen && <div className="landing-nav" style={{ marginTop: 8, minHeight: 0, padding: 18, display: 'grid', gap: 16 }}><a href="#plataforma" onClick={() => setMenuOpen(false)}>Plataforma</a><a href="#experiencia" onClick={() => setMenuOpen(false)}>Experiencia</a><a href="#planes" onClick={() => setMenuOpen(false)}>Soluciones</a><a href="./dashboard/">Acceder al espacio</a></div>}
     </header>
@@ -93,7 +108,7 @@ export default function LandingPage() {
             <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .6 }} className="eyebrow">LA NUEVA CAPA DE ATENCIÓN AL CLIENTE</motion.div>
             <h1 className="hero-title"><motion.span className="metal" initial={{ opacity: 0, y: 26 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: .12, duration: .7 }}>Cada llamada.</motion.span><motion.span className="metal" initial={{ opacity: 0, y: 26 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: .23, duration: .7 }}>Cada solicitud.</motion.span><motion.span className="glow-word" initial={{ opacity: 0, y: 26 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: .34, duration: .7 }}>Bajo control.</motion.span></h1>
             <motion.p className="hero-subtitle" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: .55, duration: .7 }}>Client One convierte la atención telefónica en <strong>operaciones coordinadas</strong>: recibe llamadas, entiende lo que necesita cada cliente y conecta cada conversación con solicitudes, agenda y equipo.</motion.p>
-            <motion.div className="hero-actions" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: .68, duration: .6 }}><a className="button-primary" href="#demo">Explorar la experiencia <ArrowRight size={15}/></a><a className="button-secondary" href="./dashboard/">Entrar a Client One <ChevronRight size={14}/></a></motion.div>
+            <motion.div className="hero-actions" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: .68, duration: .6 }}><MagneticLink className="button-primary" href="#demo">Explorar la experiencia <ArrowRight size={15}/></MagneticLink><a className="button-secondary" href="./dashboard/">Entrar a Client One <ChevronRight size={14}/></a></motion.div>
             <div className="hero-proof"><span className="proof-item"><ShieldCheck size={13}/> Control por empresa</span><i className="proof-divider"/><span className="proof-item"><AudioLines size={13}/> Conversación natural</span><i className="proof-divider"/><span className="proof-item"><Workflow size={13}/> Acciones conectadas</span></div>
           </div>
           <div className="hero-visual"><HeroOrb/><div className="orb-caption"><small>CLIENT ONE CORE</small><strong>Intelligence in motion</strong><span><i className="status-dot"/> Arquitectura modular</span></div></div>
@@ -141,7 +156,7 @@ export default function LandingPage() {
           <Reveal><div className="section-kicker">04 <span>/</span> CRECE A TU RITMO</div><h2 className="section-heading">Empieza por atender.<br/><em>Escala hacia operar.</em></h2><p className="section-intro">Una plataforma modular para que cada empresa active lo que necesita, sin pagar por complejidad que todavía no utiliza.</p></Reveal>
           <div className="pricing-panel">
             <Reveal><article className="plan-card"><div className="plan-label">PUNTO DE PARTIDA</div><h3>Recepción inteligente</h3><p>Para empresas que quieren atender mejor cada llamada y no dejar consultas sin gestionar.</p><ul><li><Check size={14}/> Recepcionista IA personalizado</li><li><Check size={14}/> Contexto, servicios y horarios</li><li><Check size={14}/> Registro de llamadas y contactos</li><li><Check size={14}/> Gestión inicial de solicitudes</li></ul><a href="#demo" className="button-secondary">Descubrir la recepción <ArrowRight size={14}/></a></article></Reveal>
-            <Reveal><article className="plan-card featured"><div className="plan-label">OPERACIÓN CONECTADA</div><h3>Centro de operaciones</h3><p>Para equipos que necesitan coordinar agenda, solicitudes, recursos y automatizaciones.</p><ul><li><Check size={14}/> Todo lo de Recepción inteligente</li><li><Check size={14}/> Agenda y asignación de recursos</li><li><Check size={14}/> Equipo, seguimiento y automatizaciones</li><li><Check size={14}/> Integraciones según operación</li></ul><a href="./dashboard/" className="button-primary">Acceder al espacio <ArrowRight size={14}/></a></article></Reveal>
+            <Reveal><article className="plan-card featured"><div className="plan-label">OPERACIÓN CONECTADA</div><h3>Centro de operaciones</h3><p>Para equipos que necesitan coordinar agenda, solicitudes, recursos y automatizaciones.</p><ul><li><Check size={14}/> Todo lo de Recepción inteligente</li><li><Check size={14}/> Agenda y asignación de recursos</li><li><Check size={14}/> Equipo, seguimiento y automatizaciones</li><li><Check size={14}/> Integraciones según operación</li></ul><MagneticLink href="./dashboard/" className="button-primary">Acceder al espacio <ArrowRight size={14}/></MagneticLink></article></Reveal>
           </div>
           <div className="contact-strip"><div><h3>Una operación distinta necesita una configuración distinta.</h3><p>La plataforma se adapta al sector, equipo y procesos de cada empresa.</p></div><a href="#demo" className="button-primary">Solicitar una demostración <ArrowRight size={14}/></a></div>
         </div>
