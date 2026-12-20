@@ -633,3 +633,6 @@ button{touch-action:manipulation}
 .setup-voice-note svg{flex:none;margin-top:1px}
 @media(max-width:850px){.setup-step-list{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){.setup-checklist{padding:15px}.setup-checklist-header{gap:10px}.setup-checklist-header h3{font-size:13px}.setup-checklist-header p{font-size:9px}.setup-progress b{font-size:19px}.setup-step{padding:10px}.setup-step-action{font-size:7px}}
+
+
+.chart-empty{min-height:184px;display:grid;place-items:center;padding:24px;text-align:center;border:1px dashed #29394e;border-radius:10px;background:linear-gradient(145deg,#101a27,#0e1621);color:#91a1b6;font-size:11px;line-height:1.6}
