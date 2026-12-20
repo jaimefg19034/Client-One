@@ -485,3 +485,29 @@ img,svg,video,canvas{max-width:100%}
 .implementation-panel li span{color:#96a2b5;font-size:10px;line-height:1.65}
 @media(max-width:850px){.positioning-panel,.operational-outcomes,.implementation-panel{grid-template-columns:1fr;gap:23px}.positioning-rows{gap:7px}.operational-outcomes{margin-top:38px;padding:26px 0}.implementation-panel{margin-top:28px}}
 @media(max-width:640px){.positioning-panel{margin-top:28px;padding:19px;border-radius:14px}.positioning-heading h3,.outcomes-intro h3,.implementation-panel h3{font-size:26px}.positioning-heading>p,.outcomes-intro>p,.implementation-panel>div>p{font-size:11px}.positioning-row{grid-template-columns:1fr;gap:6px;padding:13px}.positioning-row p{grid-column:auto;grid-row:auto;font-size:10px}.positioning-row b{font-size:8px}.positioning-footnote{font-size:9px}.outcome-list{grid-template-columns:1fr;gap:17px}.outcome-list h4{font-size:12px}.outcome-list p{font-size:10px}.implementation-panel{padding:19px;border-radius:14px}.implementation-panel li{grid-template-columns:25px 1fr;gap:4px 9px}}
+
+/* Interactive reception workload estimator */
+.workload-section{padding-top:84px;padding-bottom:90px;background:radial-gradient(ellipse at 82% 50%,#0d2530 0%,transparent 55%),#08090e;border-top:1px solid #ffffff12;border-bottom:1px solid #ffffff12}
+.workload-layout{display:grid;grid-template-columns:minmax(0,.78fr) minmax(0,1.22fr);gap:clamp(28px,6vw,78px);align-items:start}
+.workload-intro .section-heading{font-size:clamp(34px,4.5vw,53px)}
+.workload-disclaimer{display:flex;align-items:flex-start;gap:9px;max-width:380px;margin-top:27px;color:#8f9ca8;font-size:10px;line-height:1.7}
+.workload-disclaimer svg{flex:none;color:#70dfe8;margin-top:1px}
+.workload-calculator{padding:clamp(20px,3vw,30px);border:1px solid #ffffff20;border-radius:17px;background:linear-gradient(145deg,#121a25,#090d14);box-shadow:0 24px 70px #0005}
+.calculator-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px}
+.calculator-fields label{display:grid;gap:8px;min-width:0;color:#aab5c2;font-size:10px;line-height:1.4}
+.calculator-fields input{width:100%;min-width:0;height:43px;padding:0 12px;border:1px solid #ffffff20;border-radius:8px;background:#060a11;color:#f3f6fa;font-size:14px;font-variant-numeric:tabular-nums;outline:none}
+.calculator-fields input:focus{border-color:#67dce7;box-shadow:0 0 0 3px #67dce71c}
+.calculator-input-unit{position:relative}
+.calculator-input-unit input{padding-right:44px}
+.calculator-input-unit small{position:absolute;right:12px;top:50%;transform:translateY(-50%);color:#758495;font-size:9px}
+.calculator-hourly{grid-column:1/-1;max-width:calc(50% - 8px)}
+.calculator-result{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:23px;padding:18px 0;border-top:1px solid #ffffff17;border-bottom:1px solid #ffffff17}
+.calculator-result>div{min-width:0}
+.calculator-result small{display:block;min-height:26px;color:#788b9d;font-size:7px;letter-spacing:1px;line-height:1.5}
+.calculator-result strong{display:block;margin-top:7px;color:#8ceaf0;font-size:clamp(19px,2.4vw,27px);letter-spacing:-1px;font-weight:650;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.calculator-result strong span{color:#a5b1bf;font-size:10px;font-weight:500;letter-spacing:0}
+.calculator-footnote{margin:14px 0 0;color:#758292;font-size:9px;line-height:1.7}
+.calculator-cta{display:inline-flex;align-items:center;gap:8px;margin-top:18px;color:#91eaf0;font-size:10px;font-weight:700}
+.calculator-cta:hover{color:white}
+@media(max-width:850px){.workload-layout{grid-template-columns:1fr;gap:24px}.workload-intro .section-heading{margin-bottom:12px}.workload-disclaimer{margin-top:16px}}
+@media(max-width:600px){.workload-section{padding-top:58px;padding-bottom:60px}.workload-calculator{padding:17px;border-radius:13px}.calculator-fields{gap:12px}.calculator-fields label{font-size:9px}.calculator-fields input{height:41px;font-size:14px}.calculator-hourly{max-width:none}.calculator-result{gap:8px;padding:15px 0}.calculator-result small{font-size:6px;min-height:30px}.calculator-result strong{font-size:18px}.calculator-result strong span{font-size:9px}.calculator-footnote{font-size:8px}}
