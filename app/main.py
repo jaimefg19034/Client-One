@@ -1881,6 +1881,7 @@ async def supabase_update_member_role(
     actor_role = access["membership"]["role"]
     if actor_role not in {"owner", "admin"}:
         raise HTTPException(status_code=403, detail="insufficient permissions")
+    _auth_rate_limit(request, f"membership-role:{tenant_id}:{access['user']['id']}", limit=30, window=3600, block=900)
     if str(member_user_id) == str(access["user"]["id"]):
         raise HTTPException(status_code=409, detail="you cannot change your own membership")
     if payload.role == "owner" and actor_role != "owner":
