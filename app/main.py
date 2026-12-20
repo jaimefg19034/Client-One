@@ -1203,7 +1203,7 @@ async def health() -> dict[str, str]:
 
 
 @app.get("/health/ready", tags=["system"])
-async def readiness(request: Request) -> dict[str, str]:
+async def readiness(request: Request) -> dict[str, str | bool]:
     """Readiness check covers local legacy storage and configured Supabase."""
     store = getattr(request.app.state, "store", None)
     if store is None or not store.ping():
