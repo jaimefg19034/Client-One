@@ -1,0 +1,17 @@
+.git
+.github
+.next
+node_modules
+out
+.venv
+__pycache__
+.pytest_cache
+.coverage
+.env
+.env.*
+!.env.example
+*.sqlite3
+*.db
+data
+tests
+docs
