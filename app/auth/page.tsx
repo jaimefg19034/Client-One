@@ -60,6 +60,7 @@ export default function AuthPage() {
   const [apiUrl, setApiUrl] = useState('');
   const [apiCheck, setApiCheck] = useState<'idle' | 'checking' | 'ready' | 'error'>('idle');
   const [apiCheckMessage, setApiCheckMessage] = useState('');
+  const [publicSignupEnabled, setPublicSignupEnabled] = useState<boolean | null>(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -158,6 +159,7 @@ export default function AuthPage() {
       });
       const payload = await response.json().catch(() => null);
       if (response.ok && payload?.status === 'ready') {
+        setPublicSignupEnabled(payload.public_signup_enabled === true);
         setApiCheck('ready');
         setApiCheckMessage(payload?.database_provider === 'supabase'
           ? 'Conexión correcta. La API y Supabase están disponibles.'
@@ -197,6 +199,12 @@ export default function AuthPage() {
       const base = normalizeApiUrl(apiUrl);
       localStorage.setItem('co_api', base);
       if (mode === 'signup') {
+        const readiness = await requestJson<{ status: string; public_signup_enabled?: boolean }>(base, '/health/ready');
+        if (readiness.status !== 'ready' || readiness.public_signup_enabled !== true) {
+          setPublicSignupEnabled(false);
+          throw new Error('El registro público está temporalmente cerrado. Client One todavía está preparando el acceso para nuevas empresas; inténtalo más adelante.');
+        }
+        setPublicSignupEnabled(true);
         const result = await requestJson<{ message: string }>(base, '/api/v2/auth/signup', { email, password });
         setNotice(result.message || 'Revisa tu correo para confirmar la cuenta.');
         setMode('login');
@@ -282,7 +290,8 @@ export default function AuthPage() {
           <button type="button" className="auth-text-button" onClick={()=>{setRecoveryToken('');setPassword('');setConfirmPassword('');setMode('login');setError('');}}>Volver al inicio de sesión</button>
         </> : <>
           <h2 id="auth-title">{mode === 'signup' ? 'Crea tu cuenta' : mode === 'recover' ? 'Recupera el acceso' : 'Bienvenido de nuevo'}</h2>
-          <p className="auth-subtitle">{mode === 'signup' ? 'Empieza creando la cuenta de tu empresa.' : mode === 'recover' ? 'Te enviaremos instrucciones si existe una cuenta con ese correo.' : 'Accede al espacio de trabajo de tu empresa.'}</p>
+          <p className="auth-subtitle">{mode === 'signup' ? 'El alta de nuevas cuentas se habilitará cuando la plataforma esté preparada para recibir empresas.' : mode === 'recover' ? 'Te enviaremos instrucciones si existe una cuenta con ese correo.' : 'Accede al espacio de trabajo de tu empresa.'}</p>
+          {mode === 'signup' && <div className="auth-alert" role="status">El registro público aún no está habilitado. No se creará ninguna cuenta hasta que Client One complete la configuración de seguridad y correo.</div>}
           <form onSubmit={handleSubmit} className="auth-form">
             <label>Correo electrónico<span className="auth-input-wrap"><Mail size={16}/><input required type="email" autoComplete="email" maxLength={320} value={email} onChange={e => setEmail(e.target.value)} placeholder="nombre@empresa.com"/></span></label>
             {mode !== 'recover' && <label>Contraseña<span className="auth-input-wrap"><LockKeyhole size={16}/><input required type="password" autoComplete={mode === 'signup' ? 'new-password' : 'current-password'} minLength={mode === 'signup' ? 12 : 1} maxLength={1024} value={password} onChange={e => setPassword(e.target.value)} placeholder={mode === 'signup' ? 'Mínimo 12 caracteres' : 'Tu contraseña'}/></span>{mode === 'signup' && <small className="auth-field-hint">Utiliza al menos 12 caracteres.</small>}</label>}
