@@ -73,6 +73,7 @@ El backend FastAPI mantiene los datos multiempresa, permisos por rol, catálogo 
 - `docs/no-cost-development.md`
 - `docs/cancellation-and-billing.md`
 - `docs/supabase.md`
+- `docs/product-status.md` — matriz real de capacidades, bloqueos de producción y criterios de piloto/lanzamiento.
 
 ## Estado funcional actual
 
