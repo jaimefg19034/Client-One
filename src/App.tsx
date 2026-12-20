@@ -771,6 +771,23 @@ function Empty({icon:Icon,title,description,action}:{icon:any;title:string;descr
 }
 function Overview({calls,requests,activeRequests,todayCalls,pendingAppointments,companyName,connected,canOperate,profile,services,livekitStatus,onNavigate,onCreate}:{calls:RecordItem[];requests:RecordItem[];activeRequests:number;todayCalls:number;pendingAppointments:number;companyName:string;connected:boolean;canOperate:boolean;profile:RecordItem;services:RecordItem[];livekitStatus:RecordItem;onNavigate:(p:Page)=>void;onCreate:()=>void}) {
   const recent = [...calls].sort((a,b)=>new Date(getDate(b) || 0).getTime()-new Date(getDate(a)||0).getTime()).slice(0,4);
+  const chartDays = Array.from({length:7},(_,index)=>{
+    const date = new Date();
+    date.setHours(0,0,0,0);
+    date.setDate(date.getDate()-6+index);
+    const count = calls.filter(call=>{
+      const value = getDate(call);
+      if(!value)return false;
+      const callDate = new Date(value);
+      return !Number.isNaN(callDate.getTime()) && callDate.toDateString()===date.toDateString();
+    }).length;
+    return {date,count};
+  });
+  const chartPeak = Math.max(1,...chartDays.map(day=>day.count));
+  const chartTotal = chartDays.reduce((sum,day)=>sum+day.count,0);
+  const chartPoints = chartDays.map((day,index)=>`${Math.round(index*700/6)},${Math.round(165-(day.count/chartPeak)*135)}`).join(' ');
+  const chartAreaPath = 'M '+chartPoints.replace(/ /g,' L ')+' L 700 190 L 0 190 Z';
+  const chartLabels = [chartPeak,Math.round(chartPeak*.75),Math.round(chartPeak*.5),Math.round(chartPeak*.25),0];
   const hours = profile.opening_hours || {};
   const hoursReady = weekdays.every(([day])=>Array.isArray(hours[day])) && weekdays.some(([day])=>hours[day].length>0);
   const setupSteps = [
@@ -798,13 +815,13 @@ function Overview({calls,requests,activeRequests,todayCalls,pendingAppointments,
     <div className="overview-grid">
       <section className="panel performance-panel">
         <div className="panel-heading"><div><div className="panel-kicker">ACTIVIDAD</div><h3>Ritmo de llamadas</h3><p>Volumen de conversaciones durante la semana</p></div><span className="select-chip" aria-label="Periodo mostrado: esta semana">Esta semana</span></div>
-        <div className="chart-summary"><b>—</b><span><ArrowUpRight size={14}/> Vista ilustrativa</span><small>métricas agregadas pendientes de API</small></div>
-        <div className="chart-area"><div className="chart-y"><span>40</span><span>30</span><span>20</span><span>10</span><span>0</span></div><div className="chart-main"><div className="chart-gridlines"><i/><i/><i/><i/><i/></div><svg viewBox="0 0 700 190" preserveAspectRatio="none" role="img" aria-label="Gráfico ilustrativo de llamadas por día"><defs><linearGradient id="chartFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#5D9EFF" stopOpacity=".25"/><stop offset="100%" stopColor="#5D9EFF" stopOpacity="0"/></linearGradient></defs><path d="M0 142 C45 130 55 95 105 112 S165 135 205 92 S270 110 310 76 S370 96 410 62 S470 90 510 53 S570 74 610 34 S665 49 700 18 L700 190 L0 190 Z" fill="url(#chartFill)"/><path d="M0 142 C45 130 55 95 105 112 S165 135 205 92 S270 110 310 76 S370 96 410 62 S470 90 510 53 S570 74 610 34 S665 49 700 18" fill="none" stroke="#78AFFF" strokeWidth="3" vectorEffect="non-scaling-stroke" strokeLinecap="round"/></svg><div className="chart-x"><span>LUN</span><span>MAR</span><span>MIÉ</span><span>JUE</span><span>VIE</span><span>SÁB</span><span>DOM</span></div></div></div>
+        <div className="chart-summary"><b>{chartTotal}</b><span><ArrowUpRight size={14}/> llamadas registradas</span><small>{connected?'últimos 7 días · registros cargados':'muestra ficticia · no son métricas reales'}</small></div>
+        <div className="chart-area"><div className="chart-y">{chartLabels.map((label,index)=><span key={index}>{label}</span>)}</div><div className="chart-main"><div className="chart-gridlines"><i/><i/><i/><i/><i/></div><svg viewBox="0 0 700 190" preserveAspectRatio="none" role="img" aria-label={'Llamadas registradas por día durante los últimos siete días. Total: '+chartTotal}><defs><linearGradient id="chartFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#5D9EFF" stopOpacity=".25"/><stop offset="100%" stopColor="#5D9EFF" stopOpacity="0"/></linearGradient></defs><path d={chartAreaPath} fill="url(#chartFill)"/><polyline points={chartPoints} fill="none" stroke="#78AFFF" strokeWidth="3" vectorEffect="non-scaling-stroke" strokeLinecap="round" strokeLinejoin="round"/>{chartDays.map((day,index)=><circle key={day.date.toISOString()} cx={Math.round(index*700/6)} cy={Math.round(165-(day.count/chartPeak)*135)} r="4" fill="#9fc6ff" stroke="#101a26" strokeWidth="2"/>)}</svg><div className="chart-x">{chartDays.map(day=><span key={day.date.toISOString()}>{new Intl.DateTimeFormat('es-ES',{weekday:'short'}).format(day.date).replace('.','').toUpperCase()}</span>)}</div></div></div>
       </section>
       <section className="panel assistant-panel">
         <div className="panel-heading"><div><div className="panel-kicker">RECEPCIÓN INTELIGENTE</div><h3>Tu recepcionista</h3></div></div>
         <div className="assistant-visual"><div className="assistant-orbit orbit-one"/><div className="assistant-orbit orbit-two"/><div className="assistant-core"><AudioLines size={29}/></div><span className="orbit-dot dot-one"/><span className="orbit-dot dot-two"/><span className="orbit-dot dot-three"/></div>
-        <div className="assistant-name"><b>Alex</b><span className="agent-online"><i/> {connected?'API conectada · agente no verificado':'Vista previa'}</span></div>
+        <div className="assistant-name"><b>{profile.assistant_name || 'Recepción'}</b><span className="agent-online"><i/> {connected?'API conectada · agente no verificado':'Vista previa'}</span></div>
         <p className="assistant-copy">Atiende conversaciones, identifica necesidades y transforma llamadas en solicitudes y citas.</p>
         <button className="secondary-button full" onClick={()=>onNavigate('assistant')}>Configurar recepcionista <ArrowUpRight size={15}/></button>
       </section>
