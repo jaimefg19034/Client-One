@@ -118,10 +118,21 @@ Se comprobó por SQL, usando dos identidades sintéticas dentro de una transacci
 3. Configurar `SUPABASE_SECRET_KEY` en el backend para activar el puente LiveKit; desplegar la API y conectar los endpoints HTTP del Agent Builder con el secreto de herramienta y el nombre de sala por metadatos.
 4. Configurar y arrancar el worker Supabase con una secret key y un webhook reales; validar reintentos y entregas con un receptor de pruebas.
 5. Migrar rate limiting a un almacén compartido para varias instancias.
-6. Incorporar API de disponibilidad, excepciones de calendario y gestión de recursos/equipo.
-7. Probar RLS con usuarios reales de dos empresas, incluida separación cross-tenant y roles viewer/operator/admin/owner.
-8. Configurar cookies HttpOnly y CSRF antes de producción.
-9. Ejecutar tests E2E y despliegue controlado. No hay backend público ni agente LiveKit desplegado.
+6. Incorporar API de disponibilidad, horarios individuales, excepciones de calendario y gestión avanzada de recursos.
+7. Configurar invitaciones verificadas de miembros con Supabase Auth Admin y SMTP; no se ha habilitado porque requiere una clave privilegiada de servidor y pruebas de entrega.
+8. Probar RLS con usuarios reales de dos empresas, incluida separación cross-tenant y roles viewer/operator/admin/owner.
+9. Configurar cookies HttpOnly y CSRF antes de producción.
+10. Ejecutar tests E2E y despliegue controlado. No hay backend público ni agente LiveKit desplegado.
+
+
+### Gestión de membresías (20-12-2026)
+
+- La API permite listar membresías, cambiar roles y retirar accesos con el JWT de la persona autenticada; no usa una clave de servicio para estas operaciones.
+- Los administradores pueden gestionar únicamente miembros que no sean propietarios. Solo un propietario puede cambiar el rol de otro propietario o asignar el rol owner.
+- Las políticas RLS también bloquean directamente la modificación/eliminación de propietarios por administradores y las mutaciones de la propia membresía; no dependen solo de la API.
+- El trigger existente mantiene al menos un propietario por empresa.
+- Las migraciones `20261220143537_restrict_admin_membership_owner_mutations` y `20261220143553_prevent_self_membership_mutations` están aplicadas y versionadas.
+- La interfaz identifica miembros mediante UUID porque el esquema actual no comparte correos entre miembros. La invitación por email sigue pendiente de SMTP y de un flujo Auth Admin seguro.
 
 ## Migraciones
 
