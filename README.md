@@ -76,7 +76,7 @@ El backend FastAPI mantiene los datos multiempresa, permisos por rol, catálogo 
 
 ## Límites actuales
 
-- No hay checkout, suscripciones ni confirmación de pago implementados. La política de cancelación autoservicio está documentada y visible en Configuración/FAQ, pero el control operativo se habilitará junto con el proveedor de pagos.
+- No hay checkout, suscripciones ni confirmación de pago implementados. La política de cancelación autoservicio y la prueba gratuita prevista de 14 días están documentadas y visibles en la landing/configuración, pero todavía no están activas.
 - El gráfico de llamadas del centro de mando se calcula con los registros reales de la semana actual. El indicador de atención automatizada permanece sin calcular hasta disponer de eventos y métricas de resultado fiables.
 - La agenda muestra las citas devueltas por API; la cuadrícula semanal es una navegación visual inicial, no una vista de calendario por horas.
 - La vista de llamadas no reproduce audio ni muestra transcripciones; la API expone metadatos y resúmenes.
