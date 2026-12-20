@@ -71,6 +71,7 @@ El backend FastAPI mantiene los datos multiempresa, permisos por rol, catálogo 
 - `docs/scheduling.md`
 - `docs/account-verification-and-recovery.md`
 - `docs/no-cost-development.md`
+- `docs/cancellation-and-billing.md`
 - `docs/supabase.md`
 
 ## Límites actuales
