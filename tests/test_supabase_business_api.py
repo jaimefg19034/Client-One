@@ -6,6 +6,7 @@ from app.main import app
 class FakeSupabaseBusiness:
     def __init__(self, role="owner"):
         self.role = role
+        self.member_role = "viewer"
         self.calls = []
 
     async def close(self):
@@ -78,7 +79,7 @@ class FakeSupabaseBusiness:
     async def rest_select(self, token, table, params):
         self.calls.append(("select", table, params))
         if table == "memberships":
-            return [{"user_id": "00000000-0000-4000-8000-000000000123", "tenant_id": "tenant-1", "role": "viewer", "created_at": "2026-12-20T10:00:00+00:00"}]
+            return [{"user_id": "00000000-0000-4000-8000-000000000123", "tenant_id": "tenant-1", "role": self.member_role, "created_at": "2026-12-20T10:00:00+00:00"}]
         if table == "business_profiles":
             return [{"tenant_id": "tenant-1", "assistant_name": "Alex", "timezone": "Europe/Madrid"}]
         if table == "contacts":
@@ -201,6 +202,32 @@ def test_supabase_member_management_rejects_non_admin_and_self_changes(monkeypat
             headers=headers, json={"role": "viewer"},
         )
         assert self_change.status_code == 403
+    finally:
+        client.__exit__(None, None, None)
+
+
+def test_supabase_admin_cannot_promote_or_change_an_owner(monkeypatch, tmp_path):
+    client, fake = setup_client(monkeypatch, tmp_path, role="admin")
+    member_id = "00000000-0000-4000-8000-000000000123"
+    try:
+        headers = {"Authorization": "Bearer access"}
+        promote = client.patch(
+            f"/api/v2/organizations/tenant-1/members/{member_id}",
+            headers=headers, json={"role": "owner"},
+        )
+        assert promote.status_code == 403
+        assert not any(call[0] == "update" for call in fake.calls)
+
+        fake.member_role = "owner"
+        change_owner = client.patch(
+            f"/api/v2/organizations/tenant-1/members/{member_id}",
+            headers=headers, json={"role": "viewer"},
+        )
+        assert change_owner.status_code == 403
+        remove_owner = client.delete(
+            f"/api/v2/organizations/tenant-1/members/{member_id}", headers=headers
+        )
+        assert remove_owner.status_code == 403
     finally:
         client.__exit__(None, None, None)
 
