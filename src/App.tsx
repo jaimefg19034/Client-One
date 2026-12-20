@@ -536,7 +536,7 @@ function App() {
   };
 
   const addCalendarClosure = async (exceptionDate: string, label: string) => {
-    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(exceptionDate)) { notify('Selecciona una fecha válida.', 'error'); return; }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(exceptionDate)) { notify('Selecciona una fecha válida.', 'error'); return; }
     if (calendarExceptions.some(item => String(item.exception_date) === exceptionDate)) { notify('Ya existe una excepción para esa fecha.', 'error'); return; }
     if (!connected && !demoMode) { notify('La conexión con la API no está disponible. No se ha guardado el cierre.', 'error'); return; }
     try {
@@ -790,7 +790,7 @@ function Overview({calls,requests,activeRequests,todayCalls,pendingAppointments,
   const chartAreaPath = 'M '+chartPoints.replace(/ /g,' L ')+' L 700 190 L 0 190 Z';
   const chartLabels = [chartPeak,Math.round(chartPeak*.75),Math.round(chartPeak*.5),Math.round(chartPeak*.25),0];
   const hours = profile.opening_hours || {};
-  const hoursReady = weekdays.some(([day])=>Array.isArray(hours[day]) && hours[day].some((slot:any)=>/^([01]\\d|2[0-3]):[0-5]\\d$/.test(String(slot?.start || '')) && /^([01]\\d|2[0-3]):[0-5]\\d$/.test(String(slot?.end || '')) && slot.end > slot.start));
+  const hoursReady = weekdays.some(([day])=>Array.isArray(hours[day]) && hours[day].some((slot:any)=>/^([01]\d|2[0-3]):[0-5]\d$/.test(String(slot?.start || '')) && /^([01]\d|2[0-3]):[0-5]\d$/.test(String(slot?.end || '')) && slot.end > slot.start));
   const setupSteps = [
     {label:'Completar el perfil de empresa',detail:'Añade el nombre, sector y al menos un dato de contacto público.',done:Boolean(profile.company_name && profile.sector && (profile.public_phone || profile.public_address || profile.public_email || profile.website || profile.service_area)),page:'settings' as Page},
     {label:'Definir la identidad de recepción',detail:'Personaliza el nombre y las instrucciones del agente.',done:Boolean(profile.assistant_name && (profile.greeting || profile.special_instructions)),page:'assistant' as Page},
