@@ -1,0 +1,90 @@
+# Estado de producto y criterios de salida
+
+Última revisión: 20 de diciembre de 2026.
+
+Este documento separa lo que existe en el repositorio de lo que ya está operativo para un cliente real. Un endpoint implementado no equivale a un servicio desplegado, y una configuración documentada no equivale a una integración verificada.
+
+## Resumen ejecutivo
+
+Client One tiene una base de producto sustancial: frontend Next.js, dashboard operativo, API FastAPI, autenticación Supabase v2, modelo multiempresa con RLS, gestión de equipo, operaciones, agenda, automatizaciones y adaptadores LiveKit.
+
+**Todavía no es un servicio listo para vender o recibir llamadas reales.** La API no está desplegada públicamente, el agente no está conectado a las herramientas HTTP de producción, no existe número telefónico y falta completar pruebas E2E con identidades reales.
+
+## Matriz de capacidades
+
+### Disponible en el código
+
+- Landing pública y navegación hacia acceso/registro.
+- Acceso, registro, refresh de tokens, selección/creación de organización y recuperación de contraseña en el cliente y API v2.
+- Gestión de perfil y datos de empresa.
+- Aislamiento por organización en las consultas v2 mediante JWT del usuario y políticas RLS.
+- Gestión de miembros y roles con protección de propietarios y de la propia membresía.
+- Contactos, llamadas, solicitudes de servicio y estados operativos.
+- Catálogo de servicios, recursos, elegibilidad y disponibilidad.
+- Creación y gestión de citas con validación de disponibilidad y asignación de recursos.
+- Eventos de automatización con outbox, firma HMAC, idempotencia y reintentos.
+- Sesiones LiveKit, dispatch explícito, validación de webhooks y herramientas de Agent Builder.
+- Contenedor Docker y healthchecks para ejecutar la API.
+
+### Requiere configuración externa antes de ser utilizable
+
+- API desplegada detrás de HTTPS, con almacenamiento persistente.
+- Variables privadas en un gestor de secretos: Supabase, CORS, URL pública, SMTP y secretos LiveKit.
+- Supabase Auth con URLs de redirect y proveedor de correo configurados.
+- Pruebas reales de alta, confirmación de correo, login, refresh, recuperación y cierre de sesión.
+- Pruebas RLS con dos cuentas de usuario y dos organizaciones independientes.
+- Agent Builder configurado con las herramientas HTTP, cabeceras compartidas y webhook de fin de llamada.
+- Agente desplegado y prueba de una sesión real, incluyendo cierre de sala y persistencia de eventos.
+- Telefonía/SIP y número entrante, si se quiere responder llamadas telefónicas.
+
+### Aún no disponible como producto comercial
+
+- Checkout, pagos, suscripciones, facturas y portal de cliente.
+- Invitaciones de equipo por email.
+- Reproducción de grabaciones y transcripciones completas en la interfaz.
+- Calendario visual completo con edición horaria avanzada.
+- Panel de consumo, cuotas, alertas de uso y límites comerciales por plan.
+- Monitorización operativa con alertas, trazas y métricas de calidad de llamadas.
+- Garantías de disponibilidad o SLA.
+
+## Bloqueos prioritarios
+
+1. **Runtime de producción:** desplegar API y worker de forma segura, con persistencia, HTTPS, logs redactados, backups y monitorización.
+2. **Identidad:** terminar configuración Supabase Auth/SMTP y probar todos los flujos con cuentas reales. Mantener el alta pública cerrada hasta superar estas pruebas.
+3. **Aislamiento:** validar que un usuario de una empresa no puede leer ni modificar datos de otra, incluyendo endpoints, RPC, relaciones, cachés y miembros.
+4. **Recepcionista:** configurar las herramientas de Builder y el webhook con secretos compartidos; verificar que cada llamada obtiene exclusivamente el contexto del tenant correcto.
+5. **Calidad de conversación:** probar interrupciones, silencio, ruido, acentos, teléfonos dictados, nombres, horarios, solicitudes ambiguas, fuera de horario, urgencias y transferencia a humano.
+6. **Telefonía:** integrar SIP/número entrante solo después de validar la experiencia web y conocer el coste recurrente.
+7. **Operación comercial:** añadir cuotas, medición de minutos, límites por plan, pagos, cancelación y facturación antes de cobrar a clientes.
+
+## Reglas de seguridad y honestidad de producto
+
+- No activar registro público mientras SMTP, confirmación y recuperación no estén verificados.
+- No exponer claves secretas en el navegador, repositorio, metadata de LiveKit, prompts ni logs.
+- No usar una clave de servicio para solicitudes normales de usuarios; las rutas multiempresa deben conservar el JWT del usuario para que RLS autorice cada operación.
+- No confiar en el tenant enviado por el modelo o por el navegador. El tenant debe derivarse de la sesión/sala validada y de su vinculación de servidor.
+- No crear ni confirmar citas sin disponibilidad consultada y confirmación explícita del usuario final.
+- No anunciar una notificación enviada hasta que el worker confirme la entrega.
+- No afirmar que una llamada se ha registrado o que una acción se ha completado si la API no devuelve confirmación.
+- No desplegar agentes, comprar números, activar servicios facturables o habilitar pagos sin aprobación explícita.
+- Mantener la demo claramente separada de datos reales.
+
+## Definición de «listo para piloto»
+
+Un piloto controlado solo puede comenzar cuando se cumplan todos estos puntos:
+
+- API HTTPS desplegada y healthcheck de readiness correcto.
+- Persistencia y backups verificados; procedimiento de restauración probado.
+- Auth y correo verificados en producción/staging.
+- Pruebas RLS multiusuario superadas.
+- Agent Builder conectado con contexto por tenant y herramientas autenticadas.
+- Una llamada de prueba completa crea el evento correcto y el resumen final sin duplicados.
+- Las acciones de cita y solicitud requieren consentimiento/confirmación y son idempotentes.
+- Logs y telemetría no almacenan tokens, secretos ni contenido personal innecesario.
+- Límites de uso y procedimiento de parada/rollback documentados.
+
+El piloto debe ser de alcance limitado, con supervisión humana y sin prometer disponibilidad telefónica permanente.
+
+## Criterio de lanzamiento comercial
+
+No cobrar hasta tener medición fiable de consumo, límites por plan, checkout, cancelación, facturación, política de privacidad/retención, soporte y pruebas de carga/recuperación. Los precios que aparecen en la landing son hipótesis comerciales, no contratos ni funcionalidades de facturación activas.
