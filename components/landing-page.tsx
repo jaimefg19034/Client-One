@@ -261,6 +261,20 @@ export default function LandingPage() {
             </article></Reveal>
           </div>
           <p className="pricing-usage"><strong>Precios todavía provisionales:</strong> los importes visibles son una hipótesis de lanzamiento, no tarifas definitivas. Antes de activar la contratación calcularemos los costes reales de IA, voz, telefonía, infraestructura, soporte y pagos para fijar cuotas sostenibles. Las llamadas, minutos de voz y servicios de terceros no están incluidos; su coste dependerá del proveedor y del uso real. No ofrecemos minutos ilimitados ni cargos sorpresa.</p>
+          <div className="pricing-boundaries">
+            <div className="pricing-boundaries-heading"><span className="section-kicker">QUÉ PAGAS Y QUÉ NO</span><h3>Una cuota clara.<br/><em>Los consumos, por separado.</em></h3><p>La suscripción propuesta cubre el acceso al software según el plan. Los servicios externos y los costes variables se identificarán antes de cualquier contratación.</p></div>
+            <div className="pricing-boundaries-table" role="table" aria-label="Alcance de la suscripción y costes externos">
+              <div className="pricing-boundaries-row pricing-boundaries-head" role="row"><span role="columnheader">Concepto</span><span role="columnheader">Tratamiento previsto</span></div>
+              <div className="pricing-boundaries-row" role="row"><span role="cell">Acceso al espacio Client One</span><b role="cell">Incluido según plan</b></div>
+              <div className="pricing-boundaries-row" role="row"><span role="cell">Configuración del perfil, servicios y reglas</span><b role="cell">Incluida según alcance del plan</b></div>
+              <div className="pricing-boundaries-row" role="row"><span role="cell">Minutos de voz y llamadas telefónicas</span><b role="cell">Consumo externo aparte</b></div>
+              <div className="pricing-boundaries-row" role="row"><span role="cell">Número de teléfono y proveedor SIP</span><b role="cell">Servicio externo aparte</b></div>
+              <div className="pricing-boundaries-row" role="row"><span role="cell">Modelos de IA, voz y transcripción</span><b role="cell">Coste según proveedor y uso</b></div>
+              <div className="pricing-boundaries-row" role="row"><span role="cell">Integraciones con calendarios u otras apps</span><b role="cell">Sujetas a disponibilidad y configuración</b></div>
+              <div className="pricing-boundaries-row" role="row"><span role="cell">Implantación o soporte especializado</span><b role="cell">Condiciones por definir antes del lanzamiento</b></div>
+            </div>
+            <p className="pricing-boundaries-note">No se activará una suscripción ni se cobrará ningún servicio desde esta página. El desglose comercial definitivo se publicará antes de abrir la contratación.</p>
+          </div>
           <div className="fit-panel">
             <div className="fit-heading"><span className="section-kicker">¿ES PARA TU EMPRESA?</span><h3>La mejor solución<br/><em>también sabe decir cuándo no encaja.</em></h3><p>Client One está pensado para procesos repetibles y reglas claras. No todas las empresas necesitan automatizar su recepción.</p></div>
             <div className="fit-columns">
@@ -289,6 +303,9 @@ export default function LandingPage() {
             <details><summary>¿Cómo sé si me compensa económicamente?</summary><p>Depende de cuántas llamadas recibes, cuántas se pierden o interrumpen el trabajo, cuánto tiempo dedica el equipo a registrar información y qué coste tiene cada minuto de voz. Antes de contratar conviene comparar el coste total del servicio con el tiempo y las oportunidades que realmente recuperas; no publicamos porcentajes de ahorro sin datos medidos.</p></details>
             <details><summary>¿Client One sustituye a mi equipo?</summary><p>No. Está planteado para asumir tareas repetitivas de primera atención y organizar información. El equipo conserva el criterio, las decisiones excepcionales y la relación humana cuando el caso lo requiere.</p></details>
             <details><summary>¿Puedo cancelar la suscripción?</summary><p>La modalidad comercial y las condiciones de cancelación se mostrarán antes de activar cualquier suscripción. En esta fase la web presenta precios de lanzamiento y todavía no procesa pagos.</p></details>
+            <details><summary>¿Hay costes adicionales además de la cuota?</summary><p>El uso de telefonía, números, minutos, modelos de voz e IA y determinados servicios externos puede generar costes variables. Antes de contratar se indicará qué proveedor se utiliza, cómo se mide el consumo y quién factura cada concepto. No activaremos cargos sin informar de sus condiciones.</p></details>
+            <details><summary>¿Puedo utilizar un número español que ya tengo?</summary><p>La posibilidad depende de tu operador, de la portabilidad o desvío disponibles y de la compatibilidad técnica del proveedor de telefonía. No damos por hecho que cualquier número pueda conectarse: se comprobará antes de configurar el servicio.</p></details>
+            <details><summary>¿Qué ocurre con mis datos si dejo de utilizar Client One?</summary><p>La política definitiva de exportación, conservación y eliminación se publicará antes del lanzamiento comercial. No queremos prometer una modalidad de exportación o un plazo de borrado que todavía no esté implementado y documentado.</p></details>
             <details><summary>¿Está disponible para contratar y usar en producción?</summary><p>Todavía no. Client One está en desarrollo: no hay checkout, alta comercial autoservicio, número telefónico ni activación de llamadas en producción. Estamos construyendo y probando esos componentes antes de ofrecer el servicio. No queremos vender una función que aún no esté operativa.</p></details>
           </div>
         </div>
