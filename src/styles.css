@@ -668,3 +668,10 @@ button{touch-action:manipulation}
 .appointment-reschedule-dismiss{border-color:#344256;background:#17212e;color:#aab8ca}
 .appointment-reschedule-error{flex-basis:100%;color:#f0a2a2;font-size:9px}
 @media(max-width:600px){.appointment-reschedule-form{margin:0 0 12px;padding:10px}.appointment-reschedule-form label{min-width:100%;flex-basis:100%}.appointment-reschedule-actions{width:100%}.appointment-reschedule-actions button{flex:1}.appointment-reschedule{height:28px;min-width:28px;padding:0 6px}}
+
+/* Privacy action on contact records */
+.contact-anonymize-button{display:inline-flex;align-items:center;justify-content:center;min-height:28px;padding:5px 8px;border:1px solid #55434a;border-radius:7px;background:#241c24;color:#d9a8ad;font-size:8px;white-space:nowrap;transition:background .16s,border-color .16s,color .16s}
+.contact-anonymize-button:hover:not(:disabled){background:#35232b;border-color:#80515c;color:#ffd2d5}
+.contact-anonymize-button:focus-visible{outline:2px solid #9bc8ff;outline-offset:2px}
+.contact-anonymize-button:disabled{opacity:.55;cursor:default;border-color:#344256;background:#17212e;color:#aab8ca}
+@media(max-width:600px){.contact-card-foot{gap:8px;flex-wrap:wrap}.contact-anonymize-button{min-height:30px}}
