@@ -79,6 +79,6 @@ La pantalla Automatizaciones → Actividad reciente consulta los últimos 50 eve
 - Filtra por pendiente, procesando, entregado o fallido.
 - El botón de actualización vuelve a solicitar el estado actual al backend.
 - CSV exporta únicamente los resultados visibles tras aplicar los filtros, con UTF-8 BOM y separador punto y coma para facilitar su apertura en hojas de cálculo configuradas en español.
-- Los valores se entrecomillan, se escapan las comillas y se neutralizan prefijos de fórmulas (=, +, -, @ y tabuladores) para reducir el riesgo de CSV formula injection.
+- Los valores se entrecomillan y se escapan las comillas. También se neutralizan marcadores de fórmula (`=`, `+`, `-`, `@`) aunque estén precedidos por espacios o caracteres de control, para reducir el riesgo de CSV formula injection al abrir el archivo en una hoja de cálculo.
 
 El CSV es una exportación operativa de la ventana visible, no un archivo de auditoría completo ni un mecanismo de reintento. Los eventos fallidos no se reenvían desde la interfaz; cualquier política de replay debe permanecer en el worker y conservar idempotencia.
