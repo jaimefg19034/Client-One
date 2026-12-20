@@ -925,12 +925,14 @@ function Team({connected,resources,canManage,currentRole,config,onNotify,onCreat
   const [membersError,setMembersError]=useState('');
   const [memberBusy,setMemberBusy]=useState('');
   const [memberQuery,setMemberQuery]=useState('');
+  const memberLoadSequence=useRef(0);
   const loadMembers=useCallback(async()=>{
+    const sequence=++memberLoadSequence.current;
     if(!connected||!canManage){setMembers([]);setMembersError('');setMembersLoading(false);return;}
     setMembersLoading(true);setMembersError('');
-    try{const result=await api<{items:RecordItem[]}>(config,orgPath(config.tenantId,'/members'));setMembers(rows(result));}
-    catch(error){setMembersError(error instanceof Error?error.message:'No se pudo cargar el equipo.');}
-    finally{setMembersLoading(false);}
+    try{const result=await api<{items:RecordItem[]}>(config,orgPath(config.tenantId,'/members'));if(sequence===memberLoadSequence.current)setMembers(rows(result));}
+    catch(error){if(sequence===memberLoadSequence.current)setMembersError(error instanceof Error?error.message:'No se pudo cargar el equipo.');}
+    finally{if(sequence===memberLoadSequence.current)setMembersLoading(false);}
   },[connected,canManage,config.baseUrl,config.token,config.tenantId]);
   useEffect(()=>{void loadMembers();},[loadMembers]);
   const changeRole=async(member:RecordItem,role:string)=>{
