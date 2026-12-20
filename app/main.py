@@ -353,6 +353,11 @@ class OrganizationCreateV2(BaseModel):
         return value
 
 
+class MembershipRoleUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    role: Literal["owner", "admin", "operator", "viewer"]
+
+
 class AgentBuilderCallReport(BaseModel):
     """Authenticated end-of-call payload sent by LiveKit Agent Builder."""
     model_config = ConfigDict(extra="forbid")
@@ -1844,6 +1849,95 @@ def _supabase_error(exc: SupabaseAuthError) -> HTTPException:
     elif code == 403:
         message = "insufficient permissions"
     return HTTPException(status_code=code, detail=message)
+
+
+@app.get("/api/v2/organizations/{tenant_id}/members", tags=["supabase-members"])
+async def supabase_list_members(
+    tenant_id: str, request: Request,
+    access: dict[str, Any] = Depends(supabase_tenant_access),
+) -> dict[str, Any]:
+    if access["membership"]["role"] not in {"owner", "admin"}:
+        raise HTTPException(status_code=403, detail="insufficient permissions")
+    try:
+        items = await _supabase_gateway(request).rest_select(
+            access["token"], "memberships",
+            {
+                "select": "user_id,tenant_id,role,created_at",
+                "tenant_id": "eq." + tenant_id,
+                "order": "created_at.asc,user_id.asc",
+            },
+        )
+    except SupabaseAuthError as exc:
+        raise _supabase_error(exc) from exc
+    return {"items": items, "count": len(items)}
+
+
+@app.patch("/api/v2/organizations/{tenant_id}/members/{member_user_id}", tags=["supabase-members"])
+async def supabase_update_member_role(
+    tenant_id: str, member_user_id: UUID, payload: MembershipRoleUpdate,
+    request: Request,
+    access: dict[str, Any] = Depends(supabase_tenant_access),
+) -> dict[str, Any]:
+    actor_role = access["membership"]["role"]
+    if actor_role not in {"owner", "admin"}:
+        raise HTTPException(status_code=403, detail="insufficient permissions")
+    if str(member_user_id) == str(access["user"]["id"]):
+        raise HTTPException(status_code=409, detail="you cannot change your own membership")
+    if payload.role == "owner" and actor_role != "owner":
+        raise HTTPException(status_code=403, detail="only an owner can assign the owner role")
+    gateway = _supabase_gateway(request)
+    try:
+        existing = await gateway.rest_select(
+            access["token"], "memberships",
+            {"select": "user_id,role", "tenant_id": "eq." + tenant_id,
+             "user_id": "eq." + str(member_user_id), "limit": "1"},
+        )
+        if not existing:
+            raise HTTPException(status_code=404, detail="member not found")
+        if existing[0]["role"] == "owner" and actor_role != "owner":
+            raise HTTPException(status_code=403, detail="only an owner can change another owner's role")
+        updated = await gateway.rest_update(
+            access["token"], "memberships",
+            {"tenant_id": "eq." + tenant_id, "user_id": "eq." + str(member_user_id)},
+            {"role": payload.role},
+        )
+    except SupabaseAuthError as exc:
+        raise _supabase_error(exc) from exc
+    if not updated:
+        raise HTTPException(status_code=404, detail="member not found")
+    return {"member": updated[0]}
+
+
+@app.delete("/api/v2/organizations/{tenant_id}/members/{member_user_id}", tags=["supabase-members"])
+async def supabase_remove_member(
+    tenant_id: str, member_user_id: UUID, request: Request,
+    access: dict[str, Any] = Depends(supabase_tenant_access),
+) -> dict[str, Any]:
+    actor_role = access["membership"]["role"]
+    if actor_role not in {"owner", "admin"}:
+        raise HTTPException(status_code=403, detail="insufficient permissions")
+    if str(member_user_id) == str(access["user"]["id"]):
+        raise HTTPException(status_code=409, detail="you cannot remove your own membership")
+    gateway = _supabase_gateway(request)
+    try:
+        existing = await gateway.rest_select(
+            access["token"], "memberships",
+            {"select": "user_id,role", "tenant_id": "eq." + tenant_id,
+             "user_id": "eq." + str(member_user_id), "limit": "1"},
+        )
+        if not existing:
+            raise HTTPException(status_code=404, detail="member not found")
+        if existing[0]["role"] == "owner" and actor_role != "owner":
+            raise HTTPException(status_code=403, detail="only an owner can remove another owner")
+        removed = await gateway.rest_delete(
+            access["token"], "memberships",
+            {"tenant_id": "eq." + tenant_id, "user_id": "eq." + str(member_user_id)},
+        )
+    except SupabaseAuthError as exc:
+        raise _supabase_error(exc) from exc
+    if not removed:
+        raise HTTPException(status_code=404, detail="member not found")
+    return {"removed": True, "user_id": str(member_user_id)}
 
 
 @app.get("/api/v2/organizations/{tenant_id}/profile", tags=["supabase-business"])
