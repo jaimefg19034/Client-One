@@ -19,6 +19,7 @@ def test_readiness_confirms_database_connection():
         "database": "connected",
         "database_provider": "local",
         "legacy_storage": "connected",
+        "public_signup_enabled": False,
     }
 
 
