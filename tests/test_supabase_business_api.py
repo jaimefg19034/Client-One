@@ -77,6 +77,8 @@ class FakeSupabaseBusiness:
 
     async def rest_select(self, token, table, params):
         self.calls.append(("select", table, params))
+        if table == "memberships":
+            return [{"user_id": "00000000-0000-4000-8000-000000000123", "tenant_id": "tenant-1", "role": "viewer", "created_at": "2026-12-20T10:00:00+00:00"}]
         if table == "business_profiles":
             return [{"tenant_id": "tenant-1", "assistant_name": "Alex", "timezone": "Europe/Madrid"}]
         if table == "contacts":
@@ -103,11 +105,11 @@ class FakeSupabaseBusiness:
 
     async def rest_delete(self, token, table, params):
         self.calls.append(("delete", table, params))
-        return [{"exception_date": params.get("exception_date", "eq.2026-12-25")[3:]}]
+        return [{"user_id": params.get("user_id", "eq.member")[3:]}] if table == "memberships" else [{"exception_date": params.get("exception_date", "eq.2026-12-25")[3:]}]
 
     async def rest_update(self, token, table, params, values):
         self.calls.append(("update", table, params, values))
-        return [{"id": params.get("id", "tenant-1"), **values}]
+        return [{"id": params.get("id", "tenant-1"), "user_id": params.get("user_id", "eq.member"), **values}]
 
     async def create_service_request(self, token, **kwargs):
         self.calls.append(("create_request", kwargs))
@@ -161,6 +163,45 @@ def setup_client(monkeypatch, tmp_path, role="owner"):
     client.app.state.supabase = fake
     return client, fake
 
+
+
+def test_supabase_member_management_is_tenant_scoped_and_admin_only(monkeypatch, tmp_path):
+    client, fake = setup_client(monkeypatch, tmp_path)
+    member_id = "00000000-0000-4000-8000-000000000123"
+    try:
+        headers = {"Authorization": "Bearer access"}
+        response = client.get("/api/v2/organizations/tenant-1/members", headers=headers)
+        assert response.status_code == 200
+        assert response.json()["items"][0]["user_id"] == member_id
+        assert any(call[0] == "select" and call[1] == "memberships" and call[2]["tenant_id"] == "eq.tenant-1" for call in fake.calls)
+
+        changed = client.patch(
+            f"/api/v2/organizations/tenant-1/members/{member_id}",
+            headers=headers, json={"role": "operator"},
+        )
+        assert changed.status_code == 200
+        assert any(call[0] == "update" and call[1] == "memberships" and call[3] == {"role": "operator"} for call in fake.calls)
+
+        removed = client.delete(f"/api/v2/organizations/tenant-1/members/{member_id}", headers=headers)
+        assert removed.status_code == 200 and removed.json()["removed"] is True
+    finally:
+        client.__exit__(None, None, None)
+
+
+def test_supabase_member_management_rejects_non_admin_and_self_changes(monkeypatch, tmp_path):
+    client, fake = setup_client(monkeypatch, tmp_path, role="operator")
+    member_id = "00000000-0000-4000-8000-000000000123"
+    try:
+        headers = {"Authorization": "Bearer access"}
+        response = client.get("/api/v2/organizations/tenant-1/members", headers=headers)
+        assert response.status_code == 403
+        self_change = client.patch(
+            "/api/v2/organizations/tenant-1/members/00000000-0000-4000-8000-000000000001",
+            headers=headers, json={"role": "viewer"},
+        )
+        assert self_change.status_code == 403
+    finally:
+        client.__exit__(None, None, None)
 
 def test_supabase_business_read_routes_are_tenant_scoped(monkeypatch, tmp_path):
     client, fake = setup_client(monkeypatch, tmp_path)
