@@ -173,6 +173,7 @@ def test_supabase_member_management_is_tenant_scoped_and_admin_only(monkeypatch,
         response = client.get("/api/v2/organizations/tenant-1/members", headers=headers)
         assert response.status_code == 200
         assert response.json()["items"][0]["user_id"] == member_id
+        assert response.json()["items"][0]["is_current_user"] is False
         assert any(call[0] == "select" and call[1] == "memberships" and call[2]["tenant_id"] == "eq.tenant-1" for call in fake.calls)
 
         changed = client.patch(
