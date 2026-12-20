@@ -195,6 +195,47 @@ def test_concurrent_user_verification_is_coalesced():
     assert all(user["id"] == "user-1" for user in users)
 
 
+def test_cancelled_user_waiter_does_not_cancel_shared_verification():
+    async def run():
+        gateway = SupabaseGateway(
+            SupabaseSettings("https://example.supabase.co", "sb_publishable_" + "x" * 30),
+            httpx.AsyncClient(transport=httpx.MockTransport(
+                lambda request: httpx.Response(200, json={})
+            )),
+        )
+        started = asyncio.Event()
+        release = asyncio.Event()
+        calls = {"count": 0}
+
+        async def delayed_load(_token):
+            calls["count"] += 1
+            started.set()
+            await release.wait()
+            return {"id": "user-1", "email": "person@example.com"}
+
+        gateway._load_user = delayed_load
+        first = asyncio.create_task(gateway.get_user("shared-token"))
+        await started.wait()
+        first.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await first
+
+        # The cancelled waiter must not cancel the shared provider request.
+        key = __import__("hashlib").sha256(b"shared-token").hexdigest()
+        shared = gateway._user_inflight[key]
+        assert not shared.cancelled()
+        release.set()
+        assert await gateway.get_user("shared-token") == {
+            "id": "user-1", "email": "person@example.com"
+        }
+        await asyncio.sleep(0)
+        assert key not in gateway._user_inflight
+        assert calls["count"] == 1
+        await gateway._client.aclose()
+
+    asyncio.run(run())
+
+
 def test_email_validator_rejects_bad_addresses():
     from app.supabase_gateway import valid_email
 
