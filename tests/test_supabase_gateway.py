@@ -236,6 +236,49 @@ def test_cancelled_user_waiter_does_not_cancel_shared_verification():
     asyncio.run(run())
 
 
+
+def test_membership_mutations_forward_user_jwt_through_allowlisted_rest_methods():
+    seen = []
+
+    def handler(request):
+        seen.append({
+            "method": request.method,
+            "path": request.url.path,
+            "authorization": request.headers.get("authorization"),
+            "apikey": request.headers.get("apikey"),
+            "body": request.read().decode(),
+        })
+        return httpx.Response(200, json=[{"user_id": "member-1", "role": "operator"}])
+
+    async def run():
+        client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+        gateway = SupabaseGateway(
+            SupabaseSettings("https://example.supabase.co", "sb_publishable_" + "x" * 30),
+            client,
+        )
+        try:
+            updated = await gateway.rest_update(
+                "member-jwt", "memberships",
+                {"tenant_id": "eq.tenant-1", "user_id": "eq.member-1"},
+                {"role": "operator"},
+            )
+            removed = await gateway.rest_delete(
+                "member-jwt", "memberships",
+                {"tenant_id": "eq.tenant-1", "user_id": "eq.member-1"},
+            )
+            return updated, removed
+        finally:
+            await client.aclose()
+
+    updated, removed = asyncio.run(run())
+    assert updated[0]["role"] == "operator"
+    assert removed[0]["user_id"] == "member-1"
+    assert [item["method"] for item in seen] == ["PATCH", "DELETE"]
+    assert all(item["path"] == "/rest/v1/memberships" for item in seen)
+    assert all(item["authorization"] == "Bearer member-jwt" for item in seen)
+    assert all(item["apikey"].startswith("sb_publishable_") for item in seen)
+    assert '"role":"operator"' in seen[0]["body"]
+
 def test_email_validator_rejects_bad_addresses():
     from app.supabase_gateway import valid_email
 
