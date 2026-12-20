@@ -76,6 +76,14 @@ class SupabaseGateway:
         self._membership_cache: dict[str, tuple[float, dict[str, Any]]] = {}
         self._membership_inflight: dict[str, asyncio.Task[dict[str, Any]]] = {}
 
+    @staticmethod
+    def _discard_inflight(
+        tasks: dict[str, asyncio.Task[Any]], key: str, completed: asyncio.Task[Any]
+    ) -> None:
+        """Remove a completed shared task without deleting a newer replacement."""
+        if tasks.get(key) is completed:
+            tasks.pop(key, None)
+
     async def close(self) -> None:
         if self._owns_client:
             await self._client.aclose()
@@ -256,8 +264,13 @@ class SupabaseGateway:
         if task is None:
             task = asyncio.create_task(self._load_user(access_token))
             self._user_inflight[key] = task
+            task.add_done_callback(
+                lambda completed: self._discard_inflight(self._user_inflight, key, completed)
+            )
         try:
-            user = await task
+            # A disconnected HTTP request must not cancel verification shared by
+            # other requests using the same bearer token.
+            user = await asyncio.shield(task)
             self._user_cache[key] = (time.monotonic() + 5.0, dict(user))
             if len(self._user_cache) > 1024:
                 self._user_cache.clear()
@@ -479,8 +492,13 @@ class SupabaseGateway:
         if task is None:
             task = asyncio.create_task(self._load_membership(access_token, user_id, tenant_id))
             self._membership_inflight[key] = task
+            task.add_done_callback(
+                lambda completed: self._discard_inflight(self._membership_inflight, key, completed)
+            )
         try:
-            membership = await task
+            # Keep the shared membership read alive if one dashboard request is
+            # cancelled while another request is still awaiting the same result.
+            membership = await asyncio.shield(task)
             self._membership_cache[key] = (time.monotonic() + 5.0, dict(membership))
             if len(self._membership_cache) > 1024:
                 self._membership_cache.clear()
