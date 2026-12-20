@@ -652,3 +652,19 @@ button{touch-action:manipulation}
 @media(max-width:720px){.member-role-summary{gap:5px}.member-role-summary span{padding:5px 7px;font-size:8px}.member-search{min-height:36px}}
 
 .member-role small{font-size:9px;line-height:1.45;color:var(--muted)}@media(max-width:720px){.member-role small{font-size:8px}}
+
+/* Appointment rescheduling */
+.appointment-item{border-top:1px solid #202c3b}
+.appointment-item>.appointment-row{border-top:0}
+.appointment-reschedule{height:30px;min-width:30px;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:0 8px;flex:none;border:1px solid #2d4664;border-radius:7px;background:#142236;color:#a8c9f0;font-size:9px;transition:background .16s,border-color .16s,color .16s}
+.appointment-reschedule:hover{background:#1b3049;border-color:#5279a7;color:#e0edff}
+.appointment-reschedule:focus-visible,.appointment-reschedule-save:focus-visible,.appointment-reschedule-dismiss:focus-visible{outline:2px solid #9bc8ff;outline-offset:2px}
+.appointment-reschedule-form{display:flex;align-items:end;gap:10px;flex-wrap:wrap;margin:0 0 12px 81px;padding:12px;border:1px solid #2b3e55;border-radius:9px;background:#0d1724}
+.appointment-reschedule-form label{display:grid;gap:6px;min-width:210px;flex:1}
+.appointment-reschedule-form label span{font-size:8px;color:#91a4bc;letter-spacing:.7px;text-transform:uppercase}
+.appointment-reschedule-form input{height:34px;min-width:0;width:100%;padding:0 9px;border:1px solid #31465f;border-radius:7px;background:#09121d;color:#e0eaf7;color-scheme:dark;font:inherit;font-size:10px}
+.appointment-reschedule-actions{display:flex;align-items:center;gap:7px}
+.appointment-reschedule-save,.appointment-reschedule-dismiss{height:34px;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:0 10px;border:1px solid #35577a;border-radius:7px;background:#1a3551;color:#c5ddfa;font-size:9px}
+.appointment-reschedule-dismiss{border-color:#344256;background:#17212e;color:#aab8ca}
+.appointment-reschedule-error{flex-basis:100%;color:#f0a2a2;font-size:9px}
+@media(max-width:600px){.appointment-reschedule-form{margin:0 0 12px;padding:10px}.appointment-reschedule-form label{min-width:100%;flex-basis:100%}.appointment-reschedule-actions{width:100%}.appointment-reschedule-actions button{flex:1}.appointment-reschedule{height:28px;min-width:28px;padding:0 6px}}
