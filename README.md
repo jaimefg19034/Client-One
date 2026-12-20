@@ -74,15 +74,36 @@ El backend FastAPI mantiene los datos multiempresa, permisos por rol, catálogo 
 - `docs/cancellation-and-billing.md`
 - `docs/supabase.md`
 
-## Límites actuales
+## Estado funcional actual
 
-- No hay checkout, suscripciones ni confirmación de pago implementados. La política de cancelación autoservicio y la prueba gratuita prevista de 14 días están documentadas y visibles en la landing/configuración, pero todavía no están activas.
-- El gráfico de llamadas del centro de mando se calcula con los registros reales de la semana actual. El indicador de atención automatizada permanece sin calcular hasta disponer de eventos y métricas de resultado fiables.
-- La agenda muestra las citas devueltas por API; la cuadrícula semanal es una navegación visual inicial, no una vista de calendario por horas.
-- La vista de llamadas no reproduce audio ni muestra transcripciones; la API expone metadatos y resúmenes.
-- Administración de miembros, horarios individuales, ausencias, roles detallados y canales telefónicos aún requieren endpoints y pantallas adicionales.
-- La pantalla de recepcionista edita el perfil de empresa; no modifica directamente el agente de LiveKit Cloud.
-- El modo demostración del dashboard usa datos ficticios y no representa información real.
+| Área | Estado |
+|---|---|
+| Landing, navegación y acceso responsive | Implementado; publicación estática en GitHub Pages |
+| Alta, inicio de sesión, refresh de sesión y recuperación | Flujos frontend y API v2 implementados; requieren API pública, Supabase Auth y correo/redirects configurados |
+| Organizaciones y aislamiento multiempresa | Esquema Supabase, RLS y operaciones v2 implementadas; pendiente recorrido E2E con dos usuarios y dos empresas |
+| Equipo y permisos | Listado, cambio de roles y eliminación con restricciones owner/admin; invitaciones por correo aún no habilitadas |
+| Contactos, llamadas y solicitudes | API v2 y vistas conectadas; dependen de API/Supabase operativos |
+| Catálogo, recursos y elegibilidad | API y gestión de recursos implementadas; comprobar el recorrido real con datos de staging |
+| Agenda | Disponibilidad, asignación de recursos, creación y gestión de citas implementadas en backend; la interfaz de calendario sigue siendo una vista inicial |
+| Automatizaciones | Outbox, firma HMAC, reintentos y worker disponibles; no hay destinos externos activados por defecto |
+| Recepcionista y configuración de empresa | Perfil y reglas editables desde el dashboard; no actualiza por sí solo el agente remoto de LiveKit |
+| LiveKit | Sesiones, validación de webhooks y herramientas de servidor preparadas; falta despliegue público, configuración HTTP de Builder y prueba E2E |
+| Facturación | Sin checkout ni suscripciones. Los precios son orientativos y la prueba de 14 días es una política prevista, no activa |
+
+## Límites y condiciones antes de producción
+
+- **La web publicada no es el backend.** GitHub Pages sirve la exportación estática; FastAPI necesita alojamiento HTTPS independiente.
+- El backend conserva rutas legacy que utilizan SQLite. Aunque las rutas v2 principales usan Supabase, no debe eliminarse el volumen persistente ni escalarse horizontalmente hasta completar la migración y validar concurrencia.
+- El alta pública debe permanecer desactivada hasta configurar SMTP, URLs de confirmación y recuperación, límites antiabuso y una prueba real del flujo completo.
+- Las políticas RLS y las migraciones están aplicadas, pero todavía falta una prueba de autorización con identidades reales de dos organizaciones distintas.
+- El equipo no ofrece invitaciones por email todavía. La lista muestra identificadores de usuario porque no existe aún un directorio compartido seguro de datos personales.
+- La agenda dispone de lógica backend para disponibilidad y asignación; la cuadrícula semanal de la interfaz no equivale todavía a un calendario horario completo con edición visual de arrastrar y soltar.
+- La vista de llamadas muestra metadatos y resúmenes disponibles; no incluye reproducción de audio ni transcripción completa.
+- La pantalla de recepcionista edita el perfil operativo de la empresa. No modifica automáticamente la configuración alojada en LiveKit Cloud.
+- El agente no debe afirmar que ha creado solicitudes, enviado avisos o reservado citas hasta que las herramientas HTTP autenticadas estén conectadas y la API haya confirmado la operación.
+- No hay número telefónico, SIP trunk, agente desplegado ni pruebas de llamadas telefónicas reales.
+- No hay checkout, suscripciones, cobros ni cancelación autoservicio. La prueba gratuita de 14 días está documentada como política futura, no está activa.
+- El modo demostración utiliza datos ficticios y debe distinguirse siempre de los datos reales de una organización.
 
 ## Principios de producto
 
