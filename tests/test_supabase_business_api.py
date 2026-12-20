@@ -811,3 +811,40 @@ def test_supabase_livekit_session_uses_authenticated_tenant_and_only_returns_sco
         assert response.json()["session"]["token_expires_in"] == 600
     finally:
         client.__exit__(None, None, None)
+
+def test_supabase_appointment_reschedule_is_tenant_scoped_and_operator_managed(monkeypatch, tmp_path):
+    client, fake = setup_client(monkeypatch, tmp_path, role="operator")
+    try:
+        response = client.patch(
+            "/api/v2/organizations/tenant-1/appointments/appointment-1",
+            headers={"Authorization": "Bearer access"},
+            json={
+                "starts_at": "2030-01-02T11:00:00+01:00",
+                "ends_at": "2030-01-02T12:00:00+01:00",
+            },
+        )
+        assert response.status_code == 200
+        call = [item for item in fake.calls if item[0] == "reschedule_appointment"][-1]
+        assert call[1]["tenant_id"] == "tenant-1"
+        assert call[1]["appointment_id"] == "appointment-1"
+        assert call[1]["starts_at"].endswith("+01:00")
+        assert call[1]["ends_at"].endswith("+01:00")
+    finally:
+        client.__exit__(None, None, None)
+
+
+def test_supabase_viewer_cannot_reschedule_appointment(monkeypatch, tmp_path):
+    client, fake = setup_client(monkeypatch, tmp_path, role="viewer")
+    try:
+        response = client.patch(
+            "/api/v2/organizations/tenant-1/appointments/appointment-1",
+            headers={"Authorization": "Bearer access"},
+            json={
+                "starts_at": "2030-01-02T11:00:00+01:00",
+                "ends_at": "2030-01-02T12:00:00+01:00",
+            },
+        )
+        assert response.status_code == 403
+        assert not any(item[0] == "reschedule_appointment" for item in fake.calls)
+    finally:
+        client.__exit__(None, None, None)
