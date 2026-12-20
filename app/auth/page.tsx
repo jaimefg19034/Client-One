@@ -93,27 +93,50 @@ export default function AuthPage() {
     }
     const base = defaultApiUrl();
     setApiUrl(base);
-    const token = sessionStorage.getItem('co_token');
-    const refresh = sessionStorage.getItem('co_refresh');
-    if (!token || !base) { setBooting(false); return; }
+    const storedToken = sessionStorage.getItem('co_token');
+    const storedRefresh = sessionStorage.getItem('co_refresh');
+    if (!storedToken || !base) { setBooting(false); return; }
     let cancelled = false;
-    requestJson<any>(base, '/api/v2/me', undefined, token)
-      .then(data => {
-        if (cancelled) return;
-        const orgs = Array.isArray(data?.organizations) ? data.organizations : [];
-        setOrganizations(orgs);
-        setSession({ access_token: token, refresh_token: refresh || '' });
-        if (orgs.length === 1) chooseOrganization(orgs[0], token, base);
-        else setMode(orgs.length ? 'choose' : 'organization');
-      })
-      .catch(() => {
-        if (cancelled) return;
+    (async () => {
+      let token = storedToken;
+      let refresh = storedRefresh || '';
+      const expiresAt = Number(sessionStorage.getItem('co_expires_at') || 0);
+      // Refresh before the first protected request when expiry is near, or when
+      // an older session has no recorded expiry. Supabase rotates refresh tokens.
+      if (refresh && (!expiresAt || expiresAt <= Date.now() + 60_000)) {
+        const renewed = await requestJson<Session & { expires_in?: number }>(
+          base, '/api/v2/auth/refresh', { refresh_token: refresh },
+        );
+        if (!renewed?.access_token || !renewed?.refresh_token) {
+          throw new Error('La sesión ha caducado. Inicia sesión de nuevo.');
+        }
+        token = renewed.access_token;
+        refresh = renewed.refresh_token;
+        sessionStorage.setItem('co_token', token);
+        sessionStorage.setItem('co_refresh', refresh);
+        if (renewed.expires_in) sessionStorage.setItem('co_expires_at', String(Date.now() + renewed.expires_in * 1000));
+      }
+      const data = await requestJson<any>(base, '/api/v2/me', undefined, token);
+      if (cancelled) return;
+      const orgs = Array.isArray(data?.organizations) ? data.organizations : [];
+      setOrganizations(orgs);
+      setSession({ access_token: token, refresh_token: refresh });
+      if (orgs.length === 1) chooseOrganization(orgs[0], token, base);
+      else setMode(orgs.length ? 'choose' : 'organization');
+    })().catch(cause => {
+      if (cancelled) return;
+      const message = cause instanceof Error ? cause.message : '';
+      // Keep credentials during transient network/provider failures. Clear them
+      // only when the server explicitly reports an invalid/expired session.
+      if (/caducad|incorrect|expired|invalid.*auth|authentication required/i.test(message)) {
         sessionStorage.removeItem('co_token');
         sessionStorage.removeItem('co_refresh');
         sessionStorage.removeItem('co_expires_at');
         sessionStorage.removeItem('co_tenant');
-      })
-      .finally(() => { if (!cancelled) setBooting(false); });
+      } else {
+        setNotice('No hemos podido verificar tu sesión ahora mismo. Comprueba la conexión e inténtalo de nuevo; no hemos borrado tus credenciales.');
+      }
+    }).finally(() => { if (!cancelled) setBooting(false); });
     return () => { cancelled = true; };
   }, []);
 
