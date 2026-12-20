@@ -146,3 +146,8 @@ The Supabase-backed calendar supports full-day closure exceptions in `calendar_e
 ## Per-service technician eligibility
 
 Owners/admins can set the eligible technician set for each service from the service catalogue. The change is atomic: existing eligibility rows are replaced in one database transaction, and the database rejects inactive, non-technician or cross-tenant resource IDs. An empty selection means any active technician is eligible. If no eligibility rows exist, the scheduler preserves the same default behavior. The assignment engine still chooses the least-loaded eligible technician and prevents overlapping appointments.
+
+
+## Dashboard weekly agenda navigation
+
+The dashboard agenda presents the active appointments returned by the authenticated API for the selected Monday-to-Sunday week. Each day tile shows its appointment count and can be selected to filter the list to that date; selecting the active day again clears the filter. The “Toda la semana” control restores the full weekly list, and “Esta semana” returns to the current week after browsing another week. Previous/next week navigation clears the day filter so a selection from an earlier week cannot silently carry into a different date range. Cancelled and completed appointments are excluded from this operational view; the API remains the source of truth for appointment state and cancellation.
