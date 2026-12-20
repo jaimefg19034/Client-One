@@ -774,7 +774,7 @@ function Overview({calls,requests,activeRequests,todayCalls,pendingAppointments,
   const chartDays = Array.from({length:7},(_,index)=>{
     const date = new Date();
     date.setHours(0,0,0,0);
-    date.setDate(date.getDate()-6+index);
+    date.setDate(date.getDate()-((date.getDay()+6)%7)+index);
     const count = calls.filter(call=>{
       const value = getDate(call);
       if(!value)return false;
@@ -815,7 +815,7 @@ function Overview({calls,requests,activeRequests,todayCalls,pendingAppointments,
     <div className="overview-grid">
       <section className="panel performance-panel">
         <div className="panel-heading"><div><div className="panel-kicker">ACTIVIDAD</div><h3>Ritmo de llamadas</h3><p>Volumen de conversaciones durante la semana</p></div><span className="select-chip" aria-label="Periodo mostrado: esta semana">Esta semana</span></div>
-        <div className="chart-summary"><b>{chartTotal}</b><span><ArrowUpRight size={14}/> llamadas registradas</span><small>{connected?'últimos 7 días · registros cargados':'muestra ficticia · no son métricas reales'}</small></div>
+        <div className="chart-summary"><b>{chartTotal}</b><span><ArrowUpRight size={14}/> llamadas registradas</span><small>{connected?'esta semana · registros cargados':'muestra ficticia · no son métricas reales'}</small></div>
         <div className="chart-area"><div className="chart-y">{chartLabels.map((label,index)=><span key={index}>{label}</span>)}</div><div className="chart-main"><div className="chart-gridlines"><i/><i/><i/><i/><i/></div><svg viewBox="0 0 700 190" preserveAspectRatio="none" role="img" aria-label={'Llamadas registradas por día durante los últimos siete días. Total: '+chartTotal}><defs><linearGradient id="chartFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#5D9EFF" stopOpacity=".25"/><stop offset="100%" stopColor="#5D9EFF" stopOpacity="0"/></linearGradient></defs><path d={chartAreaPath} fill="url(#chartFill)"/><polyline points={chartPoints} fill="none" stroke="#78AFFF" strokeWidth="3" vectorEffect="non-scaling-stroke" strokeLinecap="round" strokeLinejoin="round"/>{chartDays.map((day,index)=><circle key={day.date.toISOString()} cx={Math.round(index*700/6)} cy={Math.round(165-(day.count/chartPeak)*135)} r="4" fill="#9fc6ff" stroke="#101a26" strokeWidth="2"/>)}</svg><div className="chart-x">{chartDays.map(day=><span key={day.date.toISOString()}>{new Intl.DateTimeFormat('es-ES',{weekday:'short'}).format(day.date).replace('.','').toUpperCase()}</span>)}</div></div></div>
       </section>
       <section className="panel assistant-panel">
