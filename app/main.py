@@ -1869,7 +1869,7 @@ async def supabase_list_members(
         )
     except SupabaseAuthError as exc:
         raise _supabase_error(exc) from exc
-    return {"items": items, "count": len(items)}
+    return {"items": [{**item, "is_current_user": str(item.get("user_id")) == str(access["user"]["id"])} for item in items], "count": len(items)}
 
 
 @app.patch("/api/v2/organizations/{tenant_id}/members/{member_user_id}", tags=["supabase-members"])
