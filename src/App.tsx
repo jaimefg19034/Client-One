@@ -669,7 +669,7 @@ function App() {
         {!connected && <div className="inline-note"><Sparkles size={15}/><span><b>Vista previa temporal.</b> Los datos son ficticios. Puedes probar altas y cambios; se mantienen solo en la memoria de esta sesión y desaparecen al recargar. Nada se envía al servidor.</span></div>}
         {error && <div className="alert-banner" role="alert"><AlertCircle size={17}/><span>{error}</span><button onClick={() => setModal('connect')}>Revisar conexión</button></div>}
         {loading && <div className="sync-line"><LoaderCircle size={14}/> Sincronizando datos con Client One API…</div>}
-        {page === 'overview' && <Overview calls={calls} requests={requests} activeRequests={activeRequests} todayCalls={todayCalls} pendingAppointments={pendingAppointments} companyName={companyName} connected={connected} canOperate={canOperate} onNavigate={changePage} onCreate={() => setModal('request')}/>}
+        {page === 'overview' && <Overview calls={calls} requests={requests} activeRequests={activeRequests} todayCalls={todayCalls} pendingAppointments={pendingAppointments} companyName={companyName} connected={connected} canOperate={canOperate} profile={profile} services={services} livekitStatus={livekitStatus} onNavigate={changePage} onCreate={() => setModal('request')}/>}
         {page === 'calls' && <Calls calls={calls} query={query} setQuery={setQuery} connected={connected}/>}
         {page === 'requests' && <Requests items={filteredRequests} filter={requestFilter} setFilter={setRequestFilter} query={query} setQuery={setQuery} canOperate={canOperate} onCreate={() => {setDraft({urgency:'normal'});setModal('request')}} onUpdate={updateRequest}/>}
         {page === 'calendar' && <Calendar appointments={appointments} exceptions={calendarExceptions} canManage={canManage} canOperate={canOperate} onAddClosure={addCalendarClosure} onRemoveClosure={removeCalendarClosure} onCreate={() => {const available=services.filter(item=>item.active!==false);if(!available.length){notify('Crea un servicio activo antes de programar una cita.','error');setPage('services');return;}setDraft({service_id:getId(available[0]),starts_at:'',notes:''});setModal('appointment')}} onCancel={async (item) => {
@@ -769,10 +769,26 @@ function SearchBox({value,onChange,placeholder='Buscar…'}:{value:string;onChan
 function Empty({icon:Icon,title,description,action}:{icon:any;title:string;description:string;action?:any}) {
   return <div className="empty-state"><div className="empty-icon"><Icon size={22}/></div><b>{title}</b><p>{description}</p>{action}</div>;
 }
-function Overview({calls,requests,activeRequests,todayCalls,pendingAppointments,companyName,connected,canOperate,onNavigate,onCreate}:{calls:RecordItem[];requests:RecordItem[];activeRequests:number;todayCalls:number;pendingAppointments:number;companyName:string;connected:boolean;canOperate:boolean;onNavigate:(p:Page)=>void;onCreate:()=>void}) {
+function Overview({calls,requests,activeRequests,todayCalls,pendingAppointments,companyName,connected,canOperate,profile,services,livekitStatus,onNavigate,onCreate}:{calls:RecordItem[];requests:RecordItem[];activeRequests:number;todayCalls:number;pendingAppointments:number;companyName:string;connected:boolean;canOperate:boolean;profile:RecordItem;services:RecordItem[];livekitStatus:RecordItem;onNavigate:(p:Page)=>void;onCreate:()=>void}) {
   const recent = [...calls].sort((a,b)=>new Date(getDate(b) || 0).getTime()-new Date(getDate(a)||0).getTime()).slice(0,4);
+  const hours = profile.opening_hours || {};
+  const hoursReady = weekdays.every(([day])=>Array.isArray(hours[day])) && weekdays.some(([day])=>hours[day].length>0);
+  const setupSteps = [
+    {label:'Completar el perfil de empresa',detail:'Añade sector y al menos un dato de contacto público.',done:Boolean(profile.sector && (profile.public_phone || profile.public_address || profile.public_email || profile.website || profile.service_area)),page:'settings' as Page},
+    {label:'Definir la identidad de recepción',detail:'Personaliza el nombre y las instrucciones del agente.',done:Boolean(profile.assistant_name && (profile.greeting || profile.special_instructions)),page:'assistant' as Page},
+    {label:'Configurar el horario semanal',detail:'Indica los días y tramos en los que atiende la empresa.',done:hoursReady,page:'assistant' as Page},
+    {label:'Añadir al menos un servicio',detail:'Define duración y tiempos de preparación para la agenda.',done:services.some(service=>service.active!==false),page:'services' as Page},
+    {label:'Verificar la conexión de voz',detail:'Sesión, herramientas y despliegue deben estar comprobados.',done:Boolean(livekitStatus.session_dispatch_ready && livekitStatus.builder_tools_ready_on_api && livekitStatus.builder_cloud_configuration_verified && livekitStatus.deployment_status==='deployed'),page:'assistant' as Page}
+  ];
+  const completedSteps = setupSteps.filter(step=>step.done).length;
   return <>
     <div className="welcome-strip"><div><div className="eyebrow">VISIÓN GENERAL <span className="live-tag"><i/> {connected?'DATOS EN DIRECTO':'ENTORNO DE PRUEBA'}</span></div><h1>{'Hola, ' + companyName + '.'}</h1><p>Esto es lo que está ocurriendo en tu operación hoy.</p></div><div className="welcome-date"><CalendarDays size={15}/>{new Intl.DateTimeFormat('es-ES',{weekday:'long',day:'numeric',month:'long'}).format(new Date())}</div></div>
+    {connected && <section className="panel setup-checklist" aria-labelledby="setup-checklist-title">
+      <div className="setup-checklist-header"><div><div className="panel-kicker">PUESTA EN MARCHA</div><h3 id="setup-checklist-title">Prepara tu espacio de trabajo</h3><p>Completa estos pasos para que la recepción pueda operar con información real de tu empresa.</p></div><div className="setup-progress"><b>{completedSteps}/5</b><span>pasos completados</span></div></div>
+      <div className="setup-progress-track" role="progressbar" aria-label="Progreso de configuración" aria-valuemin={0} aria-valuemax={5} aria-valuenow={completedSteps}><span style={{width:(completedSteps/5*100)+'%'}}/></div>
+      <div className="setup-step-list">{setupSteps.map((step,index)=><button type="button" className={'setup-step '+(step.done?'is-complete':'')} key={step.label} onClick={()=>onNavigate(step.page)}><span className="setup-step-state">{step.done?<CheckCircle2 size={17}/>:<span>{String(index+1).padStart(2,'0')}</span>}</span><span className="setup-step-copy"><b>{step.label}</b><small>{step.detail}</small></span><span className="setup-step-action">{step.done?'Revisar':'Configurar'} <ArrowUpRight size={13}/></span></button>)}</div>
+      {!setupSteps[4].done && <div className="setup-voice-note"><AlertCircle size={15}/><span>La configuración de empresa no activa por sí sola el teléfono. La conexión y el despliegue del agente se verifican por separado antes de habilitar llamadas reales.</span></div>}
+    </section>}
     <div className="metric-grid">
       <Metric label="Llamadas hoy" value={connected?todayCalls:calls.length} delta={connected?'Actividad registrada':'Muestra de prueba'} icon={Phone}/>
       <Metric label="Solicitudes abiertas" value={activeRequests} delta={connected?'Pendientes de gestión':'Datos ilustrativos'} icon={MessageSquareText} kind="violet"/>
