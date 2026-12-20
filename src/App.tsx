@@ -939,7 +939,9 @@ function Automations({connected,events,onRefresh}:{connected:boolean;events:Reco
     const columns=['id','event_type','status','attempts','created_at','last_error'];
     const cell=(value:unknown)=>{
       let text=String(value??'').replace(/[\r\n]+/g,' ').trim();
-      if(/^[=+\-@\t]/.test(text))text="'"+text;
+      // Spreadsheet apps may evaluate formulas after leading whitespace/control characters.
+      // Prefix an apostrophe when the first meaningful character is a formula marker.
+      if(/^[\s\u0000-\u001f]*[=+\-@]/.test(text))text="'"+text;
       return '"'+text.replace(/"/g,'""')+'"';
     };
     const csv=[columns.join(';'),...filteredEvents.map(event=>columns.map(column=>cell(event[column])).join(';'))].join('\r\n');
