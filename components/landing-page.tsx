@@ -259,6 +259,13 @@ export default function LandingPage() {
             </article></Reveal>
           </div>
           <p className="pricing-usage"><strong>Precios todavía provisionales:</strong> los importes visibles son una hipótesis de lanzamiento, no tarifas definitivas. Antes de activar la contratación calcularemos los costes reales de IA, voz, telefonía, infraestructura, soporte y pagos para fijar cuotas sostenibles. Las llamadas, minutos de voz y servicios de terceros no están incluidos; su coste dependerá del proveedor y del uso real. No ofrecemos minutos ilimitados ni cargos sorpresa.</p>
+          <div className="fit-panel">
+            <div className="fit-heading"><span className="section-kicker">¿ES PARA TU EMPRESA?</span><h3>La mejor solución<br/><em>también sabe decir cuándo no encaja.</em></h3><p>Client One está pensado para procesos repetibles y reglas claras. No todas las empresas necesitan automatizar su recepción.</p></div>
+            <div className="fit-columns">
+              <div><b><Check size={14}/> Puede encajar si…</b><ul><li>Recibes llamadas recurrentes con motivos relativamente previsibles.</li><li>Necesitas recoger datos y dejar solicitudes ordenadas.</li><li>Tu equipo pierde tiempo interrumpiendo tareas para responder o registrar contactos.</li><li>Puedes definir horarios, servicios, límites y cuándo debe intervenir una persona.</li></ul></div>
+              <div><b><ShieldCheck size={14}/> Conviene valorar otra opción si…</b><ul><li>Casi todas las conversaciones requieren negociación o criterio experto inmediato.</li><li>No existe una persona o equipo que pueda hacerse cargo de las excepciones.</li><li>No puedes mantener actualizados los horarios, precios o servicios que la IA consultaría.</li><li>Necesitas una integración crítica que todavía no está disponible o probada.</li></ul></div>
+            </div>
+          </div>
           <div className="contact-strip"><div><h3>¿No tienes claro qué plan encaja?</h3><p>Primero entendemos cómo trabaja tu empresa. Después definimos la configuración y el coste real.</p></div><a href="#preguntas" className="button-primary">Resolver dudas <ArrowRight size={14}/></a></div>
         </div>
       </section>
