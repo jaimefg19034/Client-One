@@ -312,7 +312,7 @@ class SupabaseGateway:
     async def rest_update(
         self, access_token: str, table: str, params: dict[str, str], values: dict[str, Any]
     ) -> list[dict[str, Any]]:
-        if table not in {"business_profiles", "contacts", "service_requests", "service_catalog", "appointments", "schedulable_resources"}:
+        if table not in {"business_profiles", "contacts", "service_requests", "service_catalog", "appointments", "schedulable_resources", "memberships"}:
             raise ValueError("unsupported Supabase update target")
         result = await self._request(
             "PATCH", "/rest/v1/" + table, access_token=access_token,
@@ -326,7 +326,7 @@ class SupabaseGateway:
     async def rest_delete(
         self, access_token: str, table: str, params: dict[str, str]
     ) -> list[dict[str, Any]]:
-        if table not in {"calendar_exceptions", "schedulable_resources"}:
+        if table not in {"calendar_exceptions", "schedulable_resources", "memberships"}:
             raise ValueError("unsupported Supabase delete target")
         result = await self._request(
             "DELETE", "/rest/v1/" + table, access_token=access_token,
