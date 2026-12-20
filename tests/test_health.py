@@ -37,6 +37,7 @@ def test_readiness_checks_configured_supabase_gateway():
         app.state.supabase = previous
     assert response.status_code == 200
     assert response.json()["database_provider"] == "supabase"
+    assert response.json()["public_signup_enabled"] is False
 
 
 def test_readiness_fails_when_supabase_is_unavailable():
