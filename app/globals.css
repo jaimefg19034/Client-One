@@ -511,3 +511,25 @@ img,svg,video,canvas{max-width:100%}
 .calculator-cta:hover{color:white}
 @media(max-width:850px){.workload-layout{grid-template-columns:1fr;gap:24px}.workload-intro .section-heading{margin-bottom:12px}.workload-disclaimer{margin-top:16px}}
 @media(max-width:600px){.workload-section{padding-top:58px;padding-bottom:60px}.workload-calculator{padding:17px;border-radius:13px}.calculator-fields{gap:12px}.calculator-fields label{font-size:9px}.calculator-fields input{height:41px;font-size:14px}.calculator-hourly{max-width:none}.calculator-result{gap:8px;padding:15px 0}.calculator-result small{font-size:6px;min-height:30px}.calculator-result strong{font-size:18px}.calculator-result strong span{font-size:9px}.calculator-footnote{font-size:8px}}
+
+
+/* Commercial clarity: plan-cost equivalence and measurable operational outcomes */
+.calculator-break-even{margin-top:16px;padding:15px 16px;border:1px solid #6bdce52b;border-radius:10px;background:linear-gradient(110deg,#0b1b22,#0b111a)}
+.break-even-heading>span{display:block;color:#a6e9ed;font-size:8px;font-weight:750;letter-spacing:1.2px}
+.break-even-heading>small{display:block;margin-top:5px;color:#8293a2;font-size:9px;line-height:1.5}
+.break-even-plans{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:13px}
+.break-even-plans>div{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:11px;border-top:1px solid #ffffff16}
+.break-even-plans span{color:#aab8c5;font-size:9px;line-height:1.4}
+.break-even-plans strong{flex:none;color:#8ceaf0;font-size:19px;font-variant-numeric:tabular-nums}
+.measurement-panel{margin-top:38px;padding:clamp(22px,4vw,38px);border:1px solid #ffffff1b;border-radius:18px;background:radial-gradient(ellipse at 92% 10%,#102631 0%,transparent 42%),#0a0d14}
+.measurement-heading h3{margin:17px 0 10px;font-size:clamp(25px,3.8vw,39px);line-height:1.08;letter-spacing:-1.7px;font-weight:600}
+.measurement-heading h3 em{font-style:normal;color:#7e8997}
+.measurement-heading>p{max-width:640px;margin:0;color:#929eaa;font-size:11px;line-height:1.8}
+.measurement-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-top:28px}
+.measurement-grid article{min-width:0;padding:16px 13px;border:1px solid #ffffff16;border-radius:10px;background:#ffffff05}
+.measurement-grid article>span{display:block;color:#65dce7;font-size:8px;letter-spacing:1px}
+.measurement-grid b{display:block;margin-top:12px;color:#e4e9ef;font-size:11px;font-weight:650}
+.measurement-grid p{margin:7px 0 0;color:#84909e;font-size:9px;line-height:1.65}
+.measurement-note{margin:17px 0 0;padding-top:14px;border-top:1px solid #ffffff13;color:#778594;font-size:9px;line-height:1.7}
+@media(max-width:850px){.measurement-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.measurement-grid article:last-child{grid-column:1/-1}}
+@media(max-width:600px){.calculator-break-even{padding:12px}.break-even-plans{gap:9px}.break-even-plans>div{align-items:flex-start;flex-direction:column;gap:5px}.break-even-plans strong{font-size:18px}.measurement-panel{margin-top:26px;padding:18px;border-radius:14px}.measurement-grid{grid-template-columns:1fr;gap:8px;margin-top:19px}.measurement-grid article,.measurement-grid article:last-child{grid-column:auto;display:grid;grid-template-columns:24px 1fr;gap:4px 9px;padding:12px}.measurement-grid article>span{grid-row:span 2}.measurement-grid b{margin:0}.measurement-grid p{margin:0}.measurement-heading>p,.measurement-note{font-size:9px}}
