@@ -91,7 +91,8 @@ function WorkloadCalculator() {
     </div>
   </section>;
 }
-\nexport default function LandingPage() {
+
+export default function LandingPage() {
   const [menuOpen, setMenuOpen] = useState(false);
   const reduce = useReducedMotion();
   useEffect(() => {
