@@ -550,3 +550,20 @@ img,svg,video,canvas{max-width:100%}
 .fit-columns>div:nth-child(2) li:before{background:#9299a8}
 @media(max-width:850px){.fit-panel{grid-template-columns:1fr;gap:20px}.fit-heading>p{max-width:600px}}
 @media(max-width:600px){.fit-panel{margin-top:22px;padding:18px;border-radius:14px}.fit-columns{grid-template-columns:1fr;gap:9px}.fit-columns>div{padding:13px}.fit-columns ul{gap:8px;margin-top:11px}.fit-columns li{font-size:9px}}
+
+
+/* Clear separation between subscription scope and third-party consumption */
+.pricing-boundaries{display:grid;grid-template-columns:minmax(0,.72fr) minmax(0,1.28fr);gap:clamp(22px,4vw,44px);margin-top:30px;padding:clamp(22px,3.5vw,34px);border:1px solid #ffffff1b;border-radius:17px;background:linear-gradient(130deg,#101820,#0a0d14 64%)}
+.pricing-boundaries-heading h3{margin:17px 0 10px;font-size:clamp(25px,3.3vw,35px);line-height:1.08;letter-spacing:-1.5px;font-weight:600}
+.pricing-boundaries-heading h3 em{font-style:normal;color:#82909e}
+.pricing-boundaries-heading>p{max-width:330px;margin:0;color:#8f9ba8;font-size:10px;line-height:1.8}
+.pricing-boundaries-table{min-width:0;border:1px solid #ffffff16;border-radius:11px;overflow:hidden}
+.pricing-boundaries-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.92fr);gap:14px;align-items:center;padding:11px 14px;border-top:1px solid #ffffff10}
+.pricing-boundaries-row:first-child{border-top:0}
+.pricing-boundaries-row>span{min-width:0;color:#aab5c1;font-size:9px;line-height:1.55}
+.pricing-boundaries-row>b{min-width:0;color:#d4e5e9;font-size:9px;font-weight:600;line-height:1.55}
+.pricing-boundaries-head{background:#ffffff07}
+.pricing-boundaries-head>span{color:#7edee6;font-size:8px;font-weight:750;letter-spacing:1px;text-transform:uppercase}
+.pricing-boundaries-note{grid-column:1/-1;margin:0;padding-top:13px;border-top:1px solid #ffffff12;color:#7f8b98;font-size:9px;line-height:1.7}
+@media(max-width:850px){.pricing-boundaries{grid-template-columns:1fr;gap:20px}.pricing-boundaries-heading>p{max-width:620px}}
+@media(max-width:600px){.pricing-boundaries{margin-top:22px;padding:18px;border-radius:14px}.pricing-boundaries-row{grid-template-columns:minmax(0,1fr) minmax(0,.9fr);gap:8px;padding:10px}.pricing-boundaries-row>span,.pricing-boundaries-row>b{font-size:8px}.pricing-boundaries-head>span{font-size:7px}.pricing-boundaries-note{font-size:8px}}
