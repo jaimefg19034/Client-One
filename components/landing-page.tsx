@@ -240,7 +240,9 @@ export default function LandingPage() {
         </div>
       </section>
 
-      <WorkloadCalculator />\n\n      <section className="section pricing-section">
+      <WorkloadCalculator />
+
+      <section className="section pricing-section">
         <div className="landing-container">
           <Reveal><div className="section-kicker">06 <span>/</span> PLANES TRANSPARENTES</div><h2 id="planes" className="section-heading">Empieza con lo esencial.<br/><em>Amplía cuando lo necesites.</em></h2><p className="section-intro">Elige según el trabajo que quieras resolver. Recepción está pensado para centralizar la atención y las solicitudes. Operaciones añade coordinación de agenda, recursos y equipo. Los precios son orientativos y el alcance definitivo se concretará antes de activar la contratación.</p></Reveal>
           <div className="pricing-context"><span><i className="status-dot"/> PROPUESTA DE PRECIOS</span><span>Cuotas mensuales propuestas · IVA no incluido · contratación aún no activa</span></div>
