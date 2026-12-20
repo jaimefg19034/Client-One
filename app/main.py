@@ -1220,12 +1220,14 @@ async def readiness(request: Request) -> dict[str, str]:
             "database": "connected",
             "database_provider": "supabase",
             "legacy_storage": "connected",
+            "public_signup_enabled": os.getenv("CLIENT_ONE_PUBLIC_SIGNUP_ENABLED", "false").strip().lower() in {"1", "true", "yes"},
         }
     return {
         "status": "ready",
         "database": "connected",
         "database_provider": "local",
         "legacy_storage": "connected",
+        "public_signup_enabled": False,
     }
 
 
