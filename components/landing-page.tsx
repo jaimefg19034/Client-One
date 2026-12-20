@@ -50,7 +50,48 @@ function Metrics() {
   return <div className="metric-section"><div className="landing-container"><div className="metric-grid" ref={ref}>{items.map((item, index) => <motion.div className="metric" key={item.value + item.label} initial={reduce ? false : { opacity: 0, y: 18 }} animate={reduce ? { opacity: 1 } : visible ? { opacity: 1, y: 0 } : {}} transition={{ delay: reduce ? 0 : index * 0.12, duration: reduce ? 0 : 0.55 }}><strong>{item.value}</strong><span>{item.label}</span></motion.div>)}</div><p className="metric-note">Cuatro capas del producto. Las operaciones reales dependen de la configuración y de las integraciones activas.</p></div></div>;
 }
 
-export default function LandingPage() {
+
+function WorkloadCalculator() {
+  const [callsPerDay, setCallsPerDay] = useState(18);
+  const [daysPerMonth, setDaysPerMonth] = useState(22);
+  const [callMinutes, setCallMinutes] = useState(4);
+  const [followUpMinutes, setFollowUpMinutes] = useState(3);
+  const [hourlyCost, setHourlyCost] = useState(18);
+  const calls = callsPerDay * daysPerMonth;
+  const monthlyMinutes = calls * (callMinutes + followUpMinutes);
+  const monthlyHours = monthlyMinutes / 60;
+  const monthlyValue = monthlyHours * hourlyCost;
+  const money = (value: number) => new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(value);
+  return <section className="section workload-section" aria-labelledby="calculadora">
+    <div className="landing-container">
+      <div className="workload-layout">
+        <div className="workload-intro">
+          <div className="section-kicker">05 <span>/</span> PONLE CIFRAS A TU RECEPCIÓN</div>
+          <h2 id="calculadora" className="section-heading">¿Cuánto tiempo<br/><em>consume atender?</em></h2>
+          <p className="section-intro">Introduce una estimación de tu actividad para visualizar el tiempo mensual dedicado a atender llamadas y registrar su seguimiento. No es una promesa de ahorro: es una referencia para entender tu carga actual.</p>
+          <div className="workload-disclaimer"><ShieldCheck size={15}/><span>El cálculo se realiza en tu navegador. No se envían estos valores ni se guardan en tu cuenta.</span></div>
+        </div>
+        <div className="workload-calculator">
+          <div className="calculator-fields">
+            <label><span>Llamadas recibidas al día</span><input type="number" min="0" max="5000" step="1" value={callsPerDay} onChange={e=>setCallsPerDay(Math.max(0,Math.min(5000,Number(e.target.value)||0)))}/></label>
+            <label><span>Días de actividad al mes</span><input type="number" min="1" max="31" step="1" value={daysPerMonth} onChange={e=>setDaysPerMonth(Math.max(1,Math.min(31,Number(e.target.value)||1)))}/></label>
+            <label><span>Duración media de cada llamada</span><div className="calculator-input-unit"><input type="number" min="0" max="180" step="0.5" value={callMinutes} onChange={e=>setCallMinutes(Math.max(0,Math.min(180,Number(e.target.value)||0)))}/><small>min</small></div></label>
+            <label><span>Registro y seguimiento posterior</span><div className="calculator-input-unit"><input type="number" min="0" max="180" step="0.5" value={followUpMinutes} onChange={e=>setFollowUpMinutes(Math.max(0,Math.min(180,Number(e.target.value)||0)))}/><small>min</small></div></label>
+            <label className="calculator-hourly"><span>Coste interno estimado por hora</span><div className="calculator-input-unit"><input type="number" min="0" max="1000" step="0.5" value={hourlyCost} onChange={e=>setHourlyCost(Math.max(0,Math.min(1000,Number(e.target.value)||0)))}/><small>€/h</small></div></label>
+          </div>
+          <div className="calculator-result">
+            <div><small>VOLUMEN MENSUAL ESTIMADO</small><strong>{new Intl.NumberFormat('es-ES').format(calls)} <span>llamadas</span></strong></div>
+            <div><small>TIEMPO DEDICADO AL MES</small><strong>{new Intl.NumberFormat('es-ES',{maximumFractionDigits:1}).format(monthlyHours)} <span>horas</span></strong></div>
+            <div><small>VALOR DEL TIEMPO A TU COSTE INDICADO</small><strong>{money(monthlyValue)}</strong></div>
+          </div>
+          <p className="calculator-footnote">Estimación = llamadas al día × días al mes × (minutos de llamada + minutos de seguimiento). El valor horario es el que tú introduces; no representa un ahorro garantizado ni descuenta costes de IA, telefonía, implantación o supervisión humana.</p>
+          <a className="calculator-cta" href="#planes">Comparar con los planes propuestos <ArrowRight size={14}/></a>
+        </div>
+      </div>
+    </div>
+  </section>;
+}
+\nexport default function LandingPage() {
   const [menuOpen, setMenuOpen] = useState(false);
   const reduce = useReducedMotion();
   useEffect(() => {
@@ -180,9 +221,9 @@ export default function LandingPage() {
         </div>
       </section>
 
-      <section className="section pricing-section">
+      <WorkloadCalculator />\n\n      <section className="section pricing-section">
         <div className="landing-container">
-          <Reveal><div className="section-kicker">05 <span>/</span> PLANES TRANSPARENTES</div><h2 id="planes" className="section-heading">Empieza con lo esencial.<br/><em>Amplía cuando lo necesites.</em></h2><p className="section-intro">Elige según el trabajo que quieras resolver. Recepción está pensado para centralizar la atención y las solicitudes. Operaciones añade coordinación de agenda, recursos y equipo. Los precios son orientativos y el alcance definitivo se concretará antes de activar la contratación.</p></Reveal>
+          <Reveal><div className="section-kicker">06 <span>/</span> PLANES TRANSPARENTES</div><h2 id="planes" className="section-heading">Empieza con lo esencial.<br/><em>Amplía cuando lo necesites.</em></h2><p className="section-intro">Elige según el trabajo que quieras resolver. Recepción está pensado para centralizar la atención y las solicitudes. Operaciones añade coordinación de agenda, recursos y equipo. Los precios son orientativos y el alcance definitivo se concretará antes de activar la contratación.</p></Reveal>
           <div className="pricing-context"><span><i className="status-dot"/> PROPUESTA DE PRECIOS</span><span>Cuotas mensuales propuestas · IVA no incluido · contratación aún no activa</span></div>
           <div className="pricing-panel pricing-two">
             <Reveal><article className="plan-card">
@@ -205,7 +246,7 @@ export default function LandingPage() {
 
       <section className="section faq-section">
         <div className="landing-container faq-layout">
-          <Reveal><div className="section-kicker">06 <span>/</span> PREGUNTAS FRECUENTES</div><h2 id="preguntas" className="section-heading">Claro desde<br/><em>el primer día.</em></h2><p className="section-intro">Sin promesas ambiguas: esto es lo que debes saber antes de incorporar Client One.</p></Reveal>
+          <Reveal><div className="section-kicker">07 <span>/</span> PREGUNTAS FRECUENTES</div><h2 id="preguntas" className="section-heading">Claro desde<br/><em>el primer día.</em></h2><p className="section-intro">Sin promesas ambiguas: esto es lo que debes saber antes de incorporar Client One.</p></Reveal>
           <div className="faq-list">
             <details><summary>¿El precio incluye llamadas, minutos o número de teléfono?</summary><p>No. Los precios mostrados son propuestas para el software, no incluyen número telefónico, minutos, consumo de voz ni servicios externos. Esos costes dependen del proveedor y del uso. Se detallarán por separado antes de contratar; no prometemos llamadas ilimitadas.</p></details>
             <details><summary>¿Cómo se adapta Client One a mi empresa?</summary><p>Se configura con el nombre y datos públicos del negocio, sector, catálogo de servicios, horarios, zona horaria, instrucciones, tono y reglas de atención. El producto comparte un núcleo común, pero cada empresa dispone de su propio perfil y datos aislados. No se debe dar por activa una integración hasta configurarla y probarla.</p></details>
