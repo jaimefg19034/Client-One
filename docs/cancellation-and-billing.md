@@ -55,3 +55,19 @@ Cancelar una suscripción no debe borrar datos empresariales de forma sorpresiva
 ## Criterio de aceptación
 
 La funcionalidad no se considerará terminada hasta que una persona pueda iniciar sesión, encontrar su plan, cancelar por sí misma en un flujo corto, recibir confirmación verificable, comprobar que no habrá otro cobro y seguir utilizando el servicio hasta la fecha indicada, sin intervención del equipo de Client One.
+
+
+## Prueba gratuita prevista
+
+La oferta de lanzamiento prevista es una prueba de **14 días**, sin tarjeta bancaria y sin renovación automática. El contador comenzará cuando el agente de recepción de la empresa esté configurado y listo para probarse, no cuando se cree la cuenta. La prueba permitirá experimentar las funciones del plan elegido con límites razonables de consumo para controlar los costes externos de voz y telefonía.
+
+Al terminar, no se realizará ningún cobro automático. El cliente decidirá expresamente si contrata. Si no continúa, el espacio pasará a un estado limitado y se conservará la configuración durante el plazo que se comunique antes del alta, con opción de exportación. La prueba no se considerará activa hasta que el onboarding, la medición de consumo, el estado de prueba y el cierre/continuidad estén implementados y probados.
+
+## Criterios adicionales para el trial
+
+- El estado de prueba y sus fechas se calcularán en servidor y se vincularán a la organización; no dependerán del reloj del navegador.
+- No se reiniciará creando organizaciones repetidas para la misma empresa o usuario; se definirán límites antifraude proporcionados.
+- El usuario verá fecha de inicio, fecha de finalización, consumo y límites restantes.
+- Se enviarán avisos antes de finalizar, sin presión ni casillas preseleccionadas.
+- La conversión a pago requerirá aceptación expresa del plan, precio, periodicidad, costes variables y condiciones.
+- La cancelación o el fin de prueba no borrarán datos de forma inmediata ni generarán cargos.
