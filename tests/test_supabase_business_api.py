@@ -231,6 +231,30 @@ def test_supabase_admin_cannot_promote_or_change_an_owner(monkeypatch, tmp_path)
     finally:
         client.__exit__(None, None, None)
 
+
+def test_supabase_owner_cannot_modify_or_remove_own_membership(monkeypatch, tmp_path):
+    client, fake = setup_client(monkeypatch, tmp_path, role="owner")
+    owner_id = "00000000-0000-4000-8000-000000000001"
+
+    async def current_user(_token):
+        return {"id": owner_id, "email": "owner@example.com"}
+
+    fake.get_user = current_user
+    try:
+        headers = {"Authorization": "Bearer access"}
+        change = client.patch(
+            f"/api/v2/organizations/tenant-1/members/{owner_id}",
+            headers=headers, json={"role": "admin"},
+        )
+        remove = client.delete(
+            f"/api/v2/organizations/tenant-1/members/{owner_id}", headers=headers
+        )
+        assert change.status_code == 409
+        assert remove.status_code == 409
+        assert not any(call[0] in {"update", "delete"} and call[1] == "memberships" for call in fake.calls)
+    finally:
+        client.__exit__(None, None, None)
+
 def test_supabase_business_read_routes_are_tenant_scoped(monkeypatch, tmp_path):
     client, fake = setup_client(monkeypatch, tmp_path)
     try:
