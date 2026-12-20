@@ -232,3 +232,10 @@ The dashboard displays the authenticated email and the selected tenant membershi
 ### Legacy SQLite password change
 
 `POST /api/v1/password/change` requires the current bearer session and a JSON body containing `current_password` and `new_password` (minimum 12 characters). The endpoint applies independent fixed-window limits per account and per client IP. On success it changes the scrypt hash, revokes every existing session and returns one new 12-hour bearer token; the browser must replace its stored token immediately. A wrong current password does not revoke the current session. If the request fails after the server commits but before the response reaches the browser, the user must sign in again with the new password. Do not retry the old bearer token indefinitely.
+
+
+## Gestión de miembros de la empresa
+
+Los endpoints `GET /api/v2/organizations/{tenant_id}/members`, `PATCH /api/v2/organizations/{tenant_id}/members/{member_user_id}` y `DELETE /api/v2/organizations/{tenant_id}/members/{member_user_id}` permiten a propietarios y administradores consultar miembros, cambiar roles y retirar accesos. Todas las operaciones reenvían el JWT del usuario a PostgREST y quedan sujetas a RLS; la API aplica además límites explícitos: no se puede modificar ni retirar la propia membresía, los administradores no pueden modificar propietarios ni asignar el rol de propietario y la base de datos protege al último propietario.
+
+La lista devuelve identificadores de usuario, rol y fecha de alta. No devuelve direcciones de correo porque el esquema actual no mantiene un directorio de identidades visible para la organización. La invitación por correo no está habilitada: requiere configurar un flujo de invitación verificada con Supabase Auth Admin y un secreto de servidor; no se usa una clave privilegiada en el navegador ni se simulan invitaciones.
