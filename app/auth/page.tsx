@@ -75,7 +75,7 @@ export default function AuthPage() {
   const [booting, setBooting] = useState(true);
 
   useEffect(() => {
-    const hash = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+    const requestedMode = new URLSearchParams(window.location.search).get('mode');\n    if (requestedMode === 'signup') setMode('signup');\n    const hash = new URLSearchParams(window.location.hash.replace(/^#/, ''));
     const resetToken = hash.get('access_token') || '';
     if (hash.get('type') === 'recovery' && resetToken) {
       setRecoveryToken(resetToken);
