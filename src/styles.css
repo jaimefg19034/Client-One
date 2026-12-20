@@ -607,3 +607,29 @@ button{touch-action:manipulation}
 .automation-export:hover:not(:disabled){background:#1b2b40;color:#e0ebf9}
 .automation-export:disabled{opacity:.4;cursor:not-allowed}
 @media(max-width:600px){.automation-filter-actions{grid-column:2;grid-row:2}.automation-filter-result{grid-column:auto;justify-self:auto}}
+
+
+/* Real workspace onboarding: progress is derived only from saved company data. */
+.setup-checklist{padding:20px 21px;margin-bottom:16px}
+.setup-checklist-header{display:flex;align-items:flex-start;justify-content:space-between;gap:18px}
+.setup-checklist-header h3{margin:6px 0 5px;color:#e8eef8;font:650 15px Manrope,sans-serif;letter-spacing:-.25px}
+.setup-checklist-header p{margin:0;color:#8494a9;font-size:10px;line-height:1.55;max-width:620px}
+.setup-progress{display:grid;justify-items:end;gap:3px;flex:none}
+.setup-progress b{font:700 22px Manrope;color:#dce9fa;font-variant-numeric:tabular-nums}
+.setup-progress span{font-size:8px;color:#8092a9;white-space:nowrap}
+.setup-progress-track{height:5px;margin:16px 0 10px;border-radius:20px;background:#1e2b3c;overflow:hidden}
+.setup-progress-track>span{display:block;height:100%;border-radius:20px;background:linear-gradient(90deg,#4f8edc,#69c5aa);transition:width .25s ease}
+.setup-step-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.setup-step{display:flex;align-items:center;gap:10px;min-width:0;padding:11px 12px;border:1px solid #253448;border-radius:9px;background:#0e1723;color:#dce7f5;text-align:left;transition:border-color .16s,background .16s}
+.setup-step:hover{border-color:#456487;background:#132033}
+.setup-step-state{width:26px;height:26px;display:grid;place-items:center;flex:none;border-radius:8px;background:#1b2b40;color:#8eb8ed;font-size:9px;font-weight:700}
+.setup-step.is-complete .setup-step-state{background:#17342e;color:#73d4ae}
+.setup-step-copy{display:grid;gap:4px;min-width:0;flex:1}
+.setup-step-copy b{font-size:9px;color:#dce7f5}
+.setup-step-copy small{font-size:8px;line-height:1.4;color:#8091a7}
+.setup-step-action{display:flex;align-items:center;gap:4px;flex:none;color:#91b8e9;font-size:8px}
+.setup-step.is-complete .setup-step-action{color:#77c9a9}
+.setup-voice-note{display:flex;align-items:flex-start;gap:8px;margin-top:12px;padding:10px 11px;border:1px solid #51432b;border-radius:8px;background:#211d16;color:#c5ad7f;font-size:9px;line-height:1.5}
+.setup-voice-note svg{flex:none;margin-top:1px}
+@media(max-width:850px){.setup-step-list{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.setup-checklist{padding:15px}.setup-checklist-header{gap:10px}.setup-checklist-header h3{font-size:13px}.setup-checklist-header p{font-size:9px}.setup-progress b{font-size:19px}.setup-step{padding:10px}.setup-step-action{font-size:7px}}
