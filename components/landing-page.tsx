@@ -79,12 +79,19 @@ function WorkloadCalculator() {
             <label><span>Registro y seguimiento posterior</span><div className="calculator-input-unit"><input type="number" min="0" max="180" step="0.5" value={followUpMinutes} onChange={e=>setFollowUpMinutes(Math.max(0,Math.min(180,Number(e.target.value)||0)))}/><small>min</small></div></label>
             <label className="calculator-hourly"><span>Coste interno estimado por hora</span><div className="calculator-input-unit"><input type="number" min="0" max="1000" step="0.5" value={hourlyCost} onChange={e=>setHourlyCost(Math.max(0,Math.min(1000,Number(e.target.value)||0)))}/><small>€/h</small></div></label>
           </div>
-          <div className="calculator-result">
+          <div className="calculator-result" aria-live="polite">
             <div><small>VOLUMEN MENSUAL ESTIMADO</small><strong>{new Intl.NumberFormat('es-ES').format(calls)} <span>llamadas</span></strong></div>
             <div><small>TIEMPO DEDICADO AL MES</small><strong>{new Intl.NumberFormat('es-ES',{maximumFractionDigits:1}).format(monthlyHours)} <span>horas</span></strong></div>
             <div><small>VALOR DEL TIEMPO A TU COSTE INDICADO</small><strong>{money(monthlyValue)}</strong></div>
           </div>
-          <p className="calculator-footnote">Estimación = llamadas al día × días al mes × (minutos de llamada + minutos de seguimiento). El valor horario es el que tú introduces; no representa un ahorro garantizado ni descuenta costes de IA, telefonía, implantación o supervisión humana.</p>
+          <div className="calculator-break-even">
+            <div className="break-even-heading"><span>REFERENCIA DE COSTE DEL SOFTWARE</span><small>Horas de trabajo equivalentes a la cuota mensual propuesta</small></div>
+            <div className="break-even-plans">
+              <div><span>Recepción · 119 €/mes</span><strong>{hourlyCost > 0 ? new Intl.NumberFormat('es-ES',{maximumFractionDigits:1}).format(119/hourlyCost) : '—'} h</strong></div>
+              <div><span>Operaciones · 249 €/mes</span><strong>{hourlyCost > 0 ? new Intl.NumberFormat('es-ES',{maximumFractionDigits:1}).format(249/hourlyCost) : '—'} h</strong></div>
+            </div>
+          </div>
+          <p className="calculator-footnote">Estimación = llamadas al día × días al mes × (minutos de llamada + minutos de seguimiento). La equivalencia compara solo la cuota propuesta con el coste horario que introduces: no es un cálculo de rentabilidad ni de ahorro. Excluye IA, telefonía, implantación, integraciones y supervisión humana; los precios aún son provisionales.</p>
           <a className="calculator-cta" href="#planes">Comparar con los planes propuestos <ArrowRight size={14}/></a>
         </div>
       </div>
@@ -217,6 +224,17 @@ export default function LandingPage() {
           <div className="implementation-panel">
             <div><span className="section-kicker">PUESTA EN MARCHA</span><h3>De conocer tu negocio<br/><em>a preparar la recepción.</em></h3><p>Una implantación responsable empieza por definir los límites del agente y probar los casos reales antes de abrir el canal a clientes.</p></div>
             <ol><li><b>Entender el negocio</b><span>Servicios, horarios, ubicaciones, preguntas frecuentes y tipos de llamada.</span></li><li><b>Definir las reglas</b><span>Qué puede responder, qué datos debe pedir y cuándo debe dejar paso al equipo.</span></li><li><b>Configurar las conexiones</b><span>Telefonía, agenda y herramientas externas que se vayan a utilizar, cada una por separado.</span></li><li><b>Probar y activar</b><span>Escenarios habituales y excepciones; solo activar funciones que hayan superado sus pruebas.</span></li></ol>
+          </div>
+          <div className="measurement-panel">
+            <div className="measurement-heading"><span className="section-kicker">CÓMO EVALUAR EL RESULTADO</span><h3>No midas solo llamadas atendidas.<br/><em>Mide si el trabajo mejora.</em></h3><p>Antes de activar un flujo, registra una línea base. Después compara periodos equivalentes y revisa también los errores y los casos que necesitaron intervención humana.</p></div>
+            <div className="measurement-grid">
+              <article><span>01</span><b>Atención</b><p>Llamadas recibidas, atendidas, abandonadas y derivadas.</p></article>
+              <article><span>02</span><b>Calidad del registro</b><p>Solicitudes con motivo, contacto y datos obligatorios completos.</p></article>
+              <article><span>03</span><b>Continuidad</b><p>Tiempo hasta la primera respuesta del equipo y peticiones sin seguimiento.</p></article>
+              <article><span>04</span><b>Agenda</b><p>Citas creadas, cambios, cancelaciones y conflictos detectados.</p></article>
+              <article><span>05</span><b>Control</b><p>Respuestas corregidas, escalados y acciones que el agente no pudo completar.</p></article>
+            </div>
+            <p className="measurement-note">No publicamos porcentajes de mejora sin mediciones verificables. El volumen, la calidad de las instrucciones, el proveedor de voz y el proceso interno influyen en los resultados.</p>
           </div>
           <div className="contact-strip"><div><h3>Una herramienta que se adapta a cómo trabajas</h3><p>Configura primero tu empresa y sus procesos. Después activa los canales y automatizaciones que estén disponibles y correctamente conectados.</p></div><a href="./auth/" className="button-primary">Acceder al espacio <ArrowRight size={14}/></a></div>
         </div>
