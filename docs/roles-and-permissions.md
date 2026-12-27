@@ -22,7 +22,7 @@ Esta matriz describe los permisos del espacio de trabajo en la API v2 de Supabas
 | Iniciar una sesión de prueba del agente | Sí | Sí | Sí | No |
 | Anonimizar un contacto | Sí | Sí | No | No |
 
-Los permisos de propietario y administrador son equivalentes en las áreas funcionales enumeradas aquí. La asignación de roles y la gestión de miembros no se exponen todavía como una pantalla de administración de usuarios; el módulo «Equipo y recursos» administra capacidad operativa (técnicos, salas, vehículos y equipos), no cuentas de acceso.
+Los permisos de propietario y administrador son equivalentes en las áreas funcionales enumeradas aquí, salvo las restricciones adicionales sobre propietarios y la propia membresía. El panel «Equipo» permite consultar miembros, buscar por identificador/rol, cambiar roles y retirar miembros con confirmación; los cambios de rol están protegidos por la API y RLS. Las invitaciones por email todavía no están disponibles. El bloque «Recursos operativos» administra capacidad (técnicos, salas, vehículos y equipos), no cuentas de acceso.
 
 ## Comportamiento de la interfaz
 
