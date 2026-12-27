@@ -95,7 +95,7 @@ class WhatsAppDeliveryStatus:
 
 
 def _provider_id(value: object, *, field: str, max_length: int = 128) -> str:
-    if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9._:-]{1," + str(max_length) + r"}", value):
+    if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9._:-]{1," + str(max_length - 2) + r"}={0,2}", value):
         raise WhatsAppWebhookError("invalid provider event identifier")
     return value
 
