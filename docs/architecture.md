@@ -106,7 +106,7 @@ The voice behavior contract and regression matrix live in `docs/voice-agent-play
 
 ## Omnichannel channel model
 
-Client One's two commercial plans are **Recepción (€119/month)** and **Omnicanal (€249/month)**. There is no third plan. Recepción is the voice-first entry tier. Omnicanal adds the WhatsApp Business channel to the same tenant, customer identity, service catalog, scheduling, requests, permissions and conversation timeline; it is not a second bot with a separate customer database.
+Client One has exactly two proposed commercial plans: **Mensajes (€149/month, WhatsApp only)** and **Omnicanal (€299/month, WhatsApp + phone)**. There is no third plan. Mensajes is the WhatsApp-first entry tier. Omnicanal adds the voice channel to the same tenant, customer identity, service catalog, scheduling, requests, permissions and conversation timeline; it is not a second bot with a separate customer database.
 
 A channel adapter must normalize inbound voice and messaging activity into a common conversation/event contract. Every event is tenant-scoped by a verified provider binding, not by a tenant identifier supplied in a message. The backend remains the source of truth for customer identity and business actions. Cross-channel identity matching must use verified phone numbers in E.164 format and must not silently merge contacts based on display names.
 
