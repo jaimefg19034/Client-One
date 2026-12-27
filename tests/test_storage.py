@@ -481,3 +481,27 @@ def test_whatsapp_inbox_and_message_reads_are_tenant_scoped(store):
     )
     assert store.list_whatsapp_conversations(b["id"]) == []
     assert store.list_whatsapp_messages(b["id"], message["conversation_id"]) == []
+
+
+def test_whatsapp_binding_requires_timezone_aware_verification_timestamp(store):
+    org = store.create_organization("Empresa", "empresa-wa-time")
+    with pytest.raises(ValueError):
+        store.register_whatsapp_phone_binding(
+            org["id"], "1234567890", verified_at="2026-12-27T12:00:00"
+        )
+
+
+def test_whatsapp_database_trigger_rejects_cross_tenant_phone_binding(store):
+    a = store.create_organization("Empresa A", "empresa-wa-trigger-a")
+    b = store.create_organization("Empresa B", "empresa-wa-trigger-b")
+    store.register_whatsapp_phone_binding(
+        a["id"], "1234567890", verified_at="2026-12-27T12:00:00Z"
+    )
+    with store._connect() as db:
+        with pytest.raises(sqlite3.IntegrityError, match="same tenant"):
+            db.execute(
+                """INSERT INTO whatsapp_conversations
+                   (id,tenant_id,phone_number_id,contact_id,customer_wa_id,status,last_message_at,created_at,updated_at)
+                   VALUES('conversation-cross',?,'1234567890',NULL,'34600111222','open','now','now','now')""",
+                (b["id"],),
+            )
