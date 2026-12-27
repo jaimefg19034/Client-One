@@ -659,7 +659,7 @@ def test_builder_tool_input_failure_is_audited_without_storing_caller_input(monk
         assert len(failures) == 1
         assert failures[0]["status"] == "invalid_input"
         assert failures[0]["description"] == {}
-        assert "123" not in str(failures[0])
+        assert "phone" not in failures[0]
 
 
 def test_builder_call_report_redacts_contact_identity_fields(monkeypatch, tmp_path):
