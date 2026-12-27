@@ -548,3 +548,36 @@ def test_shared_auth_rate_limit_fails_closed_without_secret_key():
             await gateway._client.aclose()
 
     asyncio.run(run())
+
+
+
+def test_auth_rate_limit_readiness_uses_server_only_health_rpc():
+    seen = {}
+
+    def handler(request):
+        seen["path"] = request.url.path
+        seen["authorization"] = request.headers.get("authorization")
+        seen["apikey"] = request.headers.get("apikey")
+        seen["body"] = request.read().decode()
+        return httpx.Response(200, json=True)
+
+    async def run():
+        client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+        gateway = SupabaseGateway(
+            SupabaseSettings(
+                "https://example.supabase.co",
+                "sb_publishable_" + "p" * 30,
+                secret_key="sb_secret_" + "s" * 40,
+            ),
+            client,
+        )
+        try:
+            return await gateway.check_auth_rate_limit_ready()
+        finally:
+            await client.aclose()
+
+    assert asyncio.run(run()) is True
+    assert seen["path"].endswith("/rest/v1/rpc/auth_rate_limit_health")
+    assert seen["apikey"].startswith("sb_secret_")
+    assert seen["authorization"] is None
+    assert seen["body"] == "{}"
