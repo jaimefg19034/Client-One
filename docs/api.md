@@ -27,6 +27,7 @@ The dashboard's core business modules now use the Supabase-backed v2 routes belo
 | GET/POST | `/api/v2/organizations/{tenant_id}/contacts` | Member read; owner/admin/operator create |
 | PATCH/DELETE | `/api/v2/organizations/{tenant_id}/contacts/{contact_id}` | Ops update; owner/admin anonymize |
 | GET | `/api/v2/organizations/{tenant_id}/calls` | Tenant members; safe fields only, no raw agent context/results |
+| GET | `/api/v2/organizations/{tenant_id}/calls/{call_id}` | Tenant members; safe call summary and chronological tool/request/appointment activity, without raw agent context/results |
 | GET | `/api/v2/organizations/{tenant_id}/requests` | Tenant members |
 | POST | `/api/v2/organizations/{tenant_id}/requests` | Owner/admin/operator; idempotent transactional RPC + outbox |
 | PATCH | `/api/v2/organizations/{tenant_id}/requests/{request_id}/status` | Owner/admin/operator; validated transitions + outbox |
