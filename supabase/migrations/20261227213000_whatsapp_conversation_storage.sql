@@ -203,7 +203,7 @@ begin
   limit 1;
  end if;
 
- insert into public.whatsapp_conversations(
+ insert into public.whatsapp_conversations as existing_conversation(
   tenant_id,phone_number_id,contact_id,customer_wa_id,status,last_message_at
  ) values(
   v_tenant_id,p_phone_number_id,v_contact_id,p_sender_wa_id,'open',
@@ -211,7 +211,7 @@ begin
  )
  on conflict(tenant_id,phone_number_id,customer_wa_id)
  do update set
-  contact_id=coalesce(whatsapp_conversations.contact_id,excluded.contact_id),
+  contact_id=coalesce(existing_conversation.contact_id,excluded.contact_id),
   status='open',
   last_message_at=greatest(public.whatsapp_conversations.last_message_at,excluded.last_message_at),
   updated_at=v_now
