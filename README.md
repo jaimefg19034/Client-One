@@ -2,7 +2,7 @@
 
 **Recepción inteligente y operaciones para empresas de servicios.**
 
-Client One es un SaaS multisectorial con dos planes: Recepción (119 €/mes) y Omnicanal (249 €/mes), ambos provisionales. Omnicanal amplía el mismo núcleo con WhatsApp Business conectado a la recepción telefónica, clientes, solicitudes, agenda y automatizaciones. Los dos canales comparten contexto y datos por empresa; no son agentes aislados.
+Client One es un SaaS multisectorial con dos planes: Mensajes (149 €/mes, WhatsApp) y Omnicanal (299 €/mes, WhatsApp + teléfono), ambos provisionales. Mensajes ofrece atención por WhatsApp; Omnicanal añade el canal telefónico al mismo núcleo. Ambos canales comparten contexto y datos por empresa; no son agentes aislados.
 
 ## Web pública y aplicación
 
@@ -89,7 +89,7 @@ El backend FastAPI mantiene los datos multiempresa, permisos por rol, catálogo 
 | Automatizaciones | Outbox, firma HMAC, reintentos y worker disponibles; no hay destinos externos activados por defecto |
 | Recepcionista y configuración de empresa | Perfil y reglas editables desde el dashboard; no actualiza por sí solo el agente remoto de LiveKit |
 | LiveKit | Sesiones, validación de webhooks y herramientas de servidor preparadas; falta despliegue público, configuración HTTP de Builder y prueba E2E |
-| Facturación | Sin checkout ni suscripciones. Los precios son orientativos y la prueba de 14 días es una política prevista, no activa |
+| Facturación | Sin checkout ni suscripciones. Los precios de Mensajes (149 €) y Omnicanal (299 €) son orientativos; la prueba de 14 días es una política prevista, no activa |
 
 ## Límites y condiciones antes de producción
 
