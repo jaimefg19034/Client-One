@@ -137,3 +137,7 @@ Se comprobó por SQL, usando dos identidades sintéticas dentro de una transacci
 ## Migraciones
 
 Las migraciones aplicadas están versionadas en `supabase/migrations/`. No modificar migraciones ya aplicadas; añadir siempre una nueva migración para cambios futuros.
+
+## WhatsApp storage migration status
+
+The repository includes `supabase/migrations/20261227213000_whatsapp_conversation_storage.sql` for tenant-isolated phone bindings, conversations, messages and private webhook idempotency records. It applies read-only membership policies to the exposed inbox tables and reserves writes for the service role. **This migration is not yet applied to the connected Supabase project.** Do not enable the WhatsApp read API or webhook until the migration has been applied and verified. The private webhook-event table is intentionally not exposed through the Data API.
