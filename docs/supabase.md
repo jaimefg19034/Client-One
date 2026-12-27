@@ -117,7 +117,7 @@ Se comprobó por SQL, usando dos identidades sintéticas dentro de una transacci
 2. Habilitar signup solo después de comprobar el flujo de confirmación/recuperación en el dominio final.
 3. Configurar `SUPABASE_SECRET_KEY` en el backend para activar el puente LiveKit; desplegar la API y conectar los endpoints HTTP del Agent Builder con el secreto de herramienta y el nombre de sala por metadatos.
 4. Configurar y arrancar el worker Supabase con una secret key y un webhook reales; validar reintentos y entregas con un receptor de pruebas.
-5. Aplicar `shared_auth_rate_limit`, configurar `SUPABASE_SECRET_KEY` solo en backend y activar `CLIENT_ONE_SHARED_AUTH_RATE_LIMIT=true`; el RPC privado usa buckets SHA-256 en PostgreSQL y solo `service_role` puede ejecutarlo. Si el RPC falla, el backend devuelve 503 en lugar de degradar a límites locales.
+5. Aplicar `shared_auth_rate_limit` y `auth_rate_limit_health`, configurar `SUPABASE_SECRET_KEY` solo en backend y activar `CLIENT_ONE_SHARED_AUTH_RATE_LIMIT=true`; el RPC privado usa buckets SHA-256 en PostgreSQL y solo `service_role` puede ejecutarlo. La readiness verifica también el RPC de salud; si falla, el backend devuelve 503 en lugar de degradar a límites locales.
 6. Incorporar API de disponibilidad, horarios individuales, excepciones de calendario y gestión avanzada de recursos.
 7. Configurar invitaciones verificadas de miembros con Supabase Auth Admin y SMTP; no se ha habilitado porque requiere una clave privilegiada de servidor y pruebas de entrega.
 8. Probar RLS con usuarios reales de dos empresas, incluida separación cross-tenant y roles viewer/operator/admin/owner.
