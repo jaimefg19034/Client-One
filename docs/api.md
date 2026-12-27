@@ -240,3 +240,10 @@ The dashboard displays the authenticated email and the selected tenant membershi
 Los endpoints `GET /api/v2/organizations/{tenant_id}/members`, `PATCH /api/v2/organizations/{tenant_id}/members/{member_user_id}` y `DELETE /api/v2/organizations/{tenant_id}/members/{member_user_id}` permiten a propietarios y administradores consultar miembros, cambiar roles y retirar accesos. Todas las operaciones reenvían el JWT del usuario a PostgREST y quedan sujetas a RLS; la API aplica además límites explícitos: no se puede modificar ni retirar la propia membresía, los administradores no pueden modificar propietarios ni asignar el rol de propietario y la base de datos protege al último propietario. Las operaciones de cambio de rol y retirada de acceso están limitadas a 30 por hora y administrador.
 
 La lista devuelve identificadores de usuario, rol y fecha de alta. No devuelve direcciones de correo porque el esquema actual no mantiene un directorio de identidades visible para la organización. La invitación por correo no está habilitada: requiere configurar un flujo de invitación verificada con Supabase Auth Admin y un secreto de servidor; no se usa una clave privilegiada en el navegador ni se simulan invitaciones.
+
+
+### Health y readiness
+
+- `GET /health` comprueba únicamente que el proceso está vivo.
+- `GET /health/ready` verifica el almacenamiento legacy y la conectividad REST de Supabase.
+- La respuesta incluye `shared_auth_rate_limit` (`disabled` o `enabled`). Si `CLIENT_ONE_SHARED_AUTH_RATE_LIMIT=true`, la readiness también invoca el RPC privado de salud del limitador; si falta la clave de servidor, la migración o la tabla, devuelve HTTP 503. No se considera listo un backend cuyo control de acceso compartido no puede funcionar.
