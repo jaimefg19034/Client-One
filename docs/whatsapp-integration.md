@@ -78,6 +78,10 @@ WhatsApp must remain unavailable in production until all of these are complete:
 - end-to-end tests with a real test business number;
 - clear UI state distinguishing disconnected, pending verification, connected, degraded and disabled.
 
+## Security implementation progress
+
+The repository now includes independently testable Meta webhook verification primitives in `app/whatsapp_security.py`: GET challenge validation with constant-time token comparison, HMAC-SHA256 validation over the exact raw body, and a 1 MiB default size limit. Their unit tests are in `tests/test_whatsapp_security.py`. They are not yet wired to an HTTP endpoint and do not accept or acknowledge webhook events. A production route must also resolve a verified tenant binding, deduplicate provider events, persist them durably, and only then return HTTP 200. See `docs/whatsapp-webhook-security.md`.
+
 ## Current repository status
 
 This document defines the integration contract and product boundary. It does **not** mean a Meta account, WhatsApp number, webhook, token, outbound messaging or live AI conversation has been configured. No credentials or paid services have been activated. Build the channel in gated increments and do not display a connected status until the provider handshake and end-to-end tests pass.
