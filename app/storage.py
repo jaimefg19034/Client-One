@@ -3095,7 +3095,7 @@ class ClientOneStore:
                 raise ConflictError("WhatsApp delivery status does not match the outbound message")
             current = row["delivery_status"]
             new_status = current
-            if current not in {"read", "delivered"}:
+            if current not in {"read", "delivered", "failed"}:
                 if status == "failed":
                     if current not in {"failed"}:
                         new_status = "failed"
