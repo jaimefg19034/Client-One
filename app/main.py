@@ -1569,9 +1569,10 @@ async def _auth_rate_limit(request: Request, key: str, *, limit: int, window: in
     gateway = getattr(request.app.state, "supabase", None)
     shared_enabled = os.getenv("CLIENT_ONE_SHARED_AUTH_RATE_LIMIT", "false").strip().lower() in {"1", "true", "yes"}
     consume_shared = getattr(gateway, "consume_auth_rate_limit", None)
-    if shared_enabled and gateway is not None and getattr(gateway, "service_rpc_ready", False) and callable(consume_shared):
-        # Once enabled, fail closed: never silently fall back to per-instance memory
-        # when the shared database limiter is unavailable.
+    if shared_enabled:
+        # Once enabled, fail closed: never silently fall back to per-instance counters.
+        if gateway is None or not getattr(gateway, "service_rpc_ready", False) or not callable(consume_shared):
+            raise HTTPException(status_code=503, detail="el control de acceso compartido no está configurado")
         bucket_hash = hashlib.sha256(key.encode("utf-8")).hexdigest()
         try:
             result = await consume_shared(
