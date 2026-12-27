@@ -4,6 +4,10 @@
 
 Este documento separa lo que existe en el repositorio de lo que ya está operativo para un cliente real. Un endpoint implementado no equivale a un servicio desplegado, y una configuración documentada no equivale a una integración verificada.
 
+## Modelo comercial decidido
+
+Client One tendrá exactamente dos planes propuestos: **Recepción (119 €/mes)** y **Omnicanal (249 €/mes)**. No se ofrecerá un tercer plan. Recepción es el nivel de entrada centrado en voz; Omnicanal añade WhatsApp Business conectado al mismo backend, identidad de contacto, historial, solicitudes, agenda y automatizaciones. Ambos precios siguen siendo hipótesis y no hay checkout activo.
+
 ## Resumen ejecutivo
 
 Client One tiene una base de producto sustancial: frontend Next.js, dashboard operativo, API FastAPI, autenticación Supabase v2, modelo multiempresa con RLS, gestión de equipo, operaciones, agenda, automatizaciones y adaptadores LiveKit.
@@ -26,6 +30,7 @@ Client One tiene una base de producto sustancial: frontend Next.js, dashboard op
 - Creación, cancelación y reprogramación de citas desde la agenda semanal, con validación de disponibilidad y asignación de recursos en servidor.
 - Eventos de automatización con outbox, firma HMAC, idempotencia y reintentos.
 - Sesiones LiveKit, dispatch explícito, validación de webhooks y herramientas de Agent Builder.
+- Contrato de arquitectura y requisitos de seguridad documentados para el canal WhatsApp Business y la continuidad omnicanal.
 - Contenedor Docker y healthchecks para ejecutar la API.
 
 ### Requiere configuración externa antes de ser utilizable
@@ -42,6 +47,7 @@ Client One tiene una base de producto sustancial: frontend Next.js, dashboard op
 
 ### Aún no disponible como producto comercial
 
+- Agente WhatsApp Business operativo: no existe aún onboarding Meta, número de empresa verificado, webhook público firmado, persistencia de mensajes, envío de respuestas, orquestación conversacional compartida ni pruebas E2E. El documento `docs/whatsapp-integration.md` define los requisitos; no debe mostrarse como conectado.
 - Checkout, pagos, suscripciones, facturas y portal de cliente.
 - Invitaciones de equipo por email.
 - Reproducción de grabaciones y transcripciones completas en la interfaz.
@@ -70,6 +76,7 @@ Client One tiene una base de producto sustancial: frontend Next.js, dashboard op
 - No anunciar una notificación enviada hasta que el worker confirme la entrega.
 - No afirmar que una llamada se ha registrado o que una acción se ha completado si la API no devuelve confirmación.
 - No desplegar agentes, comprar números, activar servicios facturables o habilitar pagos sin aprobación explícita.
+- No aceptar ni enviar mensajes de WhatsApp hasta verificar la firma de Meta, el vínculo de número y tenant, la idempotencia, el consentimiento y las reglas de ventana/plantillas.
 - Mantener la demo claramente separada de datos reales.
 
 ## Definición de «listo para piloto»
