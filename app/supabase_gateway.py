@@ -179,6 +179,31 @@ class SupabaseGateway:
             extra_headers={"apikey": secret_key},
         )
 
+    async def consume_auth_rate_limit(
+        self, bucket_hash: str, *, limit: int, window_seconds: int, block_seconds: int
+    ) -> dict[str, Any]:
+        """Consume one shared Postgres auth-rate-limit bucket using the server-only key."""
+        if not re.fullmatch(r"[a-f0-9]{64}", bucket_hash):
+            raise ValueError("invalid rate-limit bucket hash")
+        result = await self.service_rpc("consume_auth_rate_limit", {
+            "p_bucket_hash": bucket_hash,
+            "p_limit": limit,
+            "p_window_seconds": window_seconds,
+            "p_block_seconds": block_seconds,
+        })
+        if isinstance(result, list) and len(result) == 1:
+            result = result[0]
+        if (
+            not isinstance(result, dict)
+            or not isinstance(result.get("allowed"), bool)
+            or not isinstance(result.get("retry_after_seconds"), int)
+        ):
+            raise SupabaseAuthError("database returned an invalid rate-limit result")
+        return {
+            "allowed": result["allowed"],
+            "retry_after_seconds": max(0, result["retry_after_seconds"]),
+        }
+
     @property
     def service_rpc_ready(self) -> bool:
         return bool(self.settings.secret_key)
