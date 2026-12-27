@@ -7,7 +7,8 @@ language sql
 security definer
 set search_path = ''
 as $$
-  select to_regclass('private.auth_rate_limit_buckets') is not null;
+  select to_regclass('private.auth_rate_limit_buckets') is not null
+     and to_regprocedure('public.consume_auth_rate_limit(text,integer,integer,integer)') is not null;
 $$;
 
 revoke all on function public.auth_rate_limit_health() from public, anon, authenticated;
