@@ -179,6 +179,13 @@ class SupabaseGateway:
             extra_headers={"apikey": secret_key},
         )
 
+    async def check_auth_rate_limit_ready(self) -> bool:
+        """Verify the shared limiter RPC and its backing table are installed."""
+        result = await self.service_rpc("auth_rate_limit_health", {})
+        if result is not True:
+            raise SupabaseAuthError("shared authentication rate limiter is not ready")
+        return True
+
     async def consume_auth_rate_limit(
         self, bucket_hash: str, *, limit: int, window_seconds: int, block_seconds: int
     ) -> dict[str, Any]:
