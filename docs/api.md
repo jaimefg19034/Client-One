@@ -4,7 +4,7 @@ The API is an early development surface, not a production-ready public service. 
 
 ## Supabase Auth and onboarding (v2)
 
-These routes use `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`. Supabase Auth verifies credentials and access tokens; the API never trusts a user ID, role, or tenant ID from request JSON. Signup is disabled by default and requires `CLIENT_ONE_PUBLIC_SIGNUP_ENABLED=true`. Confirmation and recovery redirects use `CLIENT_ONE_APP_URL` when configured. Public auth endpoints are rate-limited with the current local limiter; production must use a shared limiter before horizontal scaling.
+These routes use `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`. Supabase Auth verifies credentials and access tokens; the API never trusts a user ID, role, or tenant ID from request JSON. Signup is disabled by default and requires `CLIENT_ONE_PUBLIC_SIGNUP_ENABLED=true`. Confirmation and recovery redirects use `CLIENT_ONE_APP_URL` when configured. Public auth endpoints use the local SQLite limiter by default. For multi-instance production, apply the `shared_auth_rate_limit` migration, configure the backend-only `SUPABASE_SECRET_KEY`, then explicitly set `CLIENT_ONE_SHARED_AUTH_RATE_LIMIT=true`. In shared mode, database errors fail closed with HTTP 503; the API never silently falls back to per-instance counters.
 
 | Method | Path | Purpose |
 | --- | --- | --- |
