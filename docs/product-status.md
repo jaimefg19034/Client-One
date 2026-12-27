@@ -33,7 +33,7 @@ Client One tiene una base de producto sustancial: frontend Next.js, dashboard op
 - API desplegada detrás de HTTPS, con almacenamiento persistente.
 - Variables privadas en un gestor de secretos: Supabase, CORS, URL pública, SMTP y secretos LiveKit.
 - Supabase Auth con URLs de redirect y proveedor de correo configurados.
-- Limitación de intentos compartida entre instancias: migración PostgreSQL preparada, pero pendiente de aplicar y activar con `SUPABASE_SECRET_KEY` y `CLIENT_ONE_SHARED_AUTH_RATE_LIMIT=true`; mientras tanto se usa el limitador local.
+- Limitación de intentos compartida entre instancias: migraciones PostgreSQL preparadas (limitador y sonda de readiness), pero pendientes de aplicar y activar con `SUPABASE_SECRET_KEY` y `CLIENT_ONE_SHARED_AUTH_RATE_LIMIT=true`; mientras tanto se usa el limitador local. Si se activa sin la migración, `/health/ready` devuelve 503.
 - Pruebas reales de alta, confirmación de correo, login, refresh, recuperación y cierre de sesión.
 - Pruebas RLS con dos cuentas de usuario y dos organizaciones independientes.
 - Agent Builder configurado con las herramientas HTTP, cabeceras compartidas y webhook de fin de llamada.
