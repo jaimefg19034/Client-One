@@ -286,7 +286,7 @@ class SupabaseGateway:
             "organizations", "memberships", "business_profiles", "contacts",
             "calls_with_contacts", "service_requests_with_context",
             "appointments_with_context", "service_catalog", "schedulable_resources",
-            "calendar_exceptions", "service_resource_eligibility",
+            "calendar_exceptions", "service_resource_eligibility", "livekit_tool_events",
         }:
             raise ValueError("unsupported Supabase table")
         result = await self._request(
