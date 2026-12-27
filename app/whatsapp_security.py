@@ -54,7 +54,7 @@ def verify_meta_webhook_signature(
         raise WhatsAppWebhookError("webhook signature verification is not configured")
     if not isinstance(signature_header, str):
         raise WhatsAppWebhookError("missing webhook signature")
-    match = _SIGNATURE_RE.fullmatch(signature_header.strip())
+    match = _SIGNATURE_RE.fullmatch(signature_header)
     if not match:
         raise WhatsAppWebhookError("invalid webhook signature format")
     expected = hmac.new(
