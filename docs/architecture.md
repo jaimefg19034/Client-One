@@ -102,3 +102,14 @@ This is not yet a full production cutover. The legacy `/api/v1/*` routes, LiveKi
 ## Voice agent conversation quality
 
 The voice behavior contract and regression matrix live in `docs/voice-agent-playbook.md` and `docs/voice-agent-evaluation.md`. Treat them as acceptance criteria for Agent Builder prompt changes and simulated calls. In particular, a successful conversation is not sufficient if it repeats caller information, invents unavailable business facts, or reports a tool action as complete before the backend confirms it. These documents do not imply that the current hosted agent has been updated or deployed.
+
+
+## Omnichannel channel model
+
+Client One's two commercial plans are **Recepción (€119/month)** and **Omnicanal (€249/month)**. There is no third plan. Recepción is the voice-first entry tier. Omnicanal adds the WhatsApp Business channel to the same tenant, customer identity, service catalog, scheduling, requests, permissions and conversation timeline; it is not a second bot with a separate customer database.
+
+A channel adapter must normalize inbound voice and messaging activity into a common conversation/event contract. Every event is tenant-scoped by a verified provider binding, not by a tenant identifier supplied in a message. The backend remains the source of truth for customer identity and business actions. Cross-channel identity matching must use verified phone numbers in E.164 format and must not silently merge contacts based on display names.
+
+WhatsApp production activation is deliberately gated. It requires a Meta WhatsApp Business Platform account, an approved business phone number, a verified webhook URL, app-secret signature verification, per-tenant phone-number binding, encrypted credential storage, idempotent inbound event handling, opt-in and template policy enforcement, message-window checks, delivery-status tracking, tenant usage metering, and human handoff. No WhatsApp token, app secret, phone number, or paid provider is configured in this repository. A webhook endpoint or UI toggle must never imply that the channel is live before these checks pass.
+
+The Omnicanal subscription covers Client One software capabilities, not unlimited Meta conversations, phone/SIP minutes, model usage or other third-party consumption. Those variable costs must be measured and disclosed separately before checkout is enabled.
