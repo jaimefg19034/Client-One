@@ -848,3 +848,45 @@ def test_supabase_viewer_cannot_reschedule_appointment(monkeypatch, tmp_path):
         assert not any(item[0] == "reschedule_appointment" for item in fake.calls)
     finally:
         client.__exit__(None, None, None)
+
+def test_supabase_call_detail_includes_safe_activity_without_agent_context(monkeypatch, tmp_path):
+    client, fake = setup_client(monkeypatch, tmp_path, role="viewer")
+    original_select = fake.rest_select
+
+    async def select_with_activity(token, table, params):
+        if table == "livekit_tool_events":
+            fake.calls.append(("select", table, params))
+            return [{"id": "tool-1", "tool_name": "create_service_request", "outcome": "success",
+                     "created_at": "2030-01-02T10:01:00+00:00", "summary": {"phone": "+34600111222"}}]
+        if table == "service_requests_with_context":
+            fake.calls.append(("select", table, params))
+            return [{"id": "request-1", "category": "Mantenimiento", "description": "Revisión solicitada",
+                     "urgency": "normal", "status": "new", "created_at": "2030-01-02T10:02:00+00:00"}]
+        if table == "appointments_with_context":
+            fake.calls.append(("select", table, params))
+            return [{"id": "appointment-1", "service_name": "Revisión", "contact_name": "Ana",
+                     "starts_at": "2030-01-03T09:00:00+00:00", "ends_at": "2030-01-03T10:00:00+00:00",
+                     "status": "scheduled", "created_at": "2030-01-02T10:03:00+00:00"}]
+        return await original_select(token, table, params)
+
+    fake.rest_select = select_with_activity
+    try:
+        response = client.get(
+            "/api/v2/organizations/tenant-1/calls/call-1",
+            headers={"Authorization": "Bearer access"},
+        )
+        assert response.status_code == 200
+        item = response.json()["item"]
+        assert item["activity_count"] == 3
+        assert [event["kind"] for event in item["activity"]] == ["appointment", "request", "agent_tool"]
+        assert item["activity"][0]["label"] == "Revisión"
+        assert item["activity"][1]["description"] == "Revisión solicitada"
+        assert item["activity"][2]["description"] == {"resultado": "success"}
+        assert "summary" not in item["activity"][2]
+        assert "agent_context" not in item and "agent_results" not in item
+        for table in ("livekit_tool_events", "service_requests_with_context", "appointments_with_context"):
+            assert any(call[0] == "select" and call[1] == table
+                       and call[2]["tenant_id"] == "eq.tenant-1"
+                       and call[2]["call_id"] == "eq.call-1" for call in fake.calls)
+    finally:
+        client.__exit__(None, None, None)
