@@ -1329,7 +1329,7 @@ def _supabase_gateway(request: Request) -> SupabaseGateway:
 
 
 _AGENT_REPORT_PRIVATE_KEYS = {
-    "caller", "contact", "customer", "person", "personal_data", "phone", "mobile",
+    "caller", "caller_name", "contact", "customer", "person", "personal_data", "phone", "mobile",
     "email", "address", "full_name", "first_name", "last_name", "dni", "document_number",
     "phone_number", "contact_phone", "contact_email", "contact_name",
     "customer_name", "customer_phone", "customer_email", "callback_number", "personal_email",
