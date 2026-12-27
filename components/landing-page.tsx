@@ -2,7 +2,7 @@
 
 import dynamic from 'next/dynamic';
 import { motion, useInView, useReducedMotion } from 'framer-motion';
-import { ArrowDown, ArrowRight, AudioLines, CalendarCheck, Check, ChevronRight, ClipboardList, Clock3, Command, Database, Headphones, Menu, X, MessageSquareText, Network, ShieldCheck, SlidersHorizontal, Users, Workflow } from 'lucide-react';
+import { ArrowDown, ArrowRight, AudioLines, CalendarCheck, Check, ChevronRight, ClipboardList, Clock3, Command, Database, Menu, X, MessageSquareText, Network, ShieldCheck, SlidersHorizontal, Users, Workflow } from 'lucide-react';
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import type { Variants } from 'framer-motion';
