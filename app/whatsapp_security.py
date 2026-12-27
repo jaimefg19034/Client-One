@@ -216,7 +216,7 @@ def parse_meta_whatsapp_payload(
                 if not isinstance(item, dict):
                     raise WhatsAppWebhookError("invalid WhatsApp delivery status")
                 status_value = item.get("status")
-                if status_value not in {"sent", "delivered", "read", "failed"}:
+                if not isinstance(status_value, str) or status_value not in {"sent", "delivered", "read", "failed"}:
                     raise WhatsAppWebhookError("invalid WhatsApp delivery status")
                 recipient = item.get("recipient_id")
                 if not isinstance(recipient, str) or not re.fullmatch(r"[0-9]{6,20}", recipient):
