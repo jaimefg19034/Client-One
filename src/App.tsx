@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDownRight, ArrowUpRight, AudioLines, CalendarDays, Check,
   CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Clock3, Download,
@@ -847,10 +847,8 @@ function Calls({calls,query,setQuery,connected,onLoadCall}:{calls:RecordItem[];q
   const [loadingCallId,setLoadingCallId]=useState<string|null>(null);
   const [callDetailErrors,setCallDetailErrors]=useState<Record<string,string>>({});
   const filtered=calls.filter(x=>[getName(x),getPhone(x),x.summary,x.id].join(' ').toLowerCase().includes(query.toLowerCase()) && (outcomeFilter==='all' || getStatus(x)===outcomeFilter));
-  const toggleDetails=async (call:RecordItem) => {
+  const loadDetails=async (call:RecordItem) => {
     const id=getId(call);
-    if(expandedCallId===id){setExpandedCallId(null);return;}
-    setExpandedCallId(id);
     if(callDetails[id]||loadingCallId===id||!connected)return;
     setLoadingCallId(id);
     setCallDetailErrors(current=>({...current,[id]:''}));
@@ -862,6 +860,12 @@ function Calls({calls,query,setQuery,connected,onLoadCall}:{calls:RecordItem[];q
     } finally {
       setLoadingCallId(current=>current===id?null:current);
     }
+  };
+  const toggleDetails=(call:RecordItem) => {
+    const id=getId(call);
+    if(expandedCallId===id){setExpandedCallId(null);return;}
+    setExpandedCallId(id);
+    void loadDetails(call);
   };
   const activityDescription=(item:RecordItem) => {
     if(!item.description)return '';
@@ -888,7 +892,7 @@ function Calls({calls,query,setQuery,connected,onLoadCall}:{calls:RecordItem[];q
               const detail=callDetails[id];
               const expanded=expandedCallId===id;
               const activity=Array.isArray(detail?.activity)?detail.activity:[];
-              return <React.Fragment key={id}>
+              return <Fragment key={id}>
                 <tr>
                   <td><div className="table-person"><div className="mini-avatar">{getName(call).split(' ').map((part:string)=>part[0]).slice(0,2).join('')}</div><span><b>{getName(call)}</b><small>{getPhone(call)||id}</small>{call.contact_id&&<small className="call-contact-linked">Ficha de contacto vinculada</small>}</span></div></td>
                   <td className="summary-cell">
@@ -907,7 +911,7 @@ function Calls({calls,query,setQuery,connected,onLoadCall}:{calls:RecordItem[];q
                 {expanded?<tr className="call-detail-row"><td colSpan={5}>
                   <div className="call-detail-panel">
                     <div className="call-detail-heading"><div><span className="eyebrow">TRAZABILIDAD DE CONVERSACIÓN</span><h4>Actividad de la llamada</h4></div><span className="call-detail-count">{detail?activity.length+' acciones':'Detalle'}</span></div>
-                    {callDetailErrors[id]?<div className="call-detail-error" role="alert">{callDetailErrors[id]} <button type="button" onClick={()=>{setCallDetails(current=>{const next={...current};delete next[id];return next});void toggleDetails(call)}}>Reintentar</button></div>
+                    {callDetailErrors[id]?<div className="call-detail-error" role="alert">{callDetailErrors[id]} <button type="button" onClick={()=>{setCallDetails(current=>{const next={...current};delete next[id];return next});void loadDetails(call)}}>Reintentar</button></div>
                     :loadingCallId===id?<div className="call-detail-empty"><LoaderCircle size={15} className="spin"/> Cargando historial operativo…</div>
                     :detail?<><div className="call-detail-summary"><span>Resumen</span><p>{detail.summary||'No se recibió un resumen final para esta conversación.'}</p><small>{detail.started_at?'Inicio: '+formatDate(detail.started_at):''}{detail.ended_at?' · Fin: '+formatDate(detail.ended_at):''}</small></div>
                       {activity.length?<div className="call-detail-activity">{activity.map((item:RecordItem)=><article className="call-detail-event" key={item.kind+':'+item.id}>
@@ -919,7 +923,7 @@ function Calls({calls,query,setQuery,connected,onLoadCall}:{calls:RecordItem[];q
                     </>:<div className="call-detail-empty">No se ha podido cargar el detalle.</div>}
                   </div>
                 </td></tr>:null}
-              </React.Fragment>;
+              </Fragment>;
             })}
           </tbody>
         </table>
