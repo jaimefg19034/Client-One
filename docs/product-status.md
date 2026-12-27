@@ -1,6 +1,6 @@
 # Estado de producto y criterios de salida
 
-Última revisión: 20 de diciembre de 2026.
+Última revisión: 27 de diciembre de 2026.
 
 Este documento separa lo que existe en el repositorio de lo que ya está operativo para un cliente real. Un endpoint implementado no equivale a un servicio desplegado, y una configuración documentada no equivale a una integración verificada.
 
@@ -44,7 +44,7 @@ Client One tiene una base de producto sustancial: frontend Next.js, dashboard op
 - Checkout, pagos, suscripciones, facturas y portal de cliente.
 - Invitaciones de equipo por email.
 - Reproducción de grabaciones y transcripciones completas en la interfaz.
-- Calendario visual completo con edición horaria avanzada.
+- Gestión individual de turnos, vacaciones, desplazamientos y capacidad horaria de técnicos; la agenda ya permite crear, cancelar y reprogramar citas, pero aún no modela toda la disponibilidad operativa del equipo.
 - Panel de consumo, cuotas, alertas de uso y límites comerciales por plan.
 - Monitorización operativa con alertas, trazas y métricas de calidad de llamadas.
 - Garantías de disponibilidad o SLA.
