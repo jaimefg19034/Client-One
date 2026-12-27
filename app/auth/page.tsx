@@ -186,6 +186,7 @@ export default function AuthPage() {
   function chooseOrganization(org: Organization, token = session?.access_token || '', base = apiUrl) {
     if (!token || !org?.id) return;
     localStorage.setItem('co_api', normalizeApiUrl(base));
+    sessionStorage.removeItem('co_session_expired');
     sessionStorage.setItem('co_token', token);
     sessionStorage.setItem('co_tenant', org.id);
     window.location.assign(dashboardUrl());
