@@ -20,6 +20,7 @@ Client One tiene una base de producto sustancial: frontend Next.js, dashboard op
 - Aislamiento por organización en las consultas v2 mediante JWT del usuario y políticas RLS.
 - Gestión de miembros y roles con protección de propietarios y de la propia membresía.
 - Contactos, llamadas, solicitudes de servicio y estados operativos.
+- Detalle de llamada con línea temporal de herramientas, solicitudes y citas asociadas; solo campos operativos permitidos, sin exponer el contexto interno ni los resultados JSON privados del agente.
 - Anonimización de teléfono y correo de contactos desde la interfaz, reservada a propietarios y administradores; conserva las referencias operativas.
 - Catálogo de servicios, recursos, elegibilidad y disponibilidad.
 - Creación, cancelación y reprogramación de citas desde la agenda semanal, con validación de disponibilidad y asignación de recursos en servidor.
