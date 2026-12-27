@@ -12,7 +12,7 @@ import re
 
 
 MAX_WHATSAPP_WEBHOOK_BYTES = 1_048_576
-_SIGNATURE_RE = re.compile(r"sha256=([a-f0-9]{64})\\Z")
+_SIGNATURE_RE = re.compile(r"sha256=([a-f0-9]{64})\Z")
 
 
 class WhatsAppWebhookError(ValueError):
