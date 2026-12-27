@@ -80,7 +80,7 @@ WhatsApp must remain unavailable in production until all of these are complete:
 
 ## Security implementation progress
 
-The repository now includes independently testable Meta webhook verification primitives in `app/whatsapp_security.py`: GET challenge validation with constant-time token comparison, HMAC-SHA256 validation over the exact raw body, and a 1 MiB default size limit. The same module also parses bounded inbound text/media references and delivery-status events into minimal typed envelopes; unknown message types are marked unsupported, and raw payloads are not returned. Their unit tests are in `tests/test_whatsapp_security.py`. They are not yet wired to an HTTP endpoint and do not accept or acknowledge webhook events. A production route must also resolve a verified tenant binding, deduplicate provider events, persist them durably, and only then return HTTP 200. See `docs/whatsapp-webhook-security.md`.
+The repository includes Meta GET challenge validation, HMAC-SHA256 raw-body signature verification, a 1 MiB request ceiling and bounded event normalization in `app/whatsapp_security.py`. The FastAPI GET/POST webhook routes now call service-role-only Supabase RPCs. The POST route acknowledges only after all events have been persisted and fails closed with 503 when durable PostgreSQL storage is unavailable. The SQL migration contains atomic inbound ingestion and delivery-status RPCs, tenant resolution from verified phone-number bindings and idempotency controls. Unit and route tests cover signature verification, challenge validation, message normalization and retry-safe failure behavior. See `docs/whatsapp-webhook-security.md`.
 
 ## Implementation status — conversation storage and read API
 
