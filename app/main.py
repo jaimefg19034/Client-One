@@ -367,6 +367,23 @@ class AgentBuilderCallReport(BaseModel):
     room: str = Field(min_length=1, max_length=128)
     summary: str | None = Field(default=None, max_length=2000)
     results: dict[str, Any] | None = None
+
+    @field_validator("results")
+    @classmethod
+    def bound_report_results(cls, value: dict[str, Any] | None) -> dict[str, Any] | None:
+        """Keep model-generated structured reports small before sanitizing or persisting."""
+        if value is None:
+            return None
+        try:
+            encoded = json.dumps(
+                value, ensure_ascii=False, allow_nan=False, separators=(",", ":"),
+            ).encode("utf-8")
+        except (TypeError, ValueError) as exc:
+            raise ValueError("results must contain finite JSON values") from exc
+        if len(encoded) > 16_384:
+            raise ValueError("results payload exceeds 16 KiB")
+        return value
+
     started_at: str | None = Field(default=None, max_length=40)
     ended_at: str | None = Field(default=None, max_length=40)
 
@@ -1316,6 +1333,8 @@ _AGENT_REPORT_PRIVATE_KEYS = {
     "email", "address", "full_name", "first_name", "last_name", "dni", "document_number",
     "phone_number", "contact_phone", "contact_email", "contact_name",
     "customer_name", "customer_phone", "customer_email", "callback_number", "personal_email",
+    "telephone", "tel", "mail", "e_mail", "postal_address", "street_address",
+    "birth_date", "date_of_birth", "national_id", "tax_id", "passport_number",
 }
 
 
@@ -1326,7 +1345,8 @@ def _sanitize_agent_report_results(value: Any, *, depth: int = 0) -> Any:
     if isinstance(value, dict):
         clean: dict[str, Any] = {}
         for key, item in value.items():
-            normalized = str(key).strip().lower().replace("-", "_")
+            normalized = re.sub(r"(?<!^)(?=[A-Z])", "_", str(key).strip())
+            normalized = re.sub(r"[^a-zA-Z0-9]+", "_", normalized).strip("_").lower()
             if normalized in _AGENT_REPORT_PRIVATE_KEYS:
                 continue
             safe = _sanitize_agent_report_results(item, depth=depth + 1)
