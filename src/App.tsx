@@ -171,6 +171,7 @@ function App() {
     tenantId: sessionStorage.getItem('co_tenant') || ''
   }));
   const [connected, setConnected] = useState(false);
+  const [sessionExpired, setSessionExpired] = useState(() => sessionStorage.getItem('co_session_expired') === '1');
   const [organizations, setOrganizations] = useState<OrganizationOption[]>([]);
   const [workspaceMenuOpen, setWorkspaceMenuOpen] = useState(false);
   const [profile, setProfile] = useState<RecordItem>({});
@@ -201,9 +202,9 @@ function App() {
   // Demo controls are enabled only when no authenticated workspace is configured.
   // During connection attempts or outages, fail closed instead of silently editing demo state.
   const hasSessionCredentials = Boolean(config.token.trim() || config.tenantId.trim());
-  const demoMode = !hasSessionCredentials;
-  const canOperate = demoMode || (connected && ['owner', 'admin', 'operator'].includes(currentRole));
-  const canManage = demoMode || (connected && ['owner', 'admin'].includes(currentRole));
+  const demoMode = !hasSessionCredentials && !sessionExpired;
+  const canOperate = demoMode || (!sessionExpired && connected && ['owner', 'admin', 'operator'].includes(currentRole));
+  const canManage = demoMode || (!sessionExpired && connected && ['owner', 'admin'].includes(currentRole));
 
   useEffect(() => () => {
     if (toastTimer.current !== null) window.clearTimeout(toastTimer.current);
@@ -215,6 +216,8 @@ function App() {
       if (accessToken) setConfig(current => ({ ...current, token: accessToken }));
     };
     const onSessionExpired = () => {
+      sessionStorage.setItem('co_session_expired', '1');
+      setSessionExpired(true);
       setConnected(false);
       setConfig(current => ({ ...current, token: '', tenantId: '' }));
       sessionStorage.removeItem('co_token');
@@ -227,7 +230,7 @@ function App() {
       setServices(demoServices); setAppointments(demoAppointments);
       setCalendarExceptions([]); setResources([]); setServiceEligibility({});
       setAutomationEvents([]); setCurrentRole('viewer'); setAccountEmail('');
-      setError('Tu sesión ha caducado. Los datos de la empresa se han retirado de esta vista. Inicia sesión de nuevo.');
+      setError('');
     };
     window.addEventListener('client-one-token-refreshed', onTokenRefreshed);
     window.addEventListener('client-one-session-expired', onSessionExpired);
@@ -429,7 +432,8 @@ function App() {
     activeLoadController.current?.abort();
     setWorkspaceMenuOpen(false);
     try { if (connected) await api(config, '/api/v2/auth/logout', { method: 'POST' }); } catch { /* local sign-out remains available */ }
-    sessionStorage.removeItem('co_token'); sessionStorage.removeItem('co_refresh'); sessionStorage.removeItem('co_expires_at'); sessionStorage.removeItem('co_tenant');
+    sessionStorage.removeItem('co_token'); sessionStorage.removeItem('co_refresh'); sessionStorage.removeItem('co_expires_at'); sessionStorage.removeItem('co_tenant'); sessionStorage.removeItem('co_session_expired');
+    setSessionExpired(false);
     setConfig({ ...config, token: '', tenantId: '' });
     setConnected(false); setLoading(false); setError(''); setProfile({}); setLivekitStatus({}); setOrganizations([]); setAccountEmail('');
     setCalls(demoCalls); setRequests(demoRequests); setContacts(demoContacts);
@@ -666,7 +670,7 @@ function App() {
       </header>
 
       <div className="content-wrap">
-        {!connected && <div className="inline-note"><Sparkles size={15}/><span><b>Vista previa temporal.</b> Los datos son ficticios. Puedes probar altas y cambios; se mantienen solo en la memoria de esta sesión y desaparecen al recargar. Nada se envía al servidor.</span></div>}
+        {sessionExpired ? <div className="alert-banner" role="alert"><AlertCircle size={17}/><span>Tu sesión ha caducado. Por seguridad, la vista de demostración está desactivada y no se pueden realizar cambios. Accede de nuevo para continuar con los datos de tu empresa.</span><button onClick={() => window.location.assign((window.location.pathname.startsWith('/Client-One') ? '/Client-One' : '') + '/auth/')}>Acceder de nuevo</button></div> : !connected && <div className="inline-note"><Sparkles size={15}/><span><b>Vista previa temporal.</b> Los datos son ficticios. Puedes probar altas y cambios; se mantienen solo en la memoria de esta sesión y desaparecen al recargar. Nada se envía al servidor.</span></div>}
         {error && <div className="alert-banner" role="alert"><AlertCircle size={17}/><span>{error}</span><button onClick={() => setModal('connect')}>Revisar conexión</button></div>}
         {loading && <div className="sync-line"><LoaderCircle size={14}/> Sincronizando datos con Client One API…</div>}
         {page === 'overview' && <Overview calls={calls} requests={requests} activeRequests={activeRequests} todayCalls={todayCalls} pendingAppointments={pendingAppointments} companyName={companyName} connected={connected} canOperate={canOperate} profile={profile} services={services} livekitStatus={livekitStatus} onNavigate={changePage} onCreate={() => setModal('request')}/>}
