@@ -2908,7 +2908,7 @@ class ClientOneStore:
         if display_phone_number is not None:
             if not isinstance(display_phone_number, str) or len(display_phone_number) > 32:
                 raise ValueError("invalid display phone number")
-            if not re.fullmatch(r"\\+?[0-9 ()-]{7,32}", display_phone_number):
+            if not re.fullmatch(r"\+?[0-9 ()-]{7,32}", display_phone_number):
                 raise ValueError("invalid display phone number")
         now = _now()
         with self._connect() as db:
@@ -2968,7 +2968,7 @@ class ClientOneStore:
             raise ValueError("unsupported WhatsApp message type")
         if text_body is not None and (not isinstance(text_body, str) or len(text_body) > 4096):
             raise ValueError("invalid WhatsApp message text")
-        if media_id is not None and (not isinstance(media_id, str) or not re.fullmatch(r"[A-Za-z0-9._:-]{1,256}", media_id)):
+        if media_id is not None and (not isinstance(media_id, str) or not re.fullmatch(r"[A-Za-z0-9._:-]{1,254}={0,2}", media_id)):
             raise ValueError("invalid WhatsApp media ID")
         if media_mime_type is not None and (not isinstance(media_mime_type, str) or len(media_mime_type) > 120 or "/" not in media_mime_type):
             raise ValueError("invalid WhatsApp media MIME type")
@@ -3064,7 +3064,7 @@ class ClientOneStore:
         """Apply monotonic provider delivery updates without downgrading read/delivered states."""
         if status not in {"sent", "delivered", "read", "failed"}:
             raise ValueError("invalid WhatsApp delivery status")
-        if not re.fullmatch(r"[0-9]{1,32}", str(phone_number_id)) or not re.fullmatch(r"[A-Za-z0-9._:-]{1,256}", str(provider_message_id)):
+        if not re.fullmatch(r"[0-9]{1,32}", str(phone_number_id)) or not re.fullmatch(r"[A-Za-z0-9._:-]{1,254}={0,2}", str(provider_message_id)):
             raise ValueError("invalid WhatsApp status identifiers")
         if not re.fullmatch(r"[0-9]{6,20}", str(recipient_wa_id)):
             raise ValueError("invalid WhatsApp recipient ID")
