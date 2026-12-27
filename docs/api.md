@@ -249,3 +249,13 @@ La lista devuelve identificadores de usuario, rol y fecha de alta. No devuelve d
 - `GET /health` comprueba únicamente que el proceso está vivo.
 - `GET /health/ready` verifica el almacenamiento legacy y la conectividad REST de Supabase.
 - La respuesta incluye `shared_auth_rate_limit` (`disabled` o `enabled`). Si `CLIENT_ONE_SHARED_AUTH_RATE_LIMIT=true`, la readiness también invoca el RPC privado de salud del limitador; si falta la clave de servidor, la migración o la tabla, devuelve HTTP 503. No se considera listo un backend cuyo control de acceso compartido no puede funcionar.
+
+
+## WhatsApp
+
+- `GET /webhooks/whatsapp`: Meta subscription challenge; requires server-only `WHATSAPP_WEBHOOK_VERIFY_TOKEN`.
+- `POST /webhooks/whatsapp`: verifies `X-Hub-Signature-256` against the exact raw body with `WHATSAPP_APP_SECRET`, normalizes supported events and persists them using service-role-only PostgreSQL RPCs. Returns 503 when durable storage is unavailable; never falls back to SQLite.
+- `GET /api/v2/organizations/{tenant_id}/whatsapp/conversations`: authenticated tenant inbox read.
+- `GET /api/v2/organizations/{tenant_id}/whatsapp/conversations/{conversation_id}/messages`: authenticated tenant message history. The conversation is checked against the requested tenant before messages are returned.
+
+The read endpoints and webhook ingestion require the WhatsApp storage migration to be applied. No outbound send endpoint exists yet. The webhook does not make message content executable or trigger an automatic reply.
