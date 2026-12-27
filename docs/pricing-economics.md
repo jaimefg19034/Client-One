@@ -9,11 +9,13 @@ No cerrar precios ni prometer minutos incluidos hasta medir el coste real de ser
 2. consumo variable de voz y telefonía;
 3. configuración o servicios extraordinarios.
 
-La cuota debe sostener el producto incluso con un uso bajo; el consumo variable no debe convertir una cuenta intensiva en una cuenta deficitaria.
+La cuota debe sostener el producto incluso con un uso bajo; el consumo variable no debe convertir una cuenta intensiva en una cuenta deficitaria. La base comercial propuesta es Mensajes (WhatsApp) y Omnicanal (WhatsApp + voz).
 
 ## Costes que deben medirse
 
 ### Costes variables por conversación/minuto
+- WhatsApp Business: cargos de Meta según categoría, país, tipo de mensaje y reglas vigentes; revisar la tarifa oficial antes de cada contrato.
+- Mensajería de plantillas, mensajes iniciados por empresa, medios y almacenamiento, cuando proceda.
 - Telefonía: numeración, recepción/emisión, SIP y minutos según país/destino.
 - Transporte y salas de voz: sesiones, participantes y tiempo conectado.
 - STT: minutos de audio procesados, idioma y modalidad.
@@ -74,4 +76,4 @@ El precio publicado debe cubrir el percentil de uso que se decida incluir, no ú
 
 ## Decisión actual
 
-Mantener 119 € para Recepción y 249 € para Omnicanal como referencias visuales provisionales únicamente mientras se construye y mide el producto. No hay un tercer plan publicado. No activar checkout, contratos, minutos incluidos ni promesas de capacidad basadas en esas cifras. La tarifa final se calculará cuando estén elegidos los proveedores y exista telemetría de uso real.
+Mantener dos referencias provisionales: **Mensajes (WhatsApp) a 149 €/mes** y **Omnicanal (WhatsApp + teléfono) a 299 €/mes**. No hay un tercer plan. No activar checkout, contratos, mensajes/minutos incluidos ni promesas de capacidad basadas en esas cifras. La tarifa final se calculará cuando estén elegidos los proveedores y exista telemetría real de Meta, voz, modelos e infraestructura.
