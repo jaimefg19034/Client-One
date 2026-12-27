@@ -146,3 +146,17 @@ def test_readiness_fails_when_shared_auth_rate_limit_rpc_is_unavailable(monkeypa
     finally:
         app.state.supabase = previous
     assert response.status_code == 503
+
+
+
+def test_readiness_fails_when_shared_limiter_has_no_supabase(monkeypatch):
+    monkeypatch.setenv("CLIENT_ONE_SHARED_AUTH_RATE_LIMIT", "true")
+    previous = getattr(app.state, "supabase", None)
+    try:
+        with TestClient(app) as client:
+            app.state.supabase = None
+            response = client.get("/health/ready")
+    finally:
+        app.state.supabase = previous
+    assert response.status_code == 503
+    assert response.json()["detail"] == "database not ready"
