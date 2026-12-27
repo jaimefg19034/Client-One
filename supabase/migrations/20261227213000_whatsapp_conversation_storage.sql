@@ -28,7 +28,7 @@ create table public.whatsapp_conversations (
  foreign key(phone_number_id,tenant_id)
   references public.whatsapp_phone_bindings(phone_number_id,tenant_id) on delete cascade,
  foreign key(contact_id,tenant_id)
-  references public.contacts(id,tenant_id) on delete set null
+  references public.contacts(id,tenant_id)
 );
 create index whatsapp_conversations_inbox_idx
  on public.whatsapp_conversations(tenant_id,status,last_message_at desc);
