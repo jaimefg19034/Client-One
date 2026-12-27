@@ -31,6 +31,7 @@ Client One tiene una base de producto sustancial: frontend Next.js, dashboard op
 - Eventos de automatización con outbox, firma HMAC, idempotencia y reintentos.
 - Sesiones LiveKit, dispatch explícito, validación de webhooks y herramientas de Agent Builder.
 - Contrato de arquitectura y requisitos de seguridad documentados para el canal WhatsApp Business y la continuidad omnicanal.
+- Primitivas criptográficas de verificación del webhook de Meta implementadas y cubiertas por tests; todavía no hay endpoint HTTP, persistencia de eventos ni conexión con Meta.
 - Contenedor Docker y healthchecks para ejecutar la API.
 
 ### Requiere configuración externa antes de ser utilizable
@@ -47,7 +48,7 @@ Client One tiene una base de producto sustancial: frontend Next.js, dashboard op
 
 ### Aún no disponible como producto comercial
 
-- Agente WhatsApp Business operativo: no existe aún onboarding Meta, número de empresa verificado, webhook público firmado, persistencia de mensajes, envío de respuestas, orquestación conversacional compartida ni pruebas E2E. El documento `docs/whatsapp-integration.md` define los requisitos; no debe mostrarse como conectado.
+- Agente WhatsApp Business operativo: no existe aún onboarding Meta, número de empresa verificado, endpoint webhook público, persistencia de mensajes, envío de respuestas, orquestación conversacional compartida ni pruebas E2E. Las funciones criptográficas de validación están implementadas, pero por sí solas no habilitan el canal. El documento `docs/whatsapp-integration.md` define los requisitos; no debe mostrarse como conectado.
 - Checkout, pagos, suscripciones, facturas y portal de cliente.
 - Invitaciones de equipo por email.
 - Reproducción de grabaciones y transcripciones completas en la interfaz.
