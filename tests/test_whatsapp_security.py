@@ -217,3 +217,21 @@ def test_parse_meta_whatsapp_does_not_trust_unknown_message_types():
     assert messages[0].message_type == "unsupported"
     assert messages[0].text_body is None
     assert messages[0].media_id is None
+
+
+
+def test_parse_meta_whatsapp_rejects_non_string_delivery_status_without_server_error():
+    from app.whatsapp_security import parse_meta_whatsapp_payload
+
+    raw = _meta_payload({
+        "metadata": {"phone_number_id": "1234567890"},
+        "statuses": [{
+            "id": "wamid.outbound-1",
+            "status": ["delivered"],
+            "timestamp": "1798400002",
+            "recipient_id": "34600111222",
+        }],
+    })
+
+    with pytest.raises(WhatsAppWebhookError):
+        parse_meta_whatsapp_payload(raw)
