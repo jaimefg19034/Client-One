@@ -457,3 +457,38 @@ def test_ping_checks_supabase_postgrest_gateway():
     assert seen["method"] == "GET"
     assert seen["url"].endswith("/rest/v1/")
     assert seen["apikey"].startswith("sb_publishable_")
+
+def test_authenticated_rest_select_allows_call_tool_events_with_user_jwt():
+    seen = {}
+
+    def handler(request):
+        seen["method"] = request.method
+        seen["path"] = request.url.path
+        seen["authorization"] = request.headers.get("authorization")
+        seen["apikey"] = request.headers.get("apikey")
+        seen["query"] = dict(request.url.params)
+        return httpx.Response(200, json=[{"id": "tool-1", "tool_name": "lookup_contact"}])
+
+    async def run():
+        client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+        gateway = SupabaseGateway(
+            SupabaseSettings("https://example.supabase.co", "sb_publishable_" + "p" * 30),
+            client,
+        )
+        try:
+            return await gateway.rest_select("user-jwt", "livekit_tool_events", {
+                "select": "id,tool_name,outcome,created_at",
+                "tenant_id": "eq.tenant-1",
+                "call_id": "eq.call-1",
+                "limit": "50",
+            })
+        finally:
+            await client.aclose()
+
+    assert asyncio.run(run()) == [{"id": "tool-1", "tool_name": "lookup_contact"}]
+    assert seen["method"] == "GET"
+    assert seen["path"] == "/rest/v1/livekit_tool_events"
+    assert seen["authorization"] == "Bearer user-jwt"
+    assert seen["apikey"].startswith("sb_publishable_")
+    assert seen["query"]["tenant_id"] == "eq.tenant-1"
+    assert seen["query"]["call_id"] == "eq.call-1"
