@@ -67,7 +67,7 @@ The UI role gates for these operations are documented in [roles-and-permissions.
 | POST | `/internal/v1/livekit/builder/contacts/confirm` | Link a lookup result after caller confirmation; tenant and call are room-bound |
 | POST | `/internal/v1/livekit/builder/contacts` | Create or resolve a caller contact for the active room-bound call |
 
-Agent Builder report payloads accept at most 16 KiB of structured `results`. Before persistence, the API removes caller/contact identity fields (including common camelCase variants) and redacts email addresses and phone numbers in retained text values. Oversized or non-finite JSON values are rejected with HTTP 422; the report never links a caller contact by itself.
+Agent Builder report payloads accept at most 16 KiB of structured `results`. Before persistence, the API removes caller/contact/customer identity fields (including common camelCase variants for names, phone numbers, email addresses and postal addresses) and redacts email addresses and phone numbers in retained text values. Oversized or non-finite JSON values are rejected with HTTP 422; the report never links a caller contact by itself.
 
 ## Private routes
 
