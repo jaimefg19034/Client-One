@@ -4,8 +4,8 @@
 
 Client One has exactly two planned plans:
 
-- **Recepción — 119 €/month:** voice-first reception, company profile, contacts, call history and service requests.
-- **Omnicanal — 249 €/month:** everything in Recepción plus a WhatsApp Business agent connected to the same company context, contacts, requests, scheduling and automation layer.
+- **Mensajes — 149 €/month:** WhatsApp Business reception, company profile, contacts, message history and service requests.
+- **Omnicanal — 299 €/month:** everything in Mensajes plus an incoming phone receptionist connected to the same company context, contacts, requests, scheduling and automation layer.
 
 These are provisional software subscription prices, not active checkout offers. Meta messaging charges, phone/SIP minutes, model usage and other provider consumption are not included and must be measured and disclosed separately.
 
