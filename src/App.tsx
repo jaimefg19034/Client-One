@@ -670,7 +670,7 @@ function App() {
         {error && <div className="alert-banner" role="alert"><AlertCircle size={17}/><span>{error}</span><button onClick={() => setModal('connect')}>Revisar conexión</button></div>}
         {loading && <div className="sync-line"><LoaderCircle size={14}/> Sincronizando datos con Client One API…</div>}
         {page === 'overview' && <Overview calls={calls} requests={requests} activeRequests={activeRequests} todayCalls={todayCalls} pendingAppointments={pendingAppointments} companyName={companyName} connected={connected} canOperate={canOperate} profile={profile} services={services} livekitStatus={livekitStatus} onNavigate={changePage} onCreate={() => setModal('request')}/>}
-        {page === 'calls' && <Calls calls={calls} query={query} setQuery={setQuery} connected={connected}/>}
+        {page === 'calls' && <Calls calls={calls} query={query} setQuery={setQuery} connected={connected} onLoadCall={async callId => { const response = await api<{item:RecordItem}>(config,path('/calls/'+encodeURIComponent(callId))); return response.item; }}/>}
         {page === 'requests' && <Requests items={filteredRequests} filter={requestFilter} setFilter={setRequestFilter} query={query} setQuery={setQuery} canOperate={canOperate} onCreate={() => {setDraft({urgency:'normal'});setModal('request')}} onUpdate={updateRequest}/>}
         {page === 'calendar' && <Calendar appointments={appointments} exceptions={calendarExceptions} canManage={canManage} canOperate={canOperate} onAddClosure={addCalendarClosure} onRemoveClosure={removeCalendarClosure} onReschedule={async (item,startsAt,endsAt) => { if (!connected && !demoMode) { notify('La conexión con la API no está disponible. No se ha modificado la cita.', 'error'); throw new Error('API no disponible'); } if (demoMode) { setAppointments(current => current.map(appointment => getId(appointment) === getId(item) ? {...appointment,starts_at:startsAt,ends_at:endsAt} : appointment)); notify('Cita reprogramada solo en esta vista previa.'); return; } try { await api(config,path('/appointments/'+encodeURIComponent(getId(item))),{method:'PATCH',body:JSON.stringify({starts_at:startsAt,ends_at:endsAt})}); await loadData(); notify('Cita reprogramada.'); } catch(e) { const message=e instanceof Error?e.message:'No se pudo reprogramar la cita.'; notify(message,'error'); throw new Error(message); } }} onCreate={() => {const available=services.filter(item=>item.active!==false);if(!available.length){notify('Crea un servicio activo antes de programar una cita.','error');setPage('services');return;}setDraft({service_id:getId(available[0]),starts_at:'',notes:''});setModal('appointment')}} onCancel={async (item) => {
           if (!window.confirm('¿Cancelar la cita de '+(item.service_name || 'este servicio')+'?')) return;
@@ -840,10 +840,93 @@ function Overview({calls,requests,activeRequests,todayCalls,pendingAppointments,
   </>;
 }
 
-function Calls({calls,query,setQuery,connected}:{calls:RecordItem[];query:string;setQuery:(v:string)=>void;connected:boolean}) {
+function Calls({calls,query,setQuery,connected,onLoadCall}:{calls:RecordItem[];query:string;setQuery:(v:string)=>void;connected:boolean;onLoadCall:(callId:string)=>Promise<RecordItem>}) {
   const [outcomeFilter,setOutcomeFilter]=useState('all');
+  const [expandedCallId,setExpandedCallId]=useState<string|null>(null);
+  const [callDetails,setCallDetails]=useState<Record<string,RecordItem>>({});
+  const [loadingCallId,setLoadingCallId]=useState<string|null>(null);
+  const [callDetailErrors,setCallDetailErrors]=useState<Record<string,string>>({});
   const filtered=calls.filter(x=>[getName(x),getPhone(x),x.summary,x.id].join(' ').toLowerCase().includes(query.toLowerCase()) && (outcomeFilter==='all' || getStatus(x)===outcomeFilter));
-  return <><PageHeading eyebrow="OPERACIONES / COMUNICACIONES" title="Llamadas" description="Cada conversación, organizada y lista para convertirse en una acción."/><div className="toolbar"><SearchBox value={query} onChange={setQuery} placeholder="Buscar por nombre, teléfono o referencia…"/><select className="secondary-button" aria-label="Filtrar llamadas por resultado" value={outcomeFilter} onChange={e=>setOutcomeFilter(e.target.value)}><option value="all">Todos los resultados</option><option value="completed">Completadas</option><option value="missed">No atendidas</option><option value="failed">Fallidas</option></select></div><div className="panel table-panel"><div className="table-topline"><span>{filtered.length} conversaciones</span><span>{connected?'Sincronizado con API':'Datos de ejemplo'}</span></div><div className="data-table-wrap"><table><thead><tr><th>CONTACTO</th><th>RESUMEN</th><th>FECHA</th><th>DURACIÓN</th><th>RESULTADO</th></tr></thead><tbody>{filtered.map(x=><tr key={getId(x)}><td><div className="table-person"><div className="mini-avatar">{getName(x).split(' ').map((s:string)=>s[0]).slice(0,2).join('')}</div><span><b>{getName(x)}</b><small>{getPhone(x) || x.id}</small>{x.contact_id && <small className="call-contact-linked">Ficha de contacto vinculada</small>}</span></div></td><td className="summary-cell">{x.summary || 'Sin resumen disponible'}{getAgentJobStatusLabel(x) && <small className={'call-agent-state '+(x.agent_job_status==='running'?'is-running':x.agent_job_status==='ended'?'is-ended':'')}>{getAgentJobStatusLabel(x)}</small>}{x.agent_results && <details className="call-results"><summary>Datos capturados</summary><div className="call-results-grid">{Object.entries(x.agent_results).map(([key,value])=><div key={key}><span>{formatAgentResultLabel(key)}</span><b>{formatAgentResultValue(value)}</b></div>)}</div></details>}{x.agent_context && <details className="call-context"><summary>Contexto entregado al agente{x.agent_context_updated_at?' · '+formatDate(x.agent_context_updated_at):''}</summary><div className="call-results-grid">{Object.entries(x.agent_context).map(([key,value])=><div key={key}><span>{formatAgentResultLabel(key)}</span><b>{formatAgentResultValue(value)}</b></div>)}</div></details>}{Array.isArray(x.activity) && x.activity.length > 0 && <details className="call-activity"><summary>Acciones registradas · {x.activity.length}</summary><div className="call-activity-list">{x.activity.map((item:RecordItem)=><div className="call-activity-item" key={item.kind+':'+item.id}><span className={'call-activity-mark '+(item.kind==='appointment'?'is-appointment':item.kind==='agent_tool'?'is-tool':'is-request')}>{item.kind==='appointment'?'CITA':item.kind==='agent_tool'?'HERRAMIENTA':'SOLICITUD'}</span><div className="call-activity-copy"><b>{item.kind==='agent_tool'?formatAgentResultLabel(item.label):item.label}</b>{item.description && <p>{item.kind==='agent_tool'?Object.entries(item.description as Record<string,unknown>).map(([key,value])=>formatAgentResultLabel(key)+': '+String(value)).join(' · '):item.description}</p>}<small>{formatDate(item.created_at)} · {item.kind==='appointment' && item.starts_at ? 'Programada: '+formatDate(item.starts_at)+' · ':''}{formatActivityStatus(item.status)}</small></div></div>)}</div></details>}</td><td>{formatDate(getDate(x))}</td><td>{getDurationSeconds(x) !== null ? Math.floor((getDurationSeconds(x) as number)/60)+' min '+(getDurationSeconds(x) as number)%60+' s':'—'}</td><td><Status value={getStatus(x)}/></td></tr>)}</tbody></table></div>{!filtered.length&&<Empty icon={Phone} title="No hay resultados" description="Prueba con otro término de búsqueda."/>}</div></>;
+  const toggleDetails=async (call:RecordItem) => {
+    const id=getId(call);
+    if(expandedCallId===id){setExpandedCallId(null);return;}
+    setExpandedCallId(id);
+    if(callDetails[id]||loadingCallId===id||!connected)return;
+    setLoadingCallId(id);
+    setCallDetailErrors(current=>({...current,[id]:''}));
+    try {
+      const detail=await onLoadCall(id);
+      setCallDetails(current=>({...current,[id]:detail}));
+    } catch(error) {
+      setCallDetailErrors(current=>({...current,[id]:error instanceof Error?error.message:'No se pudo cargar el detalle de la llamada.'}));
+    } finally {
+      setLoadingCallId(current=>current===id?null:current);
+    }
+  };
+  const activityDescription=(item:RecordItem) => {
+    if(!item.description)return '';
+    if(typeof item.description==='string')return item.description;
+    if(typeof item.description==='object')return Object.entries(item.description).map(([key,value])=>formatAgentResultLabel(key)+': '+formatAgentResultValue(value)).join(' · ');
+    return String(item.description);
+  };
+  return <>
+    <PageHeading eyebrow="OPERACIONES / COMUNICACIONES" title="Llamadas" description="Cada conversación, organizada y lista para convertirse en una acción."/>
+    <div className="toolbar">
+      <SearchBox value={query} onChange={setQuery} placeholder="Buscar por nombre, teléfono o referencia…"/>
+      <select className="secondary-button" aria-label="Filtrar llamadas por resultado" value={outcomeFilter} onChange={e=>setOutcomeFilter(e.target.value)}>
+        <option value="all">Todos los resultados</option><option value="completed">Completadas</option><option value="missed">No atendidas</option><option value="failed">Fallidas</option>
+      </select>
+    </div>
+    <div className="panel table-panel">
+      <div className="table-topline"><span>{filtered.length} conversaciones</span><span>{connected?'Sincronizado con API':'Datos de ejemplo'}</span></div>
+      <div className="data-table-wrap">
+        <table>
+          <thead><tr><th>CONTACTO</th><th>RESUMEN Y ACTIVIDAD</th><th>FECHA</th><th>DURACIÓN</th><th>RESULTADO</th></tr></thead>
+          <tbody>
+            {filtered.map(call=>{
+              const id=getId(call);
+              const detail=callDetails[id];
+              const expanded=expandedCallId===id;
+              const activity=Array.isArray(detail?.activity)?detail.activity:[];
+              return <React.Fragment key={id}>
+                <tr>
+                  <td><div className="table-person"><div className="mini-avatar">{getName(call).split(' ').map((part:string)=>part[0]).slice(0,2).join('')}</div><span><b>{getName(call)}</b><small>{getPhone(call)||id}</small>{call.contact_id&&<small className="call-contact-linked">Ficha de contacto vinculada</small>}</span></div></td>
+                  <td className="summary-cell">
+                    <div>{call.summary||'Sin resumen disponible'}</div>
+                    {getAgentJobStatusLabel(call)&&<small className={'call-agent-state '+(call.agent_job_status==='running'?'is-running':call.agent_job_status==='ended'?'is-ended':'')}>{getAgentJobStatusLabel(call)}</small>}
+                    {Array.isArray(call.activity)&&call.activity.length>0?<small className="call-agent-state">{call.activity.length} acciones registradas</small>:null}
+                    <button type="button" className="call-detail-toggle" onClick={()=>void toggleDetails(call)} disabled={!connected||loadingCallId===id} aria-expanded={expanded}>
+                      {loadingCallId===id?<LoaderCircle size={13} className="spin"/>:expanded?<ChevronDown size={13}/>:<ArrowDownRight size={13}/>}
+                      {loadingCallId===id?'Cargando…':expanded?'Ocultar actividad':connected?'Ver actividad':'Conecta la API para ver actividad'}
+                    </button>
+                  </td>
+                  <td>{formatDate(getDate(call))}</td>
+                  <td>{getDurationSeconds(call)!==null?Math.floor((getDurationSeconds(call) as number)/60)+' min '+(getDurationSeconds(call) as number)%60+' s':'—'}</td>
+                  <td><Status value={getStatus(call)}/></td>
+                </tr>
+                {expanded?<tr className="call-detail-row"><td colSpan={5}>
+                  <div className="call-detail-panel">
+                    <div className="call-detail-heading"><div><span className="eyebrow">TRAZABILIDAD DE CONVERSACIÓN</span><h4>Actividad de la llamada</h4></div><span className="call-detail-count">{detail?activity.length+' acciones':'Detalle'}</span></div>
+                    {callDetailErrors[id]?<div className="call-detail-error" role="alert">{callDetailErrors[id]} <button type="button" onClick={()=>{setCallDetails(current=>{const next={...current};delete next[id];return next});void toggleDetails(call)}}>Reintentar</button></div>
+                    :loadingCallId===id?<div className="call-detail-empty"><LoaderCircle size={15} className="spin"/> Cargando historial operativo…</div>
+                    :detail?<><div className="call-detail-summary"><span>Resumen</span><p>{detail.summary||'No se recibió un resumen final para esta conversación.'}</p><small>{detail.started_at?'Inicio: '+formatDate(detail.started_at):''}{detail.ended_at?' · Fin: '+formatDate(detail.ended_at):''}</small></div>
+                      {activity.length?<div className="call-detail-activity">{activity.map((item:RecordItem)=><article className="call-detail-event" key={item.kind+':'+item.id}>
+                        <span className={'call-activity-mark '+(item.kind==='appointment'?'is-appointment':item.kind==='agent_tool'?'is-tool':'is-request')}>{item.kind==='appointment'?'CITA':item.kind==='agent_tool'?'HERRAMIENTA':'SOLICITUD'}</span>
+                        <div className="call-activity-copy"><b>{item.kind==='agent_tool'?formatAgentResultLabel(item.label):item.label}</b>{activityDescription(item)?<p>{activityDescription(item)}</p>:null}
+                          <small>{formatDate(item.created_at)} · {formatActivityStatus(item.status)}{item.starts_at?' · Programada: '+formatDate(item.starts_at):''}{item.urgency?' · Prioridad: '+String(item.urgency):''}</small>
+                        </div>
+                      </article>)}</div>:<div className="call-detail-empty">Esta llamada todavía no tiene solicitudes, citas ni acciones de herramientas registradas.</div>}
+                    </>:<div className="call-detail-empty">No se ha podido cargar el detalle.</div>}
+                  </div>
+                </td></tr>:null}
+              </React.Fragment>;
+            })}
+          </tbody>
+        </table>
+      </div>
+      {!filtered.length&&<Empty icon={Phone} title="No hay resultados" description="Prueba con otro término de búsqueda."/>}
+    </div>
+  </>;
 }
 
 function Requests({items,filter,setFilter,query,setQuery,canOperate,onCreate,onUpdate}:{items:RecordItem[];filter:string;setFilter:(v:string)=>void;query:string;setQuery:(v:string)=>void;canOperate:boolean;onCreate:()=>void;onUpdate:(x:RecordItem,s:string)=>void}) {
