@@ -59,7 +59,7 @@ La funcionalidad no se considerará terminada hasta que una persona pueda inicia
 
 ## Prueba gratuita prevista
 
-La oferta de lanzamiento prevista es una prueba de **14 días**, sin tarjeta bancaria y sin renovación automática. El contador comenzará cuando el agente de recepción de la empresa esté configurado y listo para probarse, no cuando se cree la cuenta. La prueba permitirá experimentar las funciones del plan elegido con límites razonables de consumo para controlar los costes externos de voz y telefonía.
+La oferta de lanzamiento prevista es una prueba de **14 días**, sin tarjeta bancaria y sin renovación automática. El contador comenzará cuando el canal incluido en el plan elegido esté configurado y listo para probarse, no cuando se cree la cuenta. La prueba permitirá experimentar las funciones del plan elegido con límites razonables de consumo para controlar los costes externos de WhatsApp, IA y, en el plan Omnicanal, voz y telefonía.
 
 Al terminar, no se realizará ningún cobro automático. El cliente decidirá expresamente si contrata. Si no continúa, el espacio pasará a un estado limitado y se conservará la configuración durante el plazo que se comunique antes del alta, con opción de exportación. La prueba no se considerará activa hasta que el onboarding, la medición de consumo, el estado de prueba y el cierre/continuidad estén implementados y probados.
 
