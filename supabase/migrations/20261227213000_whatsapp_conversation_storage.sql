@@ -52,6 +52,7 @@ create table public.whatsapp_messages (
  delivery_status text not null check(delivery_status in (
   'received','queued','sent','delivered','read','failed'
  )),
+ provider_error_code integer check(provider_error_code is null or provider_error_code>=0),
  provider_timestamp bigint not null check(provider_timestamp>0),
  created_at timestamptz not null default now(),
  updated_at timestamptz not null default now(),
@@ -151,7 +152,7 @@ begin
   or p_provider_message_id is null or p_provider_message_id !~ '^[A-Za-z0-9._:-]{1,256}$'
   or p_sender_wa_id is null or p_sender_wa_id !~ '^[0-9]{6,20}$'
   or p_provider_timestamp is null or p_provider_timestamp<=0
-  or p_message_type not in ('text','image','document','audio','video','sticker','interactive','button','location','contacts','reaction','unsupported')
+  or p_message_type is null or p_message_type not in ('text','image','document','audio','video','sticker','interactive','button','location','contacts','reaction','unsupported')
   or (p_text_body is not null and length(p_text_body)>4096)
   or (p_media_id is not null and p_media_id !~ '^[A-Za-z0-9._:-]{1,256}$')
   or (p_media_mime_type is not null and (length(p_media_mime_type)>120 or position('/' in p_media_mime_type)=0))
@@ -210,7 +211,7 @@ begin
  )
  on conflict(tenant_id,phone_number_id,customer_wa_id)
  do update set
-  contact_id=coalesce(public.whatsapp_conversations.contact_id,excluded.contact_id),
+  contact_id=coalesce(whatsapp_conversations.contact_id,excluded.contact_id),
   status='open',
   last_message_at=greatest(public.whatsapp_conversations.last_message_at,excluded.last_message_at),
   updated_at=v_now
@@ -264,7 +265,7 @@ begin
   or p_provider_message_id is null or p_provider_message_id !~ '^[A-Za-z0-9._:-]{1,256}$'
   or p_recipient_wa_id is null or p_recipient_wa_id !~ '^[0-9]{6,20}$'
   or p_provider_timestamp is null or p_provider_timestamp<=0
-  or p_status not in ('sent','delivered','read','failed')
+  or p_status is null or p_status not in ('sent','delivered','read','failed')
   or (p_error_code is not null and p_error_code<0) then
   raise exception 'invalid WhatsApp delivery status' using errcode='22023';
  end if;
@@ -304,7 +305,7 @@ begin
  end if;
  if v_next_status<>v_message.delivery_status then
   update public.whatsapp_messages
-  set delivery_status=v_next_status,updated_at=v_now
+  set delivery_status=v_next_status,provider_error_code=case when p_status='failed' then p_error_code else provider_error_code end,updated_at=v_now
   where id=v_message.id and tenant_id=v_tenant_id;
  end if;
  v_event_key:='status:'||p_provider_message_id||':'||p_status||':'||p_provider_timestamp::text;
