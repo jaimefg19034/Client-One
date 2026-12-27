@@ -74,6 +74,7 @@ El backend FastAPI mantiene los datos multiempresa, permisos por rol, catálogo 
 - `docs/cancellation-and-billing.md`
 - `docs/supabase.md`
 - `docs/product-status.md` — matriz real de capacidades, bloqueos de producción y criterios de piloto/lanzamiento.
+- `docs/whatsapp-integration.md` y `docs/whatsapp-webhook-security.md` — diseño, límites y primitives de seguridad del canal WhatsApp.
 
 ## Estado funcional actual
 
