@@ -87,3 +87,133 @@ def test_invalid_meta_get_challenges_are_rejected(mode, supplied, expected, chal
             expected_token=expected,
             challenge=challenge,
         )
+
+
+
+def _meta_payload(value):
+    import json
+
+    return json.dumps({
+        "object": "whatsapp_business_account",
+        "entry": [{
+            "id": "business-account-1",
+            "changes": [{"field": "messages", "value": value}],
+        }],
+    }, separators=(",", ":")).encode("utf-8")
+
+
+def test_parse_meta_whatsapp_text_message_into_minimal_envelope():
+    from app.whatsapp_security import parse_meta_whatsapp_payload
+
+    raw = _meta_payload({
+        "metadata": {"phone_number_id": "1234567890"},
+        "messages": [{
+            "id": "wamid.HBgLM...",
+            "from": "34600111222",
+            "timestamp": "1798400000",
+            "type": "text",
+            "text": {"body": "Necesito una cita"},
+            "profile": {"name": "Untrusted display name"},
+        }],
+    })
+
+    messages, statuses = parse_meta_whatsapp_payload(raw)
+
+    assert len(messages) == 1
+    assert messages[0].phone_number_id == "1234567890"
+    assert messages[0].provider_message_id == "wamid.HBgLM..."
+    assert messages[0].sender_wa_id == "34600111222"
+    assert messages[0].text_body == "Necesito una cita"
+    assert messages[0].message_type == "text"
+    assert statuses == ()
+
+
+def test_parse_meta_whatsapp_media_keeps_provider_reference_not_download_url():
+    from app.whatsapp_security import parse_meta_whatsapp_payload
+
+    raw = _meta_payload({
+        "metadata": {"phone_number_id": "1234567890"},
+        "messages": [{
+            "id": "wamid.media-1",
+            "from": "34600111222",
+            "timestamp": "1798400001",
+            "type": "image",
+            "image": {"id": "media-123", "mime_type": "image/jpeg", "sha256": "abc"},
+        }],
+    })
+
+    messages, _ = parse_meta_whatsapp_payload(raw)
+
+    assert messages[0].message_type == "image"
+    assert messages[0].media_id == "media-123"
+    assert messages[0].media_mime_type == "image/jpeg"
+    assert messages[0].text_body is None
+    assert not hasattr(messages[0], "download_url")
+
+
+def test_parse_meta_whatsapp_delivery_status_separately_from_message():
+    from app.whatsapp_security import parse_meta_whatsapp_payload
+
+    raw = _meta_payload({
+        "metadata": {"phone_number_id": "1234567890"},
+        "statuses": [{
+            "id": "wamid.outbound-1",
+            "status": "failed",
+            "timestamp": "1798400002",
+            "recipient_id": "34600111222",
+            "errors": [{"code": 131047, "title": "outside service window"}],
+        }],
+    })
+
+    messages, statuses = parse_meta_whatsapp_payload(raw)
+
+    assert messages == ()
+    assert len(statuses) == 1
+    assert statuses[0].status == "failed"
+    assert statuses[0].error_code == 131047
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        b'{"object":"page","entry":[]}',
+        b'{"object":"whatsapp_business_account","entry":{}}',
+        b'{"object":"whatsapp_business_account","entry":[{"changes":[{"field":"messages","value":{}}]}]}',
+        b'{"object":"whatsapp_business_account","entry":[{"changes":[{"field":"messages","value":{"metadata":{"phone_number_id":"x"},"messages":[]}}]}]}',
+        b'{"object":"whatsapp_business_account","entry":[{"changes":[{"field":"messages","value":{"metadata":{"phone_number_id":"123"},"messages":[{"id":"x","from":"not-a-number","timestamp":"1","type":"text","text":{"body":"hi"}}]}}]}]}',
+        b'not-json',
+    ],
+)
+def test_parse_meta_whatsapp_rejects_malformed_or_unbound_event_shapes(raw):
+    from app.whatsapp_security import parse_meta_whatsapp_payload
+
+    with pytest.raises(WhatsAppWebhookError):
+        parse_meta_whatsapp_payload(raw)
+
+
+def test_parse_meta_whatsapp_rejects_oversized_body():
+    from app.whatsapp_security import parse_meta_whatsapp_payload
+
+    with pytest.raises(WhatsAppWebhookError, match="size limit"):
+        parse_meta_whatsapp_payload(b"x" * (MAX_WHATSAPP_WEBHOOK_BYTES + 1))
+
+
+def test_parse_meta_whatsapp_does_not_trust_unknown_message_types():
+    from app.whatsapp_security import parse_meta_whatsapp_payload
+
+    raw = _meta_payload({
+        "metadata": {"phone_number_id": "1234567890"},
+        "messages": [{
+            "id": "wamid.unknown-1",
+            "from": "34600111222",
+            "timestamp": "1798400003",
+            "type": "future_provider_type",
+            "future_provider_type": {"arbitrary": "ignored"},
+        }],
+    })
+
+    messages, _ = parse_meta_whatsapp_payload(raw)
+
+    assert messages[0].message_type == "unsupported"
+    assert messages[0].text_body is None
+    assert messages[0].media_id is None
