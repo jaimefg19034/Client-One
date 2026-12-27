@@ -198,6 +198,87 @@ class ClientOneStore:
                 CREATE INDEX IF NOT EXISTS idx_contacts_tenant_phone
                     ON contacts(tenant_id, phone);
 
+                -- WhatsApp numbers are bound to exactly one tenant only after
+                -- an administrator completes the provider-side verification.
+                CREATE TABLE IF NOT EXISTS whatsapp_phone_bindings (
+                    phone_number_id TEXT PRIMARY KEY,
+                    tenant_id TEXT NOT NULL,
+                    display_phone_number TEXT,
+                    status TEXT NOT NULL DEFAULT 'active'
+                        CHECK(status IN ('active','disabled')),
+                    verified_at TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    FOREIGN KEY (tenant_id) REFERENCES organizations(id) ON DELETE CASCADE
+                );
+                CREATE INDEX IF NOT EXISTS idx_whatsapp_bindings_tenant
+                    ON whatsapp_phone_bindings(tenant_id, status);
+
+                CREATE TABLE IF NOT EXISTS whatsapp_conversations (
+                    id TEXT NOT NULL,
+                    tenant_id TEXT NOT NULL,
+                    phone_number_id TEXT NOT NULL,
+                    contact_id TEXT,
+                    customer_wa_id TEXT NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'open'
+                        CHECK(status IN ('open','closed')),
+                    last_message_at TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    PRIMARY KEY (id, tenant_id),
+                    UNIQUE (tenant_id, phone_number_id, customer_wa_id),
+                    FOREIGN KEY (tenant_id) REFERENCES organizations(id) ON DELETE CASCADE,
+                    FOREIGN KEY (phone_number_id) REFERENCES whatsapp_phone_bindings(phone_number_id),
+                    FOREIGN KEY (contact_id, tenant_id) REFERENCES contacts(id, tenant_id)
+                );
+                CREATE INDEX IF NOT EXISTS idx_whatsapp_conversations_inbox
+                    ON whatsapp_conversations(tenant_id, status, last_message_at DESC);
+
+                CREATE TABLE IF NOT EXISTS whatsapp_messages (
+                    id TEXT NOT NULL,
+                    tenant_id TEXT NOT NULL,
+                    conversation_id TEXT NOT NULL,
+                    provider_message_id TEXT NOT NULL,
+                    direction TEXT NOT NULL CHECK(direction IN ('inbound','outbound')),
+                    message_type TEXT NOT NULL,
+                    text_body TEXT,
+                    media_id TEXT,
+                    media_mime_type TEXT,
+                    media_filename TEXT,
+                    delivery_status TEXT NOT NULL DEFAULT 'received'
+                        CHECK(delivery_status IN ('received','queued','sent','delivered','read','failed')),
+                    provider_timestamp INTEGER NOT NULL,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    PRIMARY KEY (id, tenant_id),
+                    UNIQUE (tenant_id, provider_message_id),
+                    FOREIGN KEY (conversation_id, tenant_id)
+                        REFERENCES whatsapp_conversations(id, tenant_id) ON DELETE CASCADE,
+                    CHECK(length(provider_message_id) BETWEEN 1 AND 256),
+                    CHECK(text_body IS NULL OR length(text_body) <= 4096),
+                    CHECK(media_id IS NULL OR length(media_id) <= 256),
+                    CHECK(media_filename IS NULL OR length(media_filename) <= 255)
+                );
+                CREATE INDEX IF NOT EXISTS idx_whatsapp_messages_conversation
+                    ON whatsapp_messages(tenant_id, conversation_id, provider_timestamp, created_at);
+
+                CREATE TABLE IF NOT EXISTS whatsapp_webhook_events (
+                    id TEXT PRIMARY KEY,
+                    tenant_id TEXT NOT NULL,
+                    phone_number_id TEXT NOT NULL,
+                    event_key TEXT NOT NULL,
+                    event_type TEXT NOT NULL CHECK(event_type IN ('message','status')),
+                    provider_message_id TEXT NOT NULL,
+                    processing_status TEXT NOT NULL DEFAULT 'processed'
+                        CHECK(processing_status IN ('processed','ignored')),
+                    received_at TEXT NOT NULL,
+                    UNIQUE (tenant_id, event_key),
+                    FOREIGN KEY (tenant_id) REFERENCES organizations(id) ON DELETE CASCADE,
+                    FOREIGN KEY (phone_number_id) REFERENCES whatsapp_phone_bindings(phone_number_id)
+                );
+                CREATE INDEX IF NOT EXISTS idx_whatsapp_webhook_received
+                    ON whatsapp_webhook_events(received_at);
+
                 CREATE TABLE IF NOT EXISTS calls (
                     id TEXT NOT NULL,
                     tenant_id TEXT NOT NULL,
@@ -2773,6 +2854,275 @@ class ClientOneStore:
                 (status, error[:1000], available_at, now, event_id, tenant_id),
             )
         return status
+
+
+    def register_whatsapp_phone_binding(
+        self, tenant_id: str, phone_number_id: str, *,
+        verified_at: str, display_phone_number: str | None = None,
+    ) -> dict[str, Any]:
+        """Register a provider phone ID after a trusted admin has completed Meta onboarding."""
+        if not isinstance(phone_number_id, str) or not re.fullmatch(r"[0-9]{1,32}", phone_number_id):
+            raise ValueError("invalid WhatsApp phone number ID")
+        if not isinstance(verified_at, str) or not verified_at.strip() or len(verified_at) > 64:
+            raise ValueError("a verified timestamp is required")
+        if display_phone_number is not None:
+            if not isinstance(display_phone_number, str) or len(display_phone_number) > 32:
+                raise ValueError("invalid display phone number")
+            if not re.fullmatch(r"\\+?[0-9 ()-]{7,32}", display_phone_number):
+                raise ValueError("invalid display phone number")
+        now = _now()
+        with self._connect() as db:
+            self._require_tenant(db, tenant_id)
+            try:
+                db.execute(
+                    """INSERT INTO whatsapp_phone_bindings
+                       (phone_number_id,tenant_id,display_phone_number,status,verified_at,created_at,updated_at)
+                       VALUES(?,?,?,'active',?,?,?)""",
+                    (phone_number_id, tenant_id, display_phone_number, verified_at, now, now),
+                )
+            except sqlite3.IntegrityError as exc:
+                raise ConflictError("WhatsApp phone number is already bound") from exc
+            row = db.execute(
+                "SELECT * FROM whatsapp_phone_bindings WHERE phone_number_id=? AND tenant_id=?",
+                (phone_number_id, tenant_id),
+            ).fetchone()
+        return dict(row)
+
+    def set_whatsapp_phone_binding_status(
+        self, tenant_id: str, phone_number_id: str, status: str
+    ) -> dict[str, Any]:
+        if status not in {"active", "disabled"}:
+            raise ValueError("invalid WhatsApp phone binding status")
+        now = _now()
+        with self._connect() as db:
+            cursor = db.execute(
+                """UPDATE whatsapp_phone_bindings SET status=?,updated_at=?
+                   WHERE tenant_id=? AND phone_number_id=?""",
+                (status, now, tenant_id, phone_number_id),
+            )
+            if cursor.rowcount == 0:
+                raise NotFoundError("WhatsApp phone binding not found")
+            row = db.execute(
+                "SELECT * FROM whatsapp_phone_bindings WHERE tenant_id=? AND phone_number_id=?",
+                (tenant_id, phone_number_id),
+            ).fetchone()
+        return dict(row)
+
+    def store_whatsapp_inbound_message(
+        self, tenant_id: str, *,
+        phone_number_id: str, provider_message_id: str, sender_wa_id: str,
+        provider_timestamp: int, message_type: str, text_body: str | None = None,
+        media_id: str | None = None, media_mime_type: str | None = None,
+        media_filename: str | None = None,
+    ) -> dict[str, Any]:
+        """Atomically persist an inbound event after signature validation and tenant binding."""
+        if not re.fullmatch(r"[0-9]{1,32}", str(phone_number_id)):
+            raise ValueError("invalid WhatsApp phone number ID")
+        if not re.fullmatch(r"[A-Za-z0-9._:-]{1,256}", str(provider_message_id)):
+            raise ValueError("invalid provider message ID")
+        if not re.fullmatch(r"[0-9]{6,20}", str(sender_wa_id)):
+            raise ValueError("invalid WhatsApp sender ID")
+        if not isinstance(provider_timestamp, int) or isinstance(provider_timestamp, bool) or provider_timestamp <= 0:
+            raise ValueError("invalid provider timestamp")
+        if message_type not in {"text", "image", "document", "audio", "video", "sticker", "interactive", "button", "location", "contacts", "reaction", "unsupported"}:
+            raise ValueError("unsupported WhatsApp message type")
+        if text_body is not None and (not isinstance(text_body, str) or len(text_body) > 4096):
+            raise ValueError("invalid WhatsApp message text")
+        if media_id is not None and (not isinstance(media_id, str) or not re.fullmatch(r"[A-Za-z0-9._:-]{1,256}", media_id)):
+            raise ValueError("invalid WhatsApp media ID")
+        if media_mime_type is not None and (not isinstance(media_mime_type, str) or len(media_mime_type) > 120 or "/" not in media_mime_type):
+            raise ValueError("invalid WhatsApp media MIME type")
+        if media_filename is not None and (not isinstance(media_filename, str) or len(media_filename) > 255 or any(ord(ch) < 32 for ch in media_filename)):
+            raise ValueError("invalid WhatsApp media filename")
+        now = _now()
+        with self._connect() as db:
+            binding = db.execute(
+                """SELECT phone_number_id FROM whatsapp_phone_bindings
+                   WHERE tenant_id=? AND phone_number_id=? AND status='active'""",
+                (tenant_id, phone_number_id),
+            ).fetchone()
+            if binding is None:
+                raise NotFoundError("active WhatsApp phone binding not found")
+            existing = db.execute(
+                """SELECT m.*,c.customer_wa_id FROM whatsapp_messages m
+                   JOIN whatsapp_conversations c
+                     ON c.id=m.conversation_id AND c.tenant_id=m.tenant_id
+                   WHERE m.tenant_id=? AND m.provider_message_id=?""",
+                (tenant_id, provider_message_id),
+            ).fetchone()
+            if existing is not None:
+                return {**dict(existing), "duplicate": True}
+            conversation = db.execute(
+                """SELECT * FROM whatsapp_conversations
+                   WHERE tenant_id=? AND phone_number_id=? AND customer_wa_id=?""",
+                (tenant_id, phone_number_id, sender_wa_id),
+            ).fetchone()
+            contact_id = None
+            # WhatsApp profile display names are untrusted; only match an existing
+            # contact by exact normalized phone digits, never create identity data from them.
+            contact_rows = db.execute(
+                "SELECT id,phone FROM contacts WHERE tenant_id=? AND phone IS NOT NULL",
+                (tenant_id,),
+            ).fetchall()
+            matches = [
+                row for row in contact_rows
+                if "".join(ch for ch in str(row["phone"]) if ch.isdigit()) == sender_wa_id
+            ]
+            if len(matches) == 1:
+                contact_id = matches[0]["id"]
+            elif len(matches) > 1:
+                raise ConflictError("multiple contacts match this WhatsApp sender")
+            if conversation is None:
+                conversation_id = _id()
+                db.execute(
+                    """INSERT INTO whatsapp_conversations
+                       (id,tenant_id,phone_number_id,contact_id,customer_wa_id,status,last_message_at,created_at,updated_at)
+                       VALUES(?,?,?,?,?,'open',?,?,?)""",
+                    (conversation_id, tenant_id, phone_number_id, contact_id, sender_wa_id, now, now, now),
+                )
+            else:
+                conversation_id = conversation["id"]
+                if conversation["contact_id"] is None and contact_id is not None:
+                    db.execute(
+                        """UPDATE whatsapp_conversations SET contact_id=?,last_message_at=?,updated_at=?
+                           WHERE id=? AND tenant_id=?""",
+                        (contact_id, now, now, conversation_id, tenant_id),
+                    )
+                else:
+                    db.execute(
+                        """UPDATE whatsapp_conversations SET last_message_at=?,updated_at=?
+                           WHERE id=? AND tenant_id=?""",
+                        (now, now, conversation_id, tenant_id),
+                    )
+            message_id = _id()
+            db.execute(
+                """INSERT INTO whatsapp_messages
+                   (id,tenant_id,conversation_id,provider_message_id,direction,message_type,text_body,
+                    media_id,media_mime_type,media_filename,delivery_status,provider_timestamp,created_at,updated_at)
+                   VALUES(?,?,?,?,'inbound',?,?,?,?,?,'received',?,?,?)""",
+                (message_id, tenant_id, conversation_id, provider_message_id, message_type,
+                 text_body, media_id, media_mime_type, media_filename, provider_timestamp, now, now),
+            )
+            event_key = "message:" + provider_message_id
+            db.execute(
+                """INSERT INTO whatsapp_webhook_events
+                   (id,tenant_id,phone_number_id,event_key,event_type,provider_message_id,received_at)
+                   VALUES(?,?,?,?,?,?,?)""",
+                (_id(), tenant_id, phone_number_id, event_key, "message", provider_message_id, now),
+            )
+            message = db.execute(
+                "SELECT * FROM whatsapp_messages WHERE id=? AND tenant_id=?",
+                (message_id, tenant_id),
+            ).fetchone()
+        return {**dict(message), "customer_wa_id": sender_wa_id, "duplicate": False}
+
+    def apply_whatsapp_delivery_status(
+        self, tenant_id: str, *, phone_number_id: str, provider_message_id: str,
+        recipient_wa_id: str, provider_timestamp: int, status: str,
+        error_code: int | None = None,
+    ) -> dict[str, Any]:
+        """Apply monotonic provider delivery updates without downgrading read/delivered states."""
+        if status not in {"sent", "delivered", "read", "failed"}:
+            raise ValueError("invalid WhatsApp delivery status")
+        if not re.fullmatch(r"[0-9]{1,32}", str(phone_number_id)) or not re.fullmatch(r"[A-Za-z0-9._:-]{1,256}", str(provider_message_id)):
+            raise ValueError("invalid WhatsApp status identifiers")
+        if not re.fullmatch(r"[0-9]{6,20}", str(recipient_wa_id)):
+            raise ValueError("invalid WhatsApp recipient ID")
+        if not isinstance(provider_timestamp, int) or isinstance(provider_timestamp, bool) or provider_timestamp <= 0:
+            raise ValueError("invalid provider timestamp")
+        if error_code is not None and (not isinstance(error_code, int) or isinstance(error_code, bool) or error_code < 0):
+            raise ValueError("invalid WhatsApp error code")
+        now = _now()
+        rank = {"queued": 0, "sent": 1, "delivered": 2, "read": 3, "failed": -1}
+        with self._connect() as db:
+            binding = db.execute(
+                """SELECT phone_number_id FROM whatsapp_phone_bindings
+                   WHERE tenant_id=? AND phone_number_id=? AND status='active'""",
+                (tenant_id, phone_number_id),
+            ).fetchone()
+            if binding is None:
+                raise NotFoundError("active WhatsApp phone binding not found")
+            row = db.execute(
+                """SELECT m.*,c.customer_wa_id FROM whatsapp_messages m
+                   JOIN whatsapp_conversations c
+                     ON c.id=m.conversation_id AND c.tenant_id=m.tenant_id
+                   WHERE m.tenant_id=? AND m.provider_message_id=?""",
+                (tenant_id, provider_message_id),
+            ).fetchone()
+            if row is None:
+                raise NotFoundError("WhatsApp outbound message not found")
+            if row["direction"] != "outbound" or row["customer_wa_id"] != recipient_wa_id:
+                raise ConflictError("WhatsApp delivery status does not match the outbound message")
+            current = row["delivery_status"]
+            new_status = current
+            if current not in {"read", "delivered"}:
+                if status == "failed":
+                    if current not in {"failed"}:
+                        new_status = "failed"
+                elif rank.get(status, -2) > rank.get(current, -2):
+                    new_status = status
+            if new_status != current:
+                db.execute(
+                    """UPDATE whatsapp_messages SET delivery_status=?,updated_at=?
+                       WHERE tenant_id=? AND provider_message_id=?""",
+                    (new_status, now, tenant_id, provider_message_id),
+                )
+            event_key = f"status:{provider_message_id}:{status}:{provider_timestamp}"
+            db.execute(
+                """INSERT OR IGNORE INTO whatsapp_webhook_events
+                   (id,tenant_id,phone_number_id,event_key,event_type,provider_message_id,received_at)
+                   VALUES(?,?,?,?,?,?,?)""",
+                (_id(), tenant_id, phone_number_id, event_key, "status", provider_message_id, now),
+            )
+            updated = db.execute(
+                "SELECT * FROM whatsapp_messages WHERE tenant_id=? AND provider_message_id=?",
+                (tenant_id, provider_message_id),
+            ).fetchone()
+        return dict(updated)
+
+    def list_whatsapp_conversations(
+        self, tenant_id: str, *, status: str | None = "open", limit: int = 50
+    ) -> list[dict[str, Any]]:
+        if status not in {None, "open", "closed"} or not 1 <= limit <= 100:
+            raise ValueError("invalid WhatsApp inbox filters")
+        with self._connect() as db:
+            self._require_tenant(db, tenant_id)
+            where = "WHERE c.tenant_id=?"
+            params: list[Any] = [tenant_id]
+            if status is not None:
+                where += " AND c.status=?"
+                params.append(status)
+            params.append(limit)
+            rows = db.execute(
+                f"""SELECT c.*,b.display_phone_number,
+                           (SELECT m.text_body FROM whatsapp_messages m
+                            WHERE m.tenant_id=c.tenant_id AND m.conversation_id=c.id
+                            ORDER BY m.provider_timestamp DESC,m.created_at DESC LIMIT 1) AS last_message_preview,
+                           (SELECT m.direction FROM whatsapp_messages m
+                            WHERE m.tenant_id=c.tenant_id AND m.conversation_id=c.id
+                            ORDER BY m.provider_timestamp DESC,m.created_at DESC LIMIT 1) AS last_message_direction
+                    FROM whatsapp_conversations c
+                    JOIN whatsapp_phone_bindings b ON b.phone_number_id=c.phone_number_id
+                    {where}
+                    ORDER BY c.last_message_at DESC LIMIT ?""",
+                params,
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def list_whatsapp_messages(
+        self, tenant_id: str, conversation_id: str, *, limit: int = 100
+    ) -> list[dict[str, Any]]:
+        if not 1 <= limit <= 200:
+            raise ValueError("limit must be between 1 and 200")
+        with self._connect() as db:
+            self._require_tenant(db, tenant_id)
+            rows = db.execute(
+                """SELECT * FROM whatsapp_messages
+                   WHERE tenant_id=? AND conversation_id=?
+                   ORDER BY provider_timestamp,created_at LIMIT ?""",
+                (tenant_id, conversation_id, limit),
+            ).fetchall()
+        return [dict(row) for row in rows]
 
     @staticmethod
     def _require_tenant(db: sqlite3.Connection, tenant_id: str) -> None:
