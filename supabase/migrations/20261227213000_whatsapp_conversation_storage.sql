@@ -295,7 +295,7 @@ begin
  end if;
 
  v_next_status:=v_message.delivery_status;
- if v_next_status not in ('read','delivered') then
+ if v_next_status not in ('read','delivered','failed') then
   if p_status='failed' then
    v_next_status:='failed';
   elsif (case p_status when 'sent' then 1 when 'delivered' then 2 when 'read' then 3 else -1 end)
