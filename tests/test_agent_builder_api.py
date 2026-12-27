@@ -688,3 +688,52 @@ def test_builder_call_report_redacts_contact_identity_fields(monkeypatch, tmp_pa
         assert "+34 600 111 222" not in saved["summary"]
         assert saved["agent_results"] == {"intent": "maintenance", "requested_time": "mañana"}
         assert app.state.store.list_contacts(tenant_id) == []
+
+
+def test_builder_report_rejects_oversized_structured_results_before_persistence(monkeypatch, tmp_path):
+    monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "builder-report-size.sqlite3"))
+    monkeypatch.setenv("CLIENT_ONE_AGENT_BUILDER_SECRET", SECRET)
+    with TestClient(app) as client:
+        tenant_id, call = setup_room(app.state.store)
+        response = client.post(
+            "/internal/v1/livekit/builder/report",
+            headers=builder_headers(),
+            json={
+                "job_id": "job-oversized-results",
+                "room": "builder-room-123",
+                "results": {"notes": "x" * 16_385},
+            },
+        )
+        assert response.status_code == 422
+        saved = app.state.store.get_call(tenant_id, call["id"])
+        assert saved["agent_job_id"] is None
+        assert saved["agent_results"] is None
+
+
+def test_builder_report_redacts_camel_case_and_common_identity_keys(monkeypatch, tmp_path):
+    monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "builder-report-camel-redaction.sqlite3"))
+    monkeypatch.setenv("CLIENT_ONE_AGENT_BUILDER_SECRET", SECRET)
+    with TestClient(app) as client:
+        tenant_id, call = setup_room(app.state.store)
+        response = client.post(
+            "/internal/v1/livekit/builder/report",
+            headers=builder_headers(),
+            json={
+                "job_id": "job-camel-redaction",
+                "room": "builder-room-123",
+                "results": {
+                    "callerName": "Ana García",
+                    "phoneNumber": "+34 600 111 222",
+                    "contactEmail": "ana@example.com",
+                    "postal-address": "Calle Mayor 1",
+                    "intent": "maintenance",
+                    "details": "Contactar en ana@example.com",
+                },
+            },
+        )
+        assert response.status_code == 200
+        saved = app.state.store.get_call(tenant_id, call["id"])
+        assert saved["agent_results"] == {
+            "intent": "maintenance",
+            "details": "Contactar en [dato privado]",
+        }
