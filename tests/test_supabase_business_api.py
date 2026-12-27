@@ -78,6 +78,30 @@ class FakeSupabaseBusiness:
 
     async def rest_select(self, token, table, params):
         self.calls.append(("select", table, params))
+        if table == "whatsapp_conversations":
+            conversation_id = "00000000-0000-4000-8000-000000000777"
+            if params.get("id") and params["id"] != "eq." + conversation_id:
+                return []
+            return [{
+                "id": conversation_id, "tenant_id": "tenant-1",
+                "phone_number_id": "1234567890", "contact_id": None,
+                "customer_wa_id": "34600111222", "status": "open",
+                "last_message_at": "2026-12-27T12:00:00+00:00",
+                "created_at": "2026-12-27T12:00:00+00:00",
+                "updated_at": "2026-12-27T12:00:00+00:00",
+            }]
+        if table == "whatsapp_messages":
+            return [{
+                "id": "00000000-0000-4000-8000-000000000778",
+                "tenant_id": "tenant-1",
+                "conversation_id": "00000000-0000-4000-8000-000000000777",
+                "provider_message_id": "wamid.test", "direction": "inbound",
+                "message_type": "text", "text_body": "Hola",
+                "media_id": None, "media_mime_type": None, "media_filename": None,
+                "delivery_status": "received", "provider_timestamp": 1798400000,
+                "created_at": "2026-12-27T12:00:00+00:00",
+                "updated_at": "2026-12-27T12:00:00+00:00",
+            }]
         if table == "memberships":
             return [{"user_id": "00000000-0000-4000-8000-000000000123", "tenant_id": "tenant-1", "role": self.member_role, "created_at": "2026-12-20T10:00:00+00:00"}]
         if table == "business_profiles":
@@ -888,5 +912,45 @@ def test_supabase_call_detail_includes_safe_activity_without_agent_context(monke
             assert any(call[0] == "select" and call[1] == table
                        and call[2]["tenant_id"] == "eq.tenant-1"
                        and call[2]["call_id"] == "eq.call-1" for call in fake.calls)
+    finally:
+        client.__exit__(None, None, None)
+
+
+def test_supabase_whatsapp_inbox_is_tenant_authenticated_and_readable_by_viewers(monkeypatch, tmp_path):
+    client, fake = setup_client(monkeypatch, tmp_path, role="viewer")
+    try:
+        response = client.get(
+            "/api/v2/organizations/tenant-1/whatsapp/conversations?status=open&limit=20",
+            headers={"Authorization": "Bearer access"},
+        )
+        assert response.status_code == 200
+        assert response.json()["count"] == 1
+        assert response.json()["items"][0]["customer_wa_id"] == "34600111222"
+        call = next(item for item in fake.calls if item[0] == "select" and item[1] == "whatsapp_conversations")
+        assert call[2]["tenant_id"] == "eq.tenant-1"
+        assert call[2]["status"] == "eq.open"
+    finally:
+        client.__exit__(None, None, None)
+
+
+def test_supabase_whatsapp_messages_require_conversation_in_same_tenant(monkeypatch, tmp_path):
+    client, fake = setup_client(monkeypatch, tmp_path)
+    conversation_id = "00000000-0000-4000-8000-000000000777"
+    try:
+        response = client.get(
+            f"/api/v2/organizations/tenant-1/whatsapp/conversations/{conversation_id}/messages",
+            headers={"Authorization": "Bearer access"},
+        )
+        assert response.status_code == 200
+        assert response.json()["items"][0]["text_body"] == "Hola"
+        message_query = next(item for item in fake.calls if item[0] == "select" and item[1] == "whatsapp_messages")
+        assert message_query[2]["tenant_id"] == "eq.tenant-1"
+        assert message_query[2]["conversation_id"] == "eq." + conversation_id
+
+        missing = client.get(
+            "/api/v2/organizations/tenant-1/whatsapp/conversations/00000000-0000-4000-8000-000000000999/messages",
+            headers={"Authorization": "Bearer access"},
+        )
+        assert missing.status_code == 404
     finally:
         client.__exit__(None, None, None)
