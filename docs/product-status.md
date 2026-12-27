@@ -6,7 +6,7 @@ Este documento separa lo que existe en el repositorio de lo que ya está operati
 
 ## Modelo comercial decidido
 
-Client One tendrá exactamente dos planes propuestos: **Recepción (119 €/mes)** y **Omnicanal (249 €/mes)**. No se ofrecerá un tercer plan. Recepción es el nivel de entrada centrado en voz; Omnicanal añade WhatsApp Business conectado al mismo backend, identidad de contacto, historial, solicitudes, agenda y automatizaciones. Ambos precios siguen siendo hipótesis y no hay checkout activo.
+Client One tendrá exactamente dos planes propuestos: **Mensajes (149 €/mes, solo WhatsApp)** y **Omnicanal (299 €/mes, WhatsApp + teléfono)**. No se ofrecerá un tercer plan. Mensajes es el nivel de entrada centrado en WhatsApp; Omnicanal añade recepción telefónica al mismo backend, identidad de contacto, historial, solicitudes, agenda y automatizaciones. Ambos precios siguen siendo hipótesis y no hay checkout activo.
 
 ## Resumen ejecutivo
 
