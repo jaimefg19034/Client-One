@@ -2099,23 +2099,21 @@ async def supabase_get_call(
     try:
         # Keep the detail view useful without exposing the agent's private prompt,
         # raw context or unfiltered structured payloads to the browser.
-        tool_events, requests, appointments = await asyncio.gather(
-            gateway.rest_select(access["token"], "livekit_tool_events", {
-                "select": "id,tool_name,outcome,created_at",
-                "tenant_id": "eq." + tenant_id, "call_id": "eq." + call_id,
-                "order": "created_at.desc", "limit": "50",
-            }),
-            gateway.rest_select(access["token"], "service_requests_with_context", {
-                "select": "id,category,description,urgency,status,created_at",
-                "tenant_id": "eq." + tenant_id, "call_id": "eq." + call_id,
-                "order": "created_at.desc", "limit": "50",
-            }),
-            gateway.rest_select(access["token"], "appointments_with_context", {
-                "select": "id,service_name,contact_name,starts_at,ends_at,status,created_at",
-                "tenant_id": "eq." + tenant_id, "call_id": "eq." + call_id,
-                "order": "created_at.desc", "limit": "50",
-            }),
-        )
+        tool_events = await gateway.rest_select(access["token"], "livekit_tool_events", {
+            "select": "id,tool_name,outcome,created_at",
+            "tenant_id": "eq." + tenant_id, "call_id": "eq." + call_id,
+            "order": "created_at.desc", "limit": "50",
+        })
+        requests = await gateway.rest_select(access["token"], "service_requests_with_context", {
+            "select": "id,category,description,urgency,status,created_at",
+            "tenant_id": "eq." + tenant_id, "call_id": "eq." + call_id,
+            "order": "created_at.desc", "limit": "50",
+        })
+        appointments = await gateway.rest_select(access["token"], "appointments_with_context", {
+            "select": "id,service_name,contact_name,starts_at,ends_at,status,created_at",
+            "tenant_id": "eq." + tenant_id, "call_id": "eq." + call_id,
+            "order": "created_at.desc", "limit": "50",
+        })
     except SupabaseAuthError as exc:
         raise _supabase_error(exc) from exc
     activity = [
