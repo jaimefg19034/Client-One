@@ -1212,7 +1212,13 @@ async def readiness(request: Request) -> dict[str, str | bool]:
     if supabase is not None:
         try:
             await supabase.ping()
-        except SupabaseAuthError as exc:
+            shared_limiter_enabled = os.getenv("CLIENT_ONE_SHARED_AUTH_RATE_LIMIT", "false").strip().lower() in {"1", "true", "yes"}
+            if shared_limiter_enabled:
+                check_limiter = getattr(supabase, "check_auth_rate_limit_ready", None)
+                if not getattr(supabase, "service_rpc_ready", False) or not callable(check_limiter):
+                    raise SupabaseNotConfigured("shared authentication rate limiter is not configured")
+                await check_limiter()
+        except (SupabaseAuthError, SupabaseNotConfigured) as exc:
             logger.warning("Supabase readiness check failed (%s)", type(exc).__name__)
             raise HTTPException(status_code=503, detail="database not ready") from exc
         return {
@@ -1220,6 +1226,7 @@ async def readiness(request: Request) -> dict[str, str | bool]:
             "database": "connected",
             "database_provider": "supabase",
             "legacy_storage": "connected",
+            "shared_auth_rate_limit": "enabled" if os.getenv("CLIENT_ONE_SHARED_AUTH_RATE_LIMIT", "false").strip().lower() in {"1", "true", "yes"} else "disabled",
             "public_signup_enabled": os.getenv("CLIENT_ONE_PUBLIC_SIGNUP_ENABLED", "false").strip().lower() in {"1", "true", "yes"},
         }
     return {
@@ -1227,6 +1234,7 @@ async def readiness(request: Request) -> dict[str, str | bool]:
         "database": "connected",
         "database_provider": "local",
         "legacy_storage": "connected",
+        "shared_auth_rate_limit": "disabled",
         "public_signup_enabled": False,
     }
 
