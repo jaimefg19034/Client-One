@@ -209,7 +209,8 @@ class ClientOneStore:
                     verified_at TEXT NOT NULL,
                     created_at TEXT NOT NULL,
                     updated_at TEXT NOT NULL,
-                    FOREIGN KEY (tenant_id) REFERENCES organizations(id) ON DELETE CASCADE
+                    FOREIGN KEY (tenant_id) REFERENCES organizations(id) ON DELETE CASCADE,
+                    UNIQUE (phone_number_id, tenant_id)
                 );
                 CREATE INDEX IF NOT EXISTS idx_whatsapp_bindings_tenant
                     ON whatsapp_phone_bindings(tenant_id, status);
@@ -278,6 +279,39 @@ class ClientOneStore:
                 );
                 CREATE INDEX IF NOT EXISTS idx_whatsapp_webhook_received
                     ON whatsapp_webhook_events(received_at);
+
+                CREATE TRIGGER IF NOT EXISTS trg_whatsapp_conversation_binding_insert
+                BEFORE INSERT ON whatsapp_conversations
+                WHEN NOT EXISTS (
+                    SELECT 1 FROM whatsapp_phone_bindings
+                    WHERE phone_number_id=NEW.phone_number_id
+                      AND tenant_id=NEW.tenant_id
+                )
+                BEGIN
+                    SELECT RAISE(ABORT, 'WhatsApp phone binding must belong to same tenant');
+                END;
+
+                CREATE TRIGGER IF NOT EXISTS trg_whatsapp_conversation_binding_update
+                BEFORE UPDATE OF phone_number_id, tenant_id ON whatsapp_conversations
+                WHEN NOT EXISTS (
+                    SELECT 1 FROM whatsapp_phone_bindings
+                    WHERE phone_number_id=NEW.phone_number_id
+                      AND tenant_id=NEW.tenant_id
+                )
+                BEGIN
+                    SELECT RAISE(ABORT, 'WhatsApp phone binding must belong to same tenant');
+                END;
+
+                CREATE TRIGGER IF NOT EXISTS trg_whatsapp_event_binding_insert
+                BEFORE INSERT ON whatsapp_webhook_events
+                WHEN NOT EXISTS (
+                    SELECT 1 FROM whatsapp_phone_bindings
+                    WHERE phone_number_id=NEW.phone_number_id
+                      AND tenant_id=NEW.tenant_id
+                )
+                BEGIN
+                    SELECT RAISE(ABORT, 'WhatsApp event binding must belong to same tenant');
+                END;
 
                 CREATE TABLE IF NOT EXISTS calls (
                     id TEXT NOT NULL,
