@@ -371,3 +371,113 @@ def test_contact_update_rejects_invalid_data_without_mutating_record(store):
         store.update_contact(org["id"], contact["id"], email="invalid")
     unchanged = store.list_contacts(org["id"])[0]
     assert unchanged["email"] == "cliente@example.com"
+
+
+def test_whatsapp_phone_binding_is_verified_tenant_scoped_and_unique(store):
+    company_a = store.create_organization("Empresa A", "empresa-wa-a")
+    company_b = store.create_organization("Empresa B", "empresa-wa-b")
+    binding = store.register_whatsapp_phone_binding(
+        company_a["id"], "1234567890", verified_at="2026-12-27T12:00:00Z",
+        display_phone_number="+34 600 111 222",
+    )
+    assert binding["tenant_id"] == company_a["id"]
+    with pytest.raises(Exception):
+        store.register_whatsapp_phone_binding(
+            company_b["id"], "1234567890", verified_at="2026-12-27T12:00:00Z"
+        )
+    with pytest.raises(NotFoundError):
+        store.store_whatsapp_inbound_message(
+            company_b["id"], phone_number_id="1234567890",
+            provider_message_id="wamid.cross-tenant", sender_wa_id="34600111222",
+            provider_timestamp=1798400000, message_type="text", text_body="Hola",
+        )
+
+
+def test_whatsapp_inbound_message_creates_one_conversation_and_is_idempotent(store):
+    org = store.create_organization("Empresa", "empresa-wa-idempotency")
+    store.register_whatsapp_phone_binding(
+        org["id"], "1234567890", verified_at="2026-12-27T12:00:00Z"
+    )
+    first = store.store_whatsapp_inbound_message(
+        org["id"], phone_number_id="1234567890",
+        provider_message_id="wamid.inbound-1", sender_wa_id="34600111222",
+        provider_timestamp=1798400000, message_type="text", text_body="Necesito una cita",
+    )
+    duplicate = store.store_whatsapp_inbound_message(
+        org["id"], phone_number_id="1234567890",
+        provider_message_id="wamid.inbound-1", sender_wa_id="34600111222",
+        provider_timestamp=1798400000, message_type="text", text_body="Necesito una cita",
+    )
+    assert first["duplicate"] is False
+    assert duplicate["duplicate"] is True
+    assert first["id"] == duplicate["id"]
+    inbox = store.list_whatsapp_conversations(org["id"])
+    assert len(inbox) == 1
+    assert inbox[0]["last_message_preview"] == "Necesito una cita"
+    messages = store.list_whatsapp_messages(org["id"], first["conversation_id"])
+    assert len(messages) == 1
+    assert messages[0]["direction"] == "inbound"
+    assert messages[0]["delivery_status"] == "received"
+
+
+def test_whatsapp_inbound_message_matches_existing_contact_without_trusting_profile_name(store):
+    org = store.create_organization("Empresa", "empresa-wa-contact")
+    contact = store.create_contact(org["id"], display_name="Cliente conocido", phone="+34 600 111 222")
+    store.register_whatsapp_phone_binding(
+        org["id"], "1234567890", verified_at="2026-12-27T12:00:00Z"
+    )
+    message = store.store_whatsapp_inbound_message(
+        org["id"], phone_number_id="1234567890",
+        provider_message_id="wamid.inbound-contact", sender_wa_id="34600111222",
+        provider_timestamp=1798400000, message_type="text", text_body="Hola",
+    )
+    inbox = store.list_whatsapp_conversations(org["id"])
+    assert inbox[0]["contact_id"] == contact["id"]
+    assert inbox[0]["customer_wa_id"] == "34600111222"
+    assert message["direction"] == "inbound"
+
+
+def test_whatsapp_disabled_phone_binding_rejects_new_inbound_messages(store):
+    org = store.create_organization("Empresa", "empresa-wa-disabled")
+    store.register_whatsapp_phone_binding(
+        org["id"], "1234567890", verified_at="2026-12-27T12:00:00Z"
+    )
+    store.set_whatsapp_phone_binding_status(org["id"], "1234567890", "disabled")
+    with pytest.raises(NotFoundError):
+        store.store_whatsapp_inbound_message(
+            org["id"], phone_number_id="1234567890",
+            provider_message_id="wamid.disabled", sender_wa_id="34600111222",
+            provider_timestamp=1798400000, message_type="text", text_body="Hola",
+        )
+
+
+def test_whatsapp_inbound_media_stores_provider_reference_not_file_content(store):
+    org = store.create_organization("Empresa", "empresa-wa-media")
+    store.register_whatsapp_phone_binding(
+        org["id"], "1234567890", verified_at="2026-12-27T12:00:00Z"
+    )
+    message = store.store_whatsapp_inbound_message(
+        org["id"], phone_number_id="1234567890",
+        provider_message_id="wamid.media", sender_wa_id="34600111222",
+        provider_timestamp=1798400000, message_type="image",
+        media_id="meta-media-1", media_mime_type="image/jpeg",
+    )
+    assert message["media_id"] == "meta-media-1"
+    assert message["media_mime_type"] == "image/jpeg"
+    assert message["text_body"] is None
+    assert "download_url" not in message
+
+
+def test_whatsapp_inbox_and_message_reads_are_tenant_scoped(store):
+    a = store.create_organization("Empresa A", "empresa-wa-read-a")
+    b = store.create_organization("Empresa B", "empresa-wa-read-b")
+    store.register_whatsapp_phone_binding(
+        a["id"], "1234567890", verified_at="2026-12-27T12:00:00Z"
+    )
+    message = store.store_whatsapp_inbound_message(
+        a["id"], phone_number_id="1234567890",
+        provider_message_id="wamid.private", sender_wa_id="34600111222",
+        provider_timestamp=1798400000, message_type="text", text_body="Privado",
+    )
+    assert store.list_whatsapp_conversations(b["id"]) == []
+    assert store.list_whatsapp_messages(b["id"], message["conversation_id"]) == []
