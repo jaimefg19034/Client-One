@@ -82,6 +82,15 @@ WhatsApp must remain unavailable in production until all of these are complete:
 
 The repository now includes independently testable Meta webhook verification primitives in `app/whatsapp_security.py`: GET challenge validation with constant-time token comparison, HMAC-SHA256 validation over the exact raw body, and a 1 MiB default size limit. The same module also parses bounded inbound text/media references and delivery-status events into minimal typed envelopes; unknown message types are marked unsupported, and raw payloads are not returned. Their unit tests are in `tests/test_whatsapp_security.py`. They are not yet wired to an HTTP endpoint and do not accept or acknowledge webhook events. A production route must also resolve a verified tenant binding, deduplicate provider events, persist them durably, and only then return HTTP 200. See `docs/whatsapp-webhook-security.md`.
 
+## Implementation status — conversation storage and read API
+
+The SQLite development adapter now includes tenant-scoped phone-number bindings, conversations, inbound message records, delivery-event idempotency records, inbox queries and message-history queries. Inbound messages are deduplicated by provider message ID inside the tenant; media is stored as a provider reference only, never downloaded automatically. Contact matching is exact phone-digit matching within one tenant and never trusts a WhatsApp profile display name. Database triggers reject a conversation or event whose phone-number binding belongs to another tenant.
+
+The Supabase migration `20261227213000_whatsapp_conversation_storage.sql` adds the corresponding PostgreSQL tables, composite tenant foreign keys, membership-only read policies and service-role-only writes. It has been committed but **has not been applied** to the Supabase project. The authenticated read API is implemented at `GET /api/v2/organizations/{tenant_id}/whatsapp/conversations` and `GET /api/v2/organizations/{tenant_id}/whatsapp/conversations/{conversation_id}/messages`. It is not usable until the migration is applied.
+
+The public webhook endpoint, verified Meta number onboarding, durable production ingestion, outbound send pipeline, opt-in and 24-hour/template enforcement, media download/virus scanning, human handoff and end-to-end Meta tests remain unimplemented. Do not mark the channel connected.
+
+
 ## Current repository status
 
 This document defines the integration contract and product boundary. It does **not** mean a Meta account, WhatsApp number, webhook, token, outbound messaging or live AI conversation has been configured. No credentials or paid services have been activated. Build the channel in gated increments and do not display a connected status until the provider handshake and end-to-end tests pass.
