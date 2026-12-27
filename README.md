@@ -73,6 +73,7 @@ El backend FastAPI mantiene los datos multiempresa, permisos por rol, catálogo 
 - `docs/no-cost-development.md`
 - `docs/cancellation-and-billing.md`
 - `docs/supabase.md`
+- WhatsApp inbox API and storage design: `docs/whatsapp-integration.md`; the Supabase migration is committed but not applied, and Meta is not connected.
 - `docs/product-status.md` — matriz real de capacidades, bloqueos de producción y criterios de piloto/lanzamiento.
 - `docs/whatsapp-integration.md` y `docs/whatsapp-webhook-security.md` — diseño, límites y primitives de seguridad del canal WhatsApp.
 
