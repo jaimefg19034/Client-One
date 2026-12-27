@@ -2958,7 +2958,7 @@ class ClientOneStore:
         """Atomically persist an inbound event after signature validation and tenant binding."""
         if not re.fullmatch(r"[0-9]{1,32}", str(phone_number_id)):
             raise ValueError("invalid WhatsApp phone number ID")
-        if not re.fullmatch(r"[A-Za-z0-9._:-]{1,256}", str(provider_message_id)):
+        if not re.fullmatch(r"[A-Za-z0-9._:-]{1,254}={0,2}", str(provider_message_id)):
             raise ValueError("invalid provider message ID")
         if not re.fullmatch(r"[0-9]{6,20}", str(sender_wa_id)):
             raise ValueError("invalid WhatsApp sender ID")
