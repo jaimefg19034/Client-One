@@ -2107,6 +2107,74 @@ async def supabase_anonymize_contact(
     return {"status": "anonymized"}
 
 
+@app.get("/api/v2/organizations/{tenant_id}/whatsapp/conversations", tags=["whatsapp"])
+async def supabase_list_whatsapp_conversations(
+    tenant_id: str,
+    request: Request,
+    status_filter: Literal["open", "closed"] | None = Query(default="open", alias="status"),
+    limit: int = Query(default=50, ge=1, le=100),
+    access: dict[str, Any] = Depends(supabase_tenant_access),
+) -> dict[str, Any]:
+    """Read the tenant's WhatsApp inbox; RLS remains the database authorization boundary."""
+    params = {
+        "select": "id,tenant_id,phone_number_id,contact_id,customer_wa_id,status,last_message_at,created_at,updated_at",
+        "tenant_id": "eq." + tenant_id,
+        "order": "last_message_at.desc",
+        "limit": str(limit),
+    }
+    if status_filter is not None:
+        params["status"] = "eq." + status_filter
+    try:
+        items = await _supabase_gateway(request).rest_select(
+            access["token"], "whatsapp_conversations", params
+        )
+    except SupabaseAuthError as exc:
+        raise _supabase_error(exc) from exc
+    return {"organization": access["membership"], "items": items, "count": len(items)}
+
+
+@app.get("/api/v2/organizations/{tenant_id}/whatsapp/conversations/{conversation_id}/messages", tags=["whatsapp"])
+async def supabase_list_whatsapp_messages(
+    tenant_id: str,
+    conversation_id: UUID,
+    request: Request,
+    limit: int = Query(default=100, ge=1, le=200),
+    access: dict[str, Any] = Depends(supabase_tenant_access),
+) -> dict[str, Any]:
+    """Read messages only after confirming the conversation belongs to this tenant."""
+    gateway = _supabase_gateway(request)
+    try:
+        conversations = await gateway.rest_select(
+            access["token"], "whatsapp_conversations",
+            {
+                "select": "id,tenant_id,status",
+                "tenant_id": "eq." + tenant_id,
+                "id": "eq." + str(conversation_id),
+                "limit": "1",
+            },
+        )
+        if not conversations:
+            raise HTTPException(status_code=404, detail="WhatsApp conversation not found")
+        items = await gateway.rest_select(
+            access["token"], "whatsapp_messages",
+            {
+                "select": "id,tenant_id,conversation_id,provider_message_id,direction,message_type,text_body,media_id,media_mime_type,media_filename,delivery_status,provider_timestamp,created_at,updated_at",
+                "tenant_id": "eq." + tenant_id,
+                "conversation_id": "eq." + str(conversation_id),
+                "order": "provider_timestamp.asc,created_at.asc",
+                "limit": str(limit),
+            },
+        )
+    except SupabaseAuthError as exc:
+        raise _supabase_error(exc) from exc
+    return {
+        "organization": access["membership"],
+        "conversation": conversations[0],
+        "items": items,
+        "count": len(items),
+    }
+
+
 @app.get("/api/v2/organizations/{tenant_id}/calls", tags=["supabase-business"])
 async def supabase_list_calls(
     tenant_id: str, request: Request,
