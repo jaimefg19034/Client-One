@@ -1209,10 +1209,12 @@ async def readiness(request: Request) -> dict[str, str | bool]:
     if store is None or not store.ping():
         raise HTTPException(status_code=503, detail="service not ready")
     supabase = getattr(request.app.state, "supabase", None)
+    shared_limiter_enabled = os.getenv("CLIENT_ONE_SHARED_AUTH_RATE_LIMIT", "false").strip().lower() in {"1", "true", "yes"}
+    if shared_limiter_enabled and supabase is None:
+        raise HTTPException(status_code=503, detail="database not ready")
     if supabase is not None:
         try:
             await supabase.ping()
-            shared_limiter_enabled = os.getenv("CLIENT_ONE_SHARED_AUTH_RATE_LIMIT", "false").strip().lower() in {"1", "true", "yes"}
             if shared_limiter_enabled:
                 check_limiter = getattr(supabase, "check_auth_rate_limit_ready", None)
                 if not getattr(supabase, "service_rpc_ready", False) or not callable(check_limiter):
