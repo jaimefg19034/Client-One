@@ -492,3 +492,59 @@ def test_authenticated_rest_select_allows_call_tool_events_with_user_jwt():
     assert seen["apikey"].startswith("sb_publishable_")
     assert seen["query"]["tenant_id"] == "eq.tenant-1"
     assert seen["query"]["call_id"] == "eq.call-1"
+
+
+
+def test_shared_auth_rate_limit_uses_server_only_rpc_and_hash():
+    seen = {}
+
+    def handler(request):
+        seen["authorization"] = request.headers.get("authorization")
+        seen["apikey"] = request.headers.get("apikey")
+        seen["url"] = str(request.url)
+        seen["body"] = request.read().decode()
+        return httpx.Response(200, json={"allowed": False, "retry_after_seconds": 120})
+
+    async def run():
+        client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+        gateway = SupabaseGateway(
+            SupabaseSettings(
+                "https://example.supabase.co",
+                "sb_publishable_" + "p" * 30,
+                secret_key="sb_secret_" + "s" * 40,
+            ),
+            client,
+        )
+        try:
+            return await gateway.consume_auth_rate_limit(
+                "a" * 64, limit=8, window_seconds=900, block_seconds=120
+            )
+        finally:
+            await client.aclose()
+
+    result = asyncio.run(run())
+    assert result == {"allowed": False, "retry_after_seconds": 120}
+    assert seen["url"].endswith("/rest/v1/rpc/consume_auth_rate_limit")
+    assert seen["apikey"].startswith("sb_secret_")
+    assert seen["authorization"] is None
+    assert '"p_bucket_hash":"' + "a" * 64 + '"' in seen["body"]
+    assert '"p_limit":8' in seen["body"]
+
+
+def test_shared_auth_rate_limit_fails_closed_without_secret_key():
+    async def run():
+        gateway = SupabaseGateway(
+            SupabaseSettings("https://example.supabase.co", "sb_publishable_" + "p" * 30),
+            httpx.AsyncClient(transport=httpx.MockTransport(
+                lambda request: httpx.Response(200, json={})
+            )),
+        )
+        try:
+            with pytest.raises(SupabaseNotConfigured):
+                await gateway.consume_auth_rate_limit(
+                    "b" * 64, limit=8, window_seconds=900, block_seconds=120
+                )
+        finally:
+            await gateway._client.aclose()
+
+    asyncio.run(run())
