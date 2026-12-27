@@ -31,7 +31,7 @@ Client One tiene una base de producto sustancial: frontend Next.js, dashboard op
 - Eventos de automatización con outbox, firma HMAC, idempotencia y reintentos.
 - Sesiones LiveKit, dispatch explícito, validación de webhooks y herramientas de Agent Builder.
 - Contrato de arquitectura y requisitos de seguridad documentados para el canal WhatsApp Business y la continuidad omnicanal.
-- Primitivas criptográficas de verificación del webhook de Meta implementadas y cubiertas por tests; todavía no hay endpoint HTTP, persistencia de eventos ni conexión con Meta.
+- Primitivas criptográficas y parser acotado de mensajes/estados del webhook de Meta implementados y cubiertos por tests; todavía no hay endpoint HTTP, persistencia de eventos ni conexión con Meta.
 - Contenedor Docker y healthchecks para ejecutar la API.
 
 ### Requiere configuración externa antes de ser utilizable
