@@ -2094,7 +2094,56 @@ async def supabase_get_call(
         raise _supabase_error(exc) from exc
     if not rows:
         raise HTTPException(status_code=404, detail="call not found")
-    return {"organization": access["membership"], "item": rows[0]}
+    call = rows[0]
+    gateway = _supabase_gateway(request)
+    try:
+        # Keep the detail view useful without exposing the agent's private prompt,
+        # raw context or unfiltered structured payloads to the browser.
+        tool_events, requests, appointments = await asyncio.gather(
+            gateway.rest_select(access["token"], "livekit_tool_events", {
+                "select": "id,tool_name,outcome,created_at",
+                "tenant_id": "eq." + tenant_id, "call_id": "eq." + call_id,
+                "order": "created_at.desc", "limit": "50",
+            }),
+            gateway.rest_select(access["token"], "service_requests_with_context", {
+                "select": "id,category,description,urgency,status,created_at",
+                "tenant_id": "eq." + tenant_id, "call_id": "eq." + call_id,
+                "order": "created_at.desc", "limit": "50",
+            }),
+            gateway.rest_select(access["token"], "appointments_with_context", {
+                "select": "id,service_name,contact_name,starts_at,ends_at,status,created_at",
+                "tenant_id": "eq." + tenant_id, "call_id": "eq." + call_id,
+                "order": "created_at.desc", "limit": "50",
+            }),
+        )
+    except SupabaseAuthError as exc:
+        raise _supabase_error(exc) from exc
+    activity = [
+        {
+            "kind": "agent_tool", "id": item["id"], "label": item["tool_name"],
+            "description": {"resultado": item["outcome"]}, "status": item["outcome"],
+            "created_at": item["created_at"],
+        }
+        for item in tool_events
+    ] + [
+        {
+            "kind": "request", "id": item["id"], "label": item["category"],
+            "description": item["description"], "status": item["status"],
+            "urgency": item["urgency"], "created_at": item["created_at"],
+        }
+        for item in requests
+    ] + [
+        {
+            "kind": "appointment", "id": item["id"], "label": item["service_name"],
+            "description": item.get("contact_name"), "status": item["status"],
+            "starts_at": item["starts_at"], "created_at": item["created_at"],
+        }
+        for item in appointments
+    ]
+    activity.sort(key=lambda item: str(item.get("created_at") or ""), reverse=True)
+    call["activity"] = activity
+    call["activity_count"] = len(activity)
+    return {"organization": access["membership"], "item": call}
 
 
 @app.get("/api/v2/organizations/{tenant_id}/requests", tags=["supabase-business"])
