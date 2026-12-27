@@ -17,7 +17,7 @@ from livekit.api import TokenVerifier, WebhookReceiver
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, status
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, PlainTextResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -30,6 +30,7 @@ from app.calendar import CalendarExceptionStore, validate_daily_intervals
 from app.service_catalog import ServiceCatalogStore
 from app.resource_catalog import ResourceCatalogStore
 from app.supabase_gateway import SupabaseAuthError, SupabaseGateway, SupabaseNotConfigured, SupabaseSettings, valid_email
+from app.whatsapp_security import (WhatsAppWebhookError, parse_meta_whatsapp_payload, verify_meta_webhook_challenge, verify_meta_webhook_signature)
 
 bearer_scheme = HTTPBearer(auto_error=False)
 logger = logging.getLogger("client_one.api")
@@ -827,6 +828,104 @@ async def current_identity(
             detail="invalid or expired session",
             headers={"WWW-Authenticate": "Bearer"},
         ) from exc
+
+
+@app.get("/webhooks/whatsapp", tags=["whatsapp"])
+async def verify_whatsapp_webhook_subscription(
+    mode: str | None = Query(default=None, alias="hub.mode"),
+    verify_token: str | None = Query(default=None, alias="hub.verify_token"),
+    challenge: str | None = Query(default=None, alias="hub.challenge"),
+) -> PlainTextResponse:
+    """Complete Meta's webhook URL verification without exposing configuration secrets."""
+    expected = os.getenv("WHATSAPP_WEBHOOK_VERIFY_TOKEN", "")
+    if not expected:
+        raise HTTPException(status_code=503, detail="WhatsApp webhook verification is not configured")
+    try:
+        value = verify_meta_webhook_challenge(
+            mode=mode, supplied_token=verify_token,
+            expected_token=expected, challenge=challenge,
+        )
+    except WhatsAppWebhookError as exc:
+        raise HTTPException(status_code=403, detail="invalid WhatsApp webhook verification") from exc
+    return PlainTextResponse(value, status_code=200)
+
+
+@app.post("/webhooks/whatsapp", tags=["whatsapp"])
+async def receive_whatsapp_webhook(request: Request) -> dict[str, Any]:
+    """Verify Meta's raw-body signature, normalize events and persist atomically via service RPCs."""
+    content_type = request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+    if content_type != "application/json":
+        raise HTTPException(status_code=415, detail="unsupported webhook content type")
+    content_length = request.headers.get("content-length")
+    if content_length:
+        try:
+            if int(content_length) > 1_048_576:
+                raise HTTPException(status_code=413, detail="webhook payload too large")
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="invalid content length") from exc
+
+    chunks: list[bytes] = []
+    total = 0
+    async for chunk in request.stream():
+        total += len(chunk)
+        if total > 1_048_576:
+            raise HTTPException(status_code=413, detail="webhook payload too large")
+        chunks.append(chunk)
+    raw_body = b"".join(chunks)
+
+    app_secret = os.getenv("WHATSAPP_APP_SECRET", "")
+    if not app_secret:
+        raise HTTPException(status_code=503, detail="WhatsApp webhook signature verification is not configured")
+    try:
+        verify_meta_webhook_signature(
+            raw_body, request.headers.get("x-hub-signature-256"), app_secret
+        )
+        inbound, delivery_statuses = parse_meta_whatsapp_payload(raw_body)
+    except WhatsAppWebhookError as exc:
+        raise HTTPException(status_code=401, detail="invalid WhatsApp webhook") from exc
+
+    gateway = getattr(request.app.state, "supabase", None)
+    if gateway is None or not getattr(gateway, "service_rpc_ready", False):
+        # The local SQLite adapter is not a production webhook store. Do not
+        # acknowledge events that cannot be durably committed to PostgreSQL.
+        raise HTTPException(status_code=503, detail="WhatsApp message storage is not configured")
+
+    stored_messages = 0
+    stored_statuses = 0
+    try:
+        for message in inbound:
+            await gateway.service_rpc("client_one_whatsapp_ingest_inbound", {
+                "p_phone_number_id": message.phone_number_id,
+                "p_provider_message_id": message.provider_message_id,
+                "p_sender_wa_id": message.sender_wa_id,
+                "p_provider_timestamp": message.timestamp,
+                "p_message_type": message.message_type,
+                "p_text_body": message.text_body,
+                "p_media_id": message.media_id,
+                "p_media_mime_type": message.media_mime_type,
+                "p_media_filename": message.media_filename,
+            })
+            stored_messages += 1
+        for item in delivery_statuses:
+            await gateway.service_rpc("client_one_whatsapp_apply_delivery_status", {
+                "p_phone_number_id": item.phone_number_id,
+                "p_provider_message_id": item.provider_message_id,
+                "p_recipient_wa_id": item.recipient_wa_id,
+                "p_provider_timestamp": item.timestamp,
+                "p_status": item.status,
+                "p_error_code": item.error_code,
+            })
+            stored_statuses += 1
+    except Exception as exc:
+        # Never log message bodies, phone numbers, provider IDs, tokens or raw payloads.
+        logger.error("WhatsApp webhook persistence failed (%s)", type(exc).__name__)
+        raise HTTPException(status_code=503, detail="WhatsApp event could not be persisted") from exc
+
+    return {
+        "status": "accepted",
+        "messages_persisted": stored_messages,
+        "delivery_updates_persisted": stored_statuses,
+    }
 
 
 @app.post("/webhooks/livekit", tags=["integrations"])
