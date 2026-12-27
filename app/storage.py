@@ -2899,6 +2899,12 @@ class ClientOneStore:
             raise ValueError("invalid WhatsApp phone number ID")
         if not isinstance(verified_at, str) or not verified_at.strip() or len(verified_at) > 64:
             raise ValueError("a verified timestamp is required")
+        try:
+            verified_time = datetime.fromisoformat(verified_at.replace("Z", "+00:00"))
+        except ValueError as exc:
+            raise ValueError("verified_at must be an ISO-8601 timestamp") from exc
+        if verified_time.tzinfo is None or verified_time.utcoffset() is None:
+            raise ValueError("verified_at must include a timezone")
         if display_phone_number is not None:
             if not isinstance(display_phone_number, str) or len(display_phone_number) > 32:
                 raise ValueError("invalid display phone number")
