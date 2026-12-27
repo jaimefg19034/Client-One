@@ -505,3 +505,35 @@ def test_whatsapp_database_trigger_rejects_cross_tenant_phone_binding(store):
                    VALUES('conversation-cross',?,'1234567890',NULL,'34600111222','open','now','now','now')""",
                 (b["id"],),
             )
+
+
+def test_whatsapp_failed_delivery_is_terminal_and_cannot_be_upgraded_by_late_status(store):
+    org = store.create_organization("Empresa", "empresa-wa-status-terminal")
+    store.register_whatsapp_phone_binding(
+        org["id"], "1234567890", verified_at="2026-12-27T12:00:00Z"
+    )
+    inbound = store.store_whatsapp_inbound_message(
+        org["id"], phone_number_id="1234567890",
+        provider_message_id="wamid.inbound-status", sender_wa_id="34600111222",
+        provider_timestamp=1798400000, message_type="text", text_body="Hola",
+    )
+    with store._connect() as db:
+        db.execute(
+            """UPDATE whatsapp_messages
+               SET direction='outbound',provider_message_id='wamid.outbound-status',
+                   delivery_status='queued'
+               WHERE id=? AND tenant_id=?""",
+            (inbound["id"], org["id"]),
+        )
+    failed = store.apply_whatsapp_delivery_status(
+        org["id"], phone_number_id="1234567890",
+        provider_message_id="wamid.outbound-status", recipient_wa_id="34600111222",
+        provider_timestamp=1798400001, status="failed", error_code=131047,
+    )
+    late_delivered = store.apply_whatsapp_delivery_status(
+        org["id"], phone_number_id="1234567890",
+        provider_message_id="wamid.outbound-status", recipient_wa_id="34600111222",
+        provider_timestamp=1798400002, status="delivered",
+    )
+    assert failed["delivery_status"] == "failed"
+    assert late_delivered["delivery_status"] == "failed"
