@@ -2,7 +2,7 @@
 
 **Recepción inteligente y operaciones para empresas de servicios.**
 
-Client One es un SaaS multisectorial: un núcleo común de recepción conversacional, gestión de solicitudes, agenda y automatizaciones, especializado mediante la configuración de cada empresa.
+Client One es un SaaS multisectorial con dos planes: Recepción (119 €/mes) y Omnicanal (249 €/mes), ambos provisionales. Omnicanal amplía el mismo núcleo con WhatsApp Business conectado a la recepción telefónica, clientes, solicitudes, agenda y automatizaciones. Los dos canales comparten contexto y datos por empresa; no son agentes aislados.
 
 ## Web pública y aplicación
 
