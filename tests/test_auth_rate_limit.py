@@ -69,3 +69,24 @@ def test_auth_rate_limit_returns_retry_after_from_shared_store(monkeypatch):
     assert exc.value.status_code == 429
     assert exc.value.headers["Retry-After"] == "73"
     assert store.calls == []
+
+
+def test_auth_rate_limit_fails_closed_when_shared_database_rpc_errors(monkeypatch):
+    from app.supabase_gateway import SupabaseAuthError
+
+    monkeypatch.setenv("CLIENT_ONE_SHARED_AUTH_RATE_LIMIT", "true")
+    store = LocalLimiter()
+
+    class BrokenSharedLimiter:
+        service_rpc_ready = True
+
+        async def consume_auth_rate_limit(self, *_args, **_kwargs):
+            raise SupabaseAuthError("database unavailable", 502)
+
+    with pytest.raises(HTTPException) as exc:
+        asyncio.run(_auth_rate_limit(
+            make_request(store, BrokenSharedLimiter()),
+            "login:ip:127.0.0.1", limit=8, window=900, block=900,
+        ))
+    assert exc.value.status_code == 503
+    assert store.calls == []
