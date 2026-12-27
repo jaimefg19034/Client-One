@@ -1565,15 +1565,30 @@ async def _record_supabase_agent_tool_event(
         logger.warning("Could not persist LiveKit audit event (%s)", type(exc).__name__)
 
 
-def _auth_rate_limit(request: Request, key: str, *, limit: int, window: int, block: int) -> None:
-    result = request.app.state.store.consume_auth_rate_limit(
-        key, limit=limit, window_seconds=window, block_seconds=block
-    )
+async def _auth_rate_limit(request: Request, key: str, *, limit: int, window: int, block: int) -> None:
+    gateway = getattr(request.app.state, "supabase", None)
+    shared_enabled = os.getenv("CLIENT_ONE_SHARED_AUTH_RATE_LIMIT", "false").strip().lower() in {"1", "true", "yes"}
+    consume_shared = getattr(gateway, "consume_auth_rate_limit", None)
+    if shared_enabled and gateway is not None and getattr(gateway, "service_rpc_ready", False) and callable(consume_shared):
+        # Once enabled, fail closed: never silently fall back to per-instance memory
+        # when the shared database limiter is unavailable.
+        bucket_hash = hashlib.sha256(key.encode("utf-8")).hexdigest()
+        try:
+            result = await consume_shared(
+                bucket_hash, limit=limit, window_seconds=window, block_seconds=block
+            )
+        except (SupabaseAuthError, SupabaseNotConfigured) as exc:
+            logger.error("Shared authentication rate limiter unavailable (%s)", type(exc).__name__)
+            raise HTTPException(status_code=503, detail="el control de acceso no está disponible") from exc
+    else:
+        result = request.app.state.store.consume_auth_rate_limit(
+            key, limit=limit, window_seconds=window, block_seconds=block
+        )
     if not result["allowed"]:
         raise HTTPException(
             status_code=429,
             detail="demasiados intentos; inténtalo más tarde",
-            headers={"Retry-After": str(result["retry_after_seconds"])},
+            headers={"Retry-After": str(max(1, int(result["retry_after_seconds"])) )},
         )
 
 
@@ -1604,8 +1619,8 @@ async def supabase_signup(payload: SupabaseSignup, request: Request) -> dict[str
         raise HTTPException(status_code=403, detail="el registro público todavía no está habilitado")
     email_hash = hashlib.sha256(payload.email.encode()).hexdigest()[:32]
     ip = _auth_ip(request)
-    _auth_rate_limit(request, f"supabase-signup:email:{email_hash}", limit=3, window=3600, block=3600)
-    _auth_rate_limit(request, f"supabase-signup:ip:{ip}", limit=10, window=3600, block=3600)
+    await _auth_rate_limit(request, f"supabase-signup:email:{email_hash}", limit=3, window=3600, block=3600)
+    await _auth_rate_limit(request, f"supabase-signup:ip:{ip}", limit=10, window=3600, block=3600)
     try:
         result = await _supabase_gateway(request).sign_up(payload.email, payload.password)
     except SupabaseAuthError as exc:
@@ -1624,8 +1639,8 @@ async def supabase_signup(payload: SupabaseSignup, request: Request) -> dict[str
 async def supabase_login(payload: SupabaseLogin, request: Request) -> dict[str, Any]:
     email_hash = hashlib.sha256(payload.email.encode()).hexdigest()[:32]
     ip = _auth_ip(request)
-    _auth_rate_limit(request, f"supabase-login:email:{email_hash}", limit=8, window=900, block=900)
-    _auth_rate_limit(request, f"supabase-login:ip:{ip}", limit=30, window=900, block=900)
+    await _auth_rate_limit(request, f"supabase-login:email:{email_hash}", limit=8, window=900, block=900)
+    await _auth_rate_limit(request, f"supabase-login:ip:{ip}", limit=30, window=900, block=900)
     try:
         result = await _supabase_gateway(request).sign_in(payload.email, payload.password)
     except SupabaseAuthError as exc:
@@ -1644,8 +1659,8 @@ async def supabase_login(payload: SupabaseLogin, request: Request) -> dict[str, 
 @app.post("/api/v2/auth/refresh", tags=["supabase-auth"])
 async def supabase_refresh(payload: SupabaseRefresh, request: Request) -> dict[str, Any]:
     token_hash = hashlib.sha256(payload.refresh_token.encode("utf-8")).hexdigest()
-    _auth_rate_limit(request, f"supabase-refresh:token:{token_hash}", limit=30, window=900, block=900)
-    _auth_rate_limit(request, f"supabase-refresh:ip:{_auth_ip(request)}", limit=120, window=900, block=900)
+    await _auth_rate_limit(request, f"supabase-refresh:token:{token_hash}", limit=30, window=900, block=900)
+    await _auth_rate_limit(request, f"supabase-refresh:ip:{_auth_ip(request)}", limit=120, window=900, block=900)
     try:
         result = await _supabase_gateway(request).refresh(payload.refresh_token)
     except SupabaseAuthError as exc:
@@ -1682,8 +1697,8 @@ async def supabase_logout(
 async def supabase_recover(payload: SupabaseRecover, request: Request) -> dict[str, str]:
     email_hash = hashlib.sha256(payload.email.encode()).hexdigest()[:32]
     ip = _auth_ip(request)
-    _auth_rate_limit(request, f"supabase-recover:email:{email_hash}", limit=3, window=900, block=900)
-    _auth_rate_limit(request, f"supabase-recover:ip:{ip}", limit=10, window=900, block=900)
+    await _auth_rate_limit(request, f"supabase-recover:email:{email_hash}", limit=3, window=900, block=900)
+    await _auth_rate_limit(request, f"supabase-recover:ip:{ip}", limit=10, window=900, block=900)
     try:
         await _supabase_gateway(request).recover(payload.email)
     except SupabaseAuthError as exc:
@@ -1702,7 +1717,7 @@ async def supabase_complete_password_recovery(
 ) -> dict[str, str]:
     if credentials is None:
         raise HTTPException(status_code=401, detail="authentication required")
-    _auth_rate_limit(request, f"supabase-recovery-complete:user:{identity['user']['id']}", limit=5, window=900, block=900)
+    await _auth_rate_limit(request, f"supabase-recovery-complete:user:{identity['user']['id']}", limit=5, window=900, block=900)
     try:
         gateway = _supabase_gateway(request)
         await gateway.update_password(credentials.credentials, payload.new_password)
@@ -1725,8 +1740,8 @@ async def supabase_update_password(
 ) -> dict[str, Any]:
     if credentials is None:
         raise HTTPException(status_code=401, detail="authentication required")
-    _auth_rate_limit(request, f"supabase-password:account:{identity['user']['id']}", limit=5, window=900, block=900)
-    _auth_rate_limit(request, f"supabase-password:ip:{_auth_ip(request)}", limit=20, window=900, block=900)
+    await _auth_rate_limit(request, f"supabase-password:account:{identity['user']['id']}", limit=5, window=900, block=900)
+    await _auth_rate_limit(request, f"supabase-password:ip:{_auth_ip(request)}", limit=20, window=900, block=900)
     try:
         gateway = _supabase_gateway(request)
         # Re-authenticate with the current password before changing it. This
@@ -1759,7 +1774,7 @@ async def supabase_recovery_update_password(
 ) -> dict[str, str]:
     if credentials is None:
         raise HTTPException(status_code=401, detail="authentication required")
-    _auth_rate_limit(request, f"supabase-recovery-password:account:{identity['user']['id']}", limit=5, window=900, block=900)
+    await _auth_rate_limit(request, f"supabase-recovery-password:account:{identity['user']['id']}", limit=5, window=900, block=900)
     try:
         await _supabase_gateway(request).update_password(credentials.credentials, payload.new_password)
     except SupabaseAuthError as exc:
@@ -1792,7 +1807,7 @@ async def supabase_create_organization(
 ) -> dict[str, Any]:
     if credentials is None:
         raise HTTPException(status_code=401, detail="authentication required")
-    _auth_rate_limit(request, f"tenant-create:user:{identity['user']['id']}", limit=5, window=3600, block=3600)
+    await _auth_rate_limit(request, f"tenant-create:user:{identity['user']['id']}", limit=5, window=3600, block=3600)
     try:
         organization = await _supabase_gateway(request).create_organization(
             credentials.credentials,
@@ -1883,7 +1898,7 @@ async def supabase_update_member_role(
     actor_role = access["membership"]["role"]
     if actor_role not in {"owner", "admin"}:
         raise HTTPException(status_code=403, detail="insufficient permissions")
-    _auth_rate_limit(request, f"membership-role:{tenant_id}:{access['user']['id']}", limit=30, window=3600, block=900)
+    await _auth_rate_limit(request, f"membership-role:{tenant_id}:{access['user']['id']}", limit=30, window=3600, block=900)
     if str(member_user_id) == str(access["user"]["id"]):
         raise HTTPException(status_code=409, detail="you cannot change your own membership")
     if payload.role == "owner" and actor_role != "owner":
