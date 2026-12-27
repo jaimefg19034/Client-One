@@ -88,7 +88,7 @@ The SQLite development adapter now includes tenant-scoped phone-number bindings,
 
 The Supabase migration `20261227213000_whatsapp_conversation_storage.sql` adds the corresponding PostgreSQL tables, composite tenant foreign keys, membership-only read policies and service-role-only writes. It has been committed but **has not been applied** to the Supabase project. The authenticated read API is implemented at `GET /api/v2/organizations/{tenant_id}/whatsapp/conversations` and `GET /api/v2/organizations/{tenant_id}/whatsapp/conversations/{conversation_id}/messages`. It is not usable until the migration is applied.
 
-The public webhook endpoint, verified Meta number onboarding, durable production ingestion, outbound send pipeline, opt-in and 24-hour/template enforcement, media download/virus scanning, human handoff and end-to-end Meta tests remain unimplemented. Do not mark the channel connected.
+The signed GET/POST webhook routes and service-role-only atomic PostgreSQL RPCs are now implemented in code. The Supabase migration is committed but not applied, and no Meta app, verified business number or server secrets are configured; therefore production ingestion is not yet available. The outbound send pipeline, opt-in and 24-hour/template enforcement, media download/virus scanning, human handoff and end-to-end Meta tests remain unimplemented. Do not mark the channel connected.
 
 
 ## Current repository status
