@@ -1,21 +1,21 @@
-# WhatsApp consent ledger — domain rules
+# WhatsApp consent ledger
 
-## Purpose
+The Client One Supabase migration creates an append-only, tenant-scoped consent evidence ledger. Each event stores the verified phone-number binding, recipient WhatsApp ID, purpose (`utility` or `marketing`), decision (`opt_in` or `opt_out`), source, evidence reference, idempotency key and event timestamp. It intentionally does not store message bodies or infer consent from a contact phone number.
 
-`app/whatsapp_consent.py` adds a deterministic consent-history resolver. It does not claim that consent is persisted or that outbound messages can be sent. A future repository implementation must store append-only events and load the complete history for the exact tenant, verified business phone-number binding, recipient and purpose before evaluating a send.
+## Security and integrity
 
-## Event contract
+- Tenant identity is resolved only from an active server-managed WhatsApp phone-number binding.
+- Only the server's Supabase `service_role` can append through `client_one_whatsapp_record_consent`.
+- Authenticated tenant members receive read-only access filtered by the organization-membership RLS helper. Anonymous users have no access.
+- Application roles cannot update or delete evidence; an immutable update trigger and narrow service-role grants enforce this.
+- Tenant deletion can still cascade through its owned records; no direct delete grant is exposed to application roles.
+- Idempotency keys are unique within a tenant. Replaying an identical event returns the original event; conflicting reuse fails.
+- Event timestamps more than five minutes in the future or older than ten years are rejected.
 
-Each consent event requires a unique event ID, tenant ID, verified `phone_number_id`, recipient WhatsApp ID, `opt_in` or `opt_out`, a purpose, source, evidence reference and timezone-aware occurrence timestamp. A phone number in a contact record is not consent evidence.
+## Effective consent
 
-## Resolution rules
+The ledger is an event history, not a mutable boolean. The effective decision for a tenant, phone binding, recipient and purpose is the newest event ordered by `occurred_at`, then `recorded_at`. An opt-out remains effective until a later explicit opt-in. Service-window eligibility is separate and must never be treated as marketing consent.
 
-- Scope is exact across tenant, business number, recipient and purpose.
-- The latest event controls current state.
-- An opt-out wins when opt-in and opt-out timestamps are identical.
-- A later explicit opt-in can restore consent after an opt-out.
-- No event means no consent.
-- Identical duplicate IDs are idempotent; conflicting reuse of an event ID is rejected.
-- Future or malformed timestamps and missing evidence are rejected.
+## Current integration boundary
 
-This resolver is a domain primitive only. It is not connected to a database table, HTTP endpoint, outbox, Meta API or UI. Do not use it as a substitute for transactional persistence, access control, retention, evidence capture or legal review.
+The migration is applied and RLS/grant/function permissions were verified against the live Client-One database. The Python policy helper and ledger are not yet wired into an authenticated outbound-message endpoint or Meta Cloud API worker. No WhatsApp messages can be sent by this change. Before enabling sends, the backend must load effective consent and inbound timestamps for the exact tenant/recipient, evaluate policy immediately before enqueue, and persist outbound intent transactionally with idempotency and suppression checks.
