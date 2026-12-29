@@ -1,0 +1,12 @@
+begin;
+select plan(8);
+select ok((select relrowsecurity from pg_class where oid='public.whatsapp_consent_events'::regclass),'consent ledger has RLS');
+select ok(has_table_privilege('authenticated','public.whatsapp_consent_events','SELECT'),'members may read consent evidence subject to RLS');
+select ok(not has_table_privilege('authenticated','public.whatsapp_consent_events','INSERT,UPDATE,DELETE'),'authenticated users cannot mutate consent evidence directly');
+select ok(not has_table_privilege('anon','public.whatsapp_consent_events','SELECT'),'anonymous users cannot read consent evidence');
+select ok(has_table_privilege('service_role','public.whatsapp_consent_events','INSERT'),'service role may append consent evidence');
+select ok(not has_function_privilege('anon','public.client_one_whatsapp_record_consent(text,text,text,text,text,text,text,timestamp with time zone)','EXECUTE'),'anon cannot record consent');
+select ok(not has_function_privilege('authenticated','public.client_one_whatsapp_record_consent(text,text,text,text,text,text,text,timestamp with time zone)','EXECUTE'),'authenticated cannot record consent');
+select ok(has_function_privilege('service_role','public.client_one_whatsapp_record_consent(text,text,text,text,text,text,text,timestamp with time zone)','EXECUTE'),'service role can record consent');
+select * from finish();
+rollback;
