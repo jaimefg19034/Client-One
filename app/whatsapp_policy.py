@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 
-_TEMPLATE_NAME = re.compile(r"[a-z0-9_]{1,128}\\Z")
+_TEMPLATE_NAME = re.compile(r"[a-z0-9_]{1,128}\Z")
 
 
 @dataclass(frozen=True)
