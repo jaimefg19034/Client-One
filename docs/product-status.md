@@ -50,7 +50,7 @@ Client One tiene una base de producto sustancial: frontend Next.js, dashboard op
 ### Aún no disponible como producto comercial
 
 - Persistencia local de desarrollo, API de lectura autenticada y endpoint webhook firmado de WhatsApp implementados. La migración PostgreSQL y las RPC atómicas ya están aplicadas y verificadas; faltan secretos de servidor, onboarding Meta, número verificado y pruebas reales, por lo que la ingesta de producción responde 503 y el canal no está conectado.
-- Agente WhatsApp Business operativo: no existe aún onboarding Meta, número verificado, secretos configurados ni envío de respuestas, orquestación conversacional completa, controles de consentimiento/ventana de 24 horas, media segura ni pruebas E2E. El webhook está implementado pero responde 503 mientras falte la persistencia PostgreSQL o la configuración. No debe mostrarse como conectado.
+- Agente WhatsApp Business operativo: no existe aún onboarding Meta, número verificado, secretos configurados ni envío de respuestas, orquestación conversacional completa, evaluación de consentimiento conectada al envío, media segura ni pruebas E2E. El ledger append-only de consentimiento está aplicado y sus permisos/RLS verificados, pero aún no participa en un flujo de envío. El webhook está implementado pero responde 503 mientras falte la persistencia PostgreSQL o la configuración. No debe mostrarse como conectado.
 - Checkout, pagos, suscripciones, facturas y portal de cliente.
 - Invitaciones de equipo por email.
 - Reproducción de grabaciones y transcripciones completas en la interfaz.
