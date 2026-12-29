@@ -14,7 +14,7 @@ begin
  -- automatically: the provider may already have accepted the send.
  update public.whatsapp_outbound_messages set status='failed',last_error_code='delivery_unknown_after_lease_expiry',lease_token=null,locked_until=null
  where status='processing' and locked_until<=v_now;
- for v_item in select * from public.whatsapp_outbound_messages where status='queued' and available_at<=v_now and attempt_count<8 order by created_at,id for update skip locked limit p_limit loop
+ for v_item in select * from public.whatsapp_outbound_messages where status='queued' and available_at<=v_now and attempt_count<8 order by created_at,id limit p_limit for update skip locked loop
   select * into v_conversation from public.whatsapp_conversations where id=v_item.conversation_id and tenant_id=v_item.tenant_id and status='open';
   if not found or not exists(select 1 from public.whatsapp_phone_bindings b where b.phone_number_id=v_item.phone_number_id and b.tenant_id=v_item.tenant_id and b.status='active') then
    update public.whatsapp_outbound_messages set status='suppressed',last_error_code='conversation_or_binding_unavailable' where id=v_item.id; continue;
