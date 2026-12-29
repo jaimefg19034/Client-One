@@ -22,6 +22,7 @@ Client One tiene una base de producto sustancial: frontend Next.js, dashboard op
 - Acceso, registro, refresh de tokens, selección/creación de organización y recuperación de contraseña en el cliente y API v2.
 - Gestión de perfil y datos de empresa.
 - Aislamiento por organización en las consultas v2 mediante JWT del usuario y políticas RLS.
+- RLS activado también en las seis tablas operativas del esquema privado; anon/authenticated no tienen acceso directo y `service_role` conserva los permisos internos necesarios.
 - Gestión de miembros y roles con protección de propietarios y de la propia membresía.
 - Contactos, llamadas, solicitudes de servicio y estados operativos.
 - Detalle de llamada con línea temporal de herramientas, solicitudes y citas asociadas; solo campos operativos permitidos, sin exponer el contexto interno ni los resultados JSON privados del agente.
@@ -39,7 +40,7 @@ Client One tiene una base de producto sustancial: frontend Next.js, dashboard op
 - API desplegada detrás de HTTPS, con almacenamiento persistente.
 - Variables privadas en un gestor de secretos: Supabase, CORS, URL pública, SMTP y secretos LiveKit.
 - Supabase Auth con URLs de redirect y proveedor de correo configurados.
-- Limitación de intentos compartida entre instancias: migraciones PostgreSQL preparadas (limitador y sonda de readiness), pero pendientes de aplicar y activar con `SUPABASE_SECRET_KEY` y `CLIENT_ONE_SHARED_AUTH_RATE_LIMIT=true`; mientras tanto se usa el limitador local. Si se activa sin la migración, `/health/ready` devuelve 503.
+- Limitación de intentos compartida entre instancias: migraciones `shared_auth_rate_limit` y `auth_rate_limit_health` aplicadas y registradas en Supabase; he verificado la sonda de readiness y el límite atómico (dos intentos permitidos, tercero bloqueado) con transacción revertida. Falta configurar `SUPABASE_SECRET_KEY` en el backend y activar `CLIENT_ONE_SHARED_AUTH_RATE_LIMIT=true`; hasta entonces sigue activo el límite local.
 - Pruebas reales de alta, confirmación de correo, login, refresh, recuperación y cierre de sesión.
 - Pruebas RLS con dos cuentas de usuario y dos organizaciones independientes.
 - Agent Builder configurado con las herramientas HTTP, cabeceras compartidas y webhook de fin de llamada.
