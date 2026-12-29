@@ -1,6 +1,6 @@
 begin;
 
-select plan(22);
+select plan(21);
 
 -- The three Data API tables and the private event ledger all enforce RLS.
 select ok((select relrowsecurity from pg_class where oid='public.whatsapp_phone_bindings'::regclass), 'phone bindings enable RLS');
