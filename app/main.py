@@ -359,6 +359,73 @@ class MembershipRoleUpdate(BaseModel):
     role: Literal["owner", "admin", "operator", "viewer"]
 
 
+class WhatsAppOutboundCreate(BaseModel):
+    """A message intent; this endpoint queues only and never contacts Meta."""
+    model_config = ConfigDict(extra="forbid")
+
+    mode: Literal["service", "template"]
+    text_body: str | None = Field(default=None, max_length=4096)
+    template_name: str | None = Field(default=None, max_length=128)
+    template_language: str | None = Field(default=None, max_length=12)
+    purpose: Literal["utility", "marketing"] | None = None
+    template_parameters: list[dict[str, Any]] = Field(default_factory=list, max_length=50)
+    idempotency_key: str = Field(min_length=8, max_length=160)
+
+    @field_validator("text_body")
+    @classmethod
+    def normalize_outbound_text(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        if not value or any(ord(char) < 32 and char not in "\\n\\t" for char in value):
+            raise ValueError("text_body must contain valid message text")
+        return value
+
+    @field_validator("template_name")
+    @classmethod
+    def normalize_template_name(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        if not re.fullmatch(r"[a-z0-9_]{1,128}", value):
+            raise ValueError("invalid template name")
+        return value
+
+    @field_validator("template_language")
+    @classmethod
+    def normalize_template_language(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        if not re.fullmatch(r"[a-z]{2,3}(_[A-Z]{2})?", value):
+            raise ValueError("invalid template language")
+        return value
+
+    @field_validator("idempotency_key")
+    @classmethod
+    def validate_outbound_idempotency(cls, value: str) -> str:
+        value = value.strip()
+        if not re.fullmatch(r"[A-Za-z0-9._:-]{8,160}", value):
+            raise ValueError("invalid idempotency key")
+        return value
+
+    @field_validator("template_parameters")
+    @classmethod
+    def validate_template_parameters(cls, value: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        try:
+            encoded = json.dumps(value, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode("utf-8")
+        except (TypeError, ValueError) as exc:
+            raise ValueError("template parameters must be finite JSON objects") from exc
+        if len(encoded) > 8192:
+            raise ValueError("template parameters exceed 8 KiB")
+        return value
+
+    @field_validator("mode")
+    @classmethod
+    def validate_outbound_mode(cls, value: str) -> str:
+        return value
+
+
 class AgentBuilderCallReport(BaseModel):
     """Authenticated end-of-call payload sent by LiveKit Agent Builder."""
     model_config = ConfigDict(extra="forbid")
@@ -2272,6 +2339,47 @@ async def supabase_list_whatsapp_messages(
         "items": items,
         "count": len(items),
     }
+
+
+@app.post("/api/v2/organizations/{tenant_id}/whatsapp/conversations/{conversation_id}/messages", tags=["whatsapp"])
+async def supabase_enqueue_whatsapp_message(
+    tenant_id: str,
+    conversation_id: UUID,
+    payload: WhatsAppOutboundCreate,
+    request: Request,
+    access: dict[str, Any] = Depends(supabase_tenant_access),
+) -> dict[str, Any]:
+    """Queue a tenant-authorized WhatsApp intent after database policy checks; never sends to Meta."""
+    if access["membership"]["role"] not in {"owner", "admin", "operator"}:
+        raise HTTPException(status_code=403, detail="insufficient permissions")
+    gateway = _supabase_gateway(request)
+    if not gateway.service_rpc_ready:
+        raise HTTPException(status_code=503, detail="WhatsApp outbound queue is not configured")
+    if payload.mode == "service":
+        if payload.text_body is None or payload.template_name is not None or payload.template_language is not None or payload.purpose is not None:
+            raise HTTPException(status_code=422, detail="service messages require text only")
+    elif payload.text_body is not None or payload.template_name is None or payload.template_language is None or payload.purpose is None:
+        raise HTTPException(status_code=422, detail="template messages require an approved template and purpose")
+    try:
+        result = await gateway.service_rpc("client_one_whatsapp_enqueue_outbound", {
+            "p_tenant_id": tenant_id,
+            "p_conversation_id": str(conversation_id),
+            "p_send_mode": payload.mode,
+            "p_text_body": payload.text_body,
+            "p_template_name": payload.template_name,
+            "p_template_language": payload.template_language,
+            "p_purpose": payload.purpose,
+            "p_template_parameters": payload.template_parameters,
+            "p_idempotency_key": payload.idempotency_key,
+        })
+    except SupabaseAuthError as exc:
+        raise _supabase_error(exc) from exc
+    if isinstance(result, list) and len(result) == 1:
+        result = result[0]
+    if not isinstance(result, dict) or not isinstance(result.get("outbound_id"), str) or result.get("status") not in {"queued", "processing", "sent", "failed", "suppressed"}:
+        logger.error("WhatsApp outbound enqueue returned an invalid result")
+        raise HTTPException(status_code=502, detail="WhatsApp queue returned an invalid result")
+    return {"organization": access["membership"], **result}
 
 
 @app.get("/api/v2/organizations/{tenant_id}/calls", tags=["supabase-business"])
