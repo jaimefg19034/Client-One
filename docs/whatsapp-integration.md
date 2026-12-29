@@ -91,6 +91,14 @@ The Supabase migration `20261229154226_whatsapp_conversation_storage.sql` is app
 The signed GET/POST webhook routes and service-role-only atomic PostgreSQL RPCs are now implemented in code. The Supabase migration is applied and verified, but no Meta app, verified business number or server secrets are configured; therefore production ingestion is not yet available. A pure fail-closed policy helper in `app/whatsapp_policy.py` now checks the rolling 24-hour service window, approved template name/state, recorded opt-in and opt-out precedence. It is not yet connected to a consent ledger, outbound outbox or Meta send API. The outbound send pipeline, media download/virus scanning, human handoff and end-to-end Meta tests remain unimplemented. An append-only Supabase consent evidence ledger is now installed; it is not yet wired to outbound sending. Do not mark the channel connected.
 
 
+## Outbound queue — policy-gated, not yet sent
+
+The Supabase migration `20261229182000_whatsapp_outbound_queue_and_policy_gate.sql` creates tenant-scoped template metadata and an outbound queue. The authenticated API endpoint `POST /api/v2/organizations/{tenant_id}/whatsapp/conversations/{conversation_id}/messages` is available to owner/admin/operator members and only creates an idempotent queue record. It does not call Meta or claim delivery.
+
+The enqueue RPC resolves the recipient and phone binding from the stored conversation, requires an active verified binding and open conversation, and applies the policy in PostgreSQL at enqueue time. Free-form service replies require a latest inbound message strictly inside the 24-hour window. Template sends require a server-managed approved template and an active purpose-specific opt-in. The latest global opt-out blocks automated sends. Template parameters are bounded JSON; the database enforces tenant foreign keys and per-tenant idempotency.
+
+The outbound queue currently has no worker, Meta Cloud API sender, claim/lease loop, delivery callback completion path, or automatic revalidation immediately before a provider call. Therefore queued records are intents only and no WhatsApp message is sent. The next implementation gate is a leased worker with a Meta adapter, credential storage, pre-send policy recheck, and reconciliation of provider results.
+
 ## Current repository status
 
 This document defines the integration contract and product boundary. It does **not** mean a Meta account, WhatsApp number, webhook, token, outbound messaging or live AI conversation has been configured. No credentials or paid services have been activated. Build the channel in gated increments and do not display a connected status until the provider handshake and end-to-end tests pass.
