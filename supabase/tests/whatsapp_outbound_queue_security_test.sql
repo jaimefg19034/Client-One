@@ -1,0 +1,16 @@
+begin;
+select plan(12);
+select ok((select relrowsecurity from pg_class where oid='public.whatsapp_templates'::regclass),'WhatsApp templates have RLS');
+select ok((select relrowsecurity from pg_class where oid='public.whatsapp_outbound_messages'::regclass),'outbound queue has RLS');
+select ok(not has_table_privilege('anon','public.whatsapp_outbound_messages','SELECT'),'anon cannot read outbound queue');
+select ok(not has_table_privilege('authenticated','public.whatsapp_outbound_messages','INSERT,UPDATE,DELETE'),'authenticated users cannot write outbound queue directly');
+select ok(has_table_privilege('authenticated','public.whatsapp_outbound_messages','SELECT'),'tenant members can read queue subject to RLS');
+select ok(has_table_privilege('service_role','public.whatsapp_outbound_messages','INSERT'),'service role can enqueue');
+select ok(has_table_privilege('service_role','public.whatsapp_outbound_messages','UPDATE'),'service role can manage queue state');
+select ok(not has_function_privilege('anon','public.client_one_whatsapp_enqueue_outbound(uuid,uuid,text,text,text,text,text,jsonb,text)','EXECUTE'),'anon cannot enqueue');
+select ok(not has_function_privilege('authenticated','public.client_one_whatsapp_enqueue_outbound(uuid,uuid,text,text,text,text,text,jsonb,text)','EXECUTE'),'authenticated cannot call privileged enqueue RPC');
+select ok(has_function_privilege('service_role','public.client_one_whatsapp_enqueue_outbound(uuid,uuid,text,text,text,text,text,jsonb,text)','EXECUTE'),'service role can call enqueue RPC');
+select ok(to_regclass('public.whatsapp_outbound_ready_idx') is not null,'outbound ready queue is indexed');
+select ok(to_regclass('public.whatsapp_templates_lookup_idx') is not null,'template lookup is indexed');
+select * from finish();
+rollback;
