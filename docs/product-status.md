@@ -31,7 +31,7 @@ Client One tiene una base de producto sustancial: frontend Next.js, dashboard op
 - Eventos de automatización con outbox, firma HMAC, idempotencia y reintentos.
 - Sesiones LiveKit, dispatch explícito, validación de webhooks y herramientas de Agent Builder.
 - Contrato de arquitectura y requisitos de seguridad documentados para el canal WhatsApp Business y la continuidad omnicanal.
-- Endpoint HTTP GET/POST del webhook de Meta, validación de challenge y firma HMAC, parser acotado y persistencia atómica vía RPC de service role implementados y cubiertos por tests. La migración PostgreSQL sigue pendiente de aplicar; sin ella y sin secretos/alta Meta, el webhook falla de forma cerrada con 503.
+- Endpoint HTTP GET/POST del webhook de Meta, validación de challenge y firma HMAC, parser acotado y persistencia atómica vía RPC de service role implementados y cubiertos por tests. La migración PostgreSQL `20261229154226_whatsapp_conversation_storage` ya está aplicada y verificada: tablas, RLS y RPCs existen. Sin secretos de servidor, vínculo de número y alta Meta, el webhook sigue fallando de forma cerrada con 503.
 - Contenedor Docker y healthchecks para ejecutar la API.
 
 ### Requiere configuración externa antes de ser utilizable
@@ -48,8 +48,8 @@ Client One tiene una base de producto sustancial: frontend Next.js, dashboard op
 
 ### Aún no disponible como producto comercial
 
-- Persistencia local de desarrollo, API de lectura autenticada y endpoint webhook firmado de WhatsApp implementados. La migración PostgreSQL y las RPC atómicas están en el repositorio pero pendientes de aplicar; faltan secretos de servidor, onboarding Meta, número verificado y pruebas reales, por lo que la ingesta de producción responde 503 y el canal no está conectado.
-- Agente WhatsApp Business operativo: no existe aún onboarding Meta, número verificado, secretos configurados, migración PostgreSQL aplicada, envío de respuestas, orquestación conversacional completa, controles de consentimiento/ventana de 24 horas, media segura ni pruebas E2E. El webhook está implementado pero responde 503 mientras falte la persistencia PostgreSQL o la configuración. No debe mostrarse como conectado.
+- Persistencia local de desarrollo, API de lectura autenticada y endpoint webhook firmado de WhatsApp implementados. La migración PostgreSQL y las RPC atómicas ya están aplicadas y verificadas; faltan secretos de servidor, onboarding Meta, número verificado y pruebas reales, por lo que la ingesta de producción responde 503 y el canal no está conectado.
+- Agente WhatsApp Business operativo: no existe aún onboarding Meta, número verificado, secretos configurados ni envío de respuestas, orquestación conversacional completa, controles de consentimiento/ventana de 24 horas, media segura ni pruebas E2E. El webhook está implementado pero responde 503 mientras falte la persistencia PostgreSQL o la configuración. No debe mostrarse como conectado.
 - Checkout, pagos, suscripciones, facturas y portal de cliente.
 - Invitaciones de equipo por email.
 - Reproducción de grabaciones y transcripciones completas en la interfaz.
