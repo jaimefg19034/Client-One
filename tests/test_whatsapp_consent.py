@@ -16,7 +16,7 @@ def event(event_id, action, *, at=None, tenant="tenant-a", number="number-a",
     return WhatsAppConsentEvent(
         event_id=event_id, tenant_id=tenant, phone_number_id=number,
         recipient_wa_id=recipient, action=action, purpose=purpose,
-        source="web_form", evidence_ref=evidence or f"evidence:{event_id}",
+        source="web_form", evidence_ref=(f"evidence:{event_id}" if evidence is None else evidence),
         occurred_at=at or NOW - timedelta(hours=1),
     )
 
