@@ -1,5 +1,5 @@
 begin;
-select plan(10);
+select plan(12);
 select ok((select relrowsecurity from pg_class where oid='public.whatsapp_consent_events'::regclass),'consent ledger has RLS');
 select ok(has_table_privilege('authenticated','public.whatsapp_consent_events','SELECT'),'members may read consent evidence subject to RLS');
 select ok(not has_table_privilege('authenticated','public.whatsapp_consent_events','INSERT,UPDATE,DELETE'),'authenticated users cannot mutate consent evidence directly');
@@ -10,5 +10,7 @@ select ok(not has_function_privilege('anon','public.client_one_whatsapp_record_c
 select ok(not has_function_privilege('authenticated','public.client_one_whatsapp_record_consent(text,text,text,text,text,text,text,timestamp with time zone)','EXECUTE'),'authenticated cannot record consent');
 select ok(has_function_privilege('service_role','public.client_one_whatsapp_record_consent(text,text,text,text,text,text,text,timestamp with time zone)','EXECUTE'),'service role can record consent');
 select ok(exists(select 1 from pg_trigger where tgrelid='public.whatsapp_consent_events'::regclass and tgname='whatsapp_consent_events_immutable' and not tgisinternal),'consent updates are rejected by an immutable trigger');
+select ok(has_table_privilege('authenticated','public.whatsapp_effective_consents','SELECT'),'authenticated can query effective consent view subject to underlying RLS');
+select ok(not has_table_privilege('anon','public.whatsapp_effective_consents','SELECT'),'anon cannot query effective consent view');
 select * from finish();
 rollback;
