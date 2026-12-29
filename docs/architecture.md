@@ -70,7 +70,7 @@ The local auth service now supports the security primitives needed before public
 
 These methods are service-layer primitives only. There is no email provider, no public verification/reset endpoint and no outbound email delivery configured. Do not expose them until a trusted mail adapter, rate limiting, generic responses, origin-safe links, monitoring and abuse controls exist. Raw tokens must never appear in application logs, analytics, error reports or support tooling.
 
-## n8n decision
+## WhatsApp channel boundary\n\nWhatsApp is a second channel over the same tenant-scoped domain services, not a second customer database or an independent assistant. The initial commercial packaging is Mensajes (WhatsApp only) and Omnicanal (WhatsApp plus inbound phone). The WhatsApp webhook receiver and authenticated inbox read endpoints exist in code, but the PostgreSQL migration has not been applied and no Meta credentials or verified customer number exist. Outbound policy checks are implemented as a pure helper; there is no live send path. Do not expose a connected badge or imply that messages are being answered automatically.\n\n## n8n decision
 
 Do not make n8n a runtime dependency for core reception. The signed webhook adapter is optional: it can target a trusted, customer-managed n8n instance or another automation endpoint. Client One must continue to work if that endpoint is down.
 
