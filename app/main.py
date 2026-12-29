@@ -2287,7 +2287,7 @@ async def supabase_list_whatsapp_conversations(
 ) -> dict[str, Any]:
     """Read the tenant's WhatsApp inbox; RLS remains the database authorization boundary."""
     params = {
-        "select": "id,tenant_id,phone_number_id,contact_id,customer_wa_id,status,last_message_at,created_at,updated_at",
+        "select": "id,tenant_id,phone_number_id,contact_id,customer_wa_id,status,last_message_at,created_at,updated_at,contact:contacts(display_name,phone)",
         "tenant_id": "eq." + tenant_id,
         "order": "last_message_at.desc",
         "limit": str(limit),
