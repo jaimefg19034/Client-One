@@ -59,7 +59,7 @@ export default function WhatsAppWorkspace({ config, connected }: { config: Confi
   }, [connected, config.baseUrl, config.token, config.tenantId, selected]);
 
   const filtered = useMemo(() => conversations.filter(item => {
-    const value = [item.customer_wa_id, item.contact_name, item.phone, item.last_message_preview].filter(Boolean).join(' ').toLowerCase();
+    const value = [item.customer_wa_id, item.contact?.display_name, item.contact?.phone, item.contact_name, item.phone, item.last_message_preview].filter(Boolean).join(' ').toLowerCase();
     return value.includes(query.toLowerCase());
   }), [conversations, query]);
 
@@ -99,8 +99,8 @@ export default function WhatsAppWorkspace({ config, connected }: { config: Confi
         <aside className="wa-conversation-list">
           <label className="wa-search"><span>Buscar conversación</span><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Teléfono o contacto…"/></label>
           {filtered.map(item => <button type="button" key={item.id} className={'wa-conversation ' + (selected === String(item.id) ? 'active' : '')} onClick={() => setSelected(String(item.id))}>
-            <span className="wa-avatar">{String(item.contact_name || item.customer_wa_id || 'C').slice(0, 1).toUpperCase()}</span>
-            <span className="wa-conversation-copy"><b>{item.contact_name || item.customer_wa_id}</b><small>{item.last_message_preview || item.customer_wa_id}</small><em>{formatDate(item.last_message_at)}</em></span>
+            <span className="wa-avatar">{String(item.contact?.display_name || item.contact_name || item.customer_wa_id || 'C').slice(0, 1).toUpperCase()}</span>
+            <span className="wa-conversation-copy"><b>{item.contact_name || item.customer_wa_id}</b><small>{item.last_message_preview || item.contact?.phone || item.customer_wa_id}</small><em>{formatDate(item.last_message_at)}</em></span>
           </button>)}
           {!filtered.length && <div className="wa-list-empty">{loading ? 'Cargando conversaciones…' : 'Todavía no hay conversaciones.'}</div>}
         </aside>
