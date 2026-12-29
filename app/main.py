@@ -2382,6 +2382,32 @@ async def supabase_enqueue_whatsapp_message(
     return {"organization": access["membership"], **result}
 
 
+@app.get("/api/v2/organizations/{tenant_id}/whatsapp/outbound", tags=["whatsapp"])
+async def supabase_list_whatsapp_outbound(
+    tenant_id: str,
+    request: Request,
+    status_filter: Literal["queued", "processing", "sent", "failed", "suppressed"] | None = Query(default=None, alias="status"),
+    limit: int = Query(default=50, ge=1, le=100),
+    access: dict[str, Any] = Depends(supabase_tenant_access),
+) -> dict[str, Any]:
+    """Expose tenant-scoped outbound intent and provider status without revealing credentials."""
+    params = {
+        "select": "id,conversation_id,send_mode,message_type,text_body,template_name,template_language,purpose,status,attempt_count,available_at,last_error_code,created_at,updated_at,provider_message_id,provider_timestamp",
+        "tenant_id": "eq." + tenant_id,
+        "order": "created_at.desc",
+        "limit": str(limit),
+    }
+    if status_filter is not None:
+        params["status"] = "eq." + status_filter
+    try:
+        items = await _supabase_gateway(request).rest_select(
+            access["token"], "whatsapp_outbound_messages", params
+        )
+    except SupabaseAuthError as exc:
+        raise _supabase_error(exc) from exc
+    return {"organization": access["membership"], "items": items, "count": len(items)}
+
+
 @app.get("/api/v2/organizations/{tenant_id}/calls", tags=["supabase-business"])
 async def supabase_list_calls(
     tenant_id: str, request: Request,
