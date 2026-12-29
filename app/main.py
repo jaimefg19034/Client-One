@@ -20,7 +20,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, PlainTextResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.storage import (AuthenticationError, ClientOneStore, ConflictError, NotFoundError, validate_opening_hours)
 from app.livekit_sessions import LiveKitNotConfigured, start_livekit_session, start_supabase_livekit_session
@@ -420,10 +420,14 @@ class WhatsAppOutboundCreate(BaseModel):
             raise ValueError("template parameters exceed 8 KiB")
         return value
 
-    @field_validator("mode")
-    @classmethod
-    def validate_outbound_mode(cls, value: str) -> str:
-        return value
+    @model_validator(mode="after")
+    def validate_outbound_shape(self) -> "WhatsAppOutboundCreate":
+        if self.mode == "service":
+            if self.text_body is None or self.template_name is not None or self.template_language is not None or self.purpose is not None or self.template_parameters:
+                raise ValueError("service messages require text only")
+        elif self.text_body is not None or self.template_name is None or self.template_language is None or self.purpose is None:
+            raise ValueError("template messages require an approved template, language and purpose")
+        return self
 
 
 class AgentBuilderCallReport(BaseModel):
@@ -2352,6 +2356,11 @@ async def supabase_enqueue_whatsapp_message(
     """Queue a tenant-authorized WhatsApp intent after database policy checks; never sends to Meta."""
     if access["membership"]["role"] not in {"owner", "admin", "operator"}:
         raise HTTPException(status_code=403, detail="insufficient permissions")
+    await _auth_rate_limit(
+        request,
+        f"whatsapp-outbound:{tenant_id}:{access['user']['id']}",
+        limit=30, window=3600, block=300,
+    )
     gateway = _supabase_gateway(request)
     if not gateway.service_rpc_ready:
         raise HTTPException(status_code=503, detail="WhatsApp outbound queue is not configured")
