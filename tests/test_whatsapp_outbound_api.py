@@ -89,12 +89,12 @@ def test_template_payload_requires_all_template_fields():
 
 def test_service_text_allows_newlines_but_rejects_other_control_characters():
     valid = WhatsAppOutboundCreate(
-        mode="service", text_body="Hola\\n¿En qué podemos ayudarte?",
+        mode="service", text_body="Hola\n¿En qué podemos ayudarte?",
         idempotency_key="reply:12345678",
     )
-    assert "\\n" in valid.text_body
+    assert "\n" in valid.text_body
     with pytest.raises(ValidationError):
         WhatsAppOutboundCreate(
-            mode="service", text_body="Hola\\x01",
+            mode="service", text_body="Hola\x01",
             idempotency_key="reply:12345678",
         )
