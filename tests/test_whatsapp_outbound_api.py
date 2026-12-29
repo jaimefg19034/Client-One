@@ -62,3 +62,39 @@ def test_unexpected_payload_fields_are_rejected():
             mode="service", text_body="Hola", idempotency_key="reply:12345678",
             recipient_wa_id="34600000000",
         )
+
+def test_service_payload_rejects_template_fields():
+    with pytest.raises(ValidationError):
+        WhatsAppOutboundCreate(
+            mode="service", text_body="Hola", template_name="valid_template",
+            idempotency_key="reply:12345678",
+        )
+
+
+def test_service_payload_rejects_template_parameters():
+    with pytest.raises(ValidationError):
+        WhatsAppOutboundCreate(
+            mode="service", text_body="Hola", template_parameters=[{"type": "text", "text": "x"}],
+            idempotency_key="reply:12345678",
+        )
+
+
+def test_template_payload_requires_all_template_fields():
+    with pytest.raises(ValidationError):
+        WhatsAppOutboundCreate(
+            mode="template", template_name="valid_template", template_language="es",
+            idempotency_key="template:12345678",
+        )
+
+
+def test_service_text_allows_newlines_but_rejects_other_control_characters():
+    valid = WhatsAppOutboundCreate(
+        mode="service", text_body="Hola\\n¿En qué podemos ayudarte?",
+        idempotency_key="reply:12345678",
+    )
+    assert "\\n" in valid.text_body
+    with pytest.raises(ValidationError):
+        WhatsAppOutboundCreate(
+            mode="service", text_body="Hola\\x01",
+            idempotency_key="reply:12345678",
+        )
