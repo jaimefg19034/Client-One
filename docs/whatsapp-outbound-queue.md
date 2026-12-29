@@ -25,7 +25,7 @@ Template metadata is server-managed; the customer-facing API cannot approve or c
 
 The database exposes service-role-only RPCs to claim up to 25 jobs with a 90-second lease, complete a provider-accepted send, or record a failure. Claims use row locks with `SKIP LOCKED`, increment attempt counters, and re-check conversation, binding, consent, template approval and the service window. Explicit retryable failures use capped exponential backoff; attempts are bounded.
 
-An expired in-flight lease is marked failed with `delivery_unknown_after_lease_expiry`, not retried automatically. The provider may have accepted the message before the worker crashed, so automatic retry could send a duplicate. This requires manual reconciliation.
+An expired in-flight lease is marked failed with `delivery_unknown_after_lease_expiry`, not retried automatically. This avoids duplicate sends when the provider may have accepted a request before a worker crash. The API also exposes tenant-scoped queue state at `GET /api/v2/organizations/{tenant_id}/whatsapp/outbound`. The provider may have accepted the message before the worker crashed, so automatic retry could send a duplicate. This requires manual reconciliation.
 
 ## Not yet live
 
