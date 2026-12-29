@@ -32,7 +32,7 @@ Las rutas antiguas `/api/v1/*` siguen disponibles para compatibilidad/desarrollo
 - Operación: `contacts`, `calls`, `service_requests`, `appointments`.
 - Capacidad: `service_catalog`, `schedulable_resources`, `service_resource_eligibility`, `calendar_exceptions`.
 - Auditoría: `livekit_tool_events`.
-- Datos privados: `private.livekit_room_bindings`, `private.livekit_webhook_events`, `private.agent_api_nonces`, `private.automation_events`, `private.auth_rate_limit_buckets`.
+- Datos privados: `private.livekit_room_bindings`, `private.livekit_webhook_events`, `private.agent_api_nonces`, `private.automation_events`, `private.auth_rate_limit_buckets` y `private.whatsapp_webhook_events`. RLS está habilitado en las seis tablas; no hay políticas para clientes, anon/authenticated no tienen permisos directos y `service_role` conserva el acceso de servidor.
 
 Vistas de lectura con `security_invoker=true`:
 - `calls_with_contacts`
@@ -117,7 +117,7 @@ Se comprobó por SQL, usando dos identidades sintéticas dentro de una transacci
 2. Habilitar signup solo después de comprobar el flujo de confirmación/recuperación en el dominio final.
 3. Configurar `SUPABASE_SECRET_KEY` en el backend para activar el puente LiveKit; desplegar la API y conectar los endpoints HTTP del Agent Builder con el secreto de herramienta y el nombre de sala por metadatos.
 4. Configurar y arrancar el worker Supabase con una secret key y un webhook reales; validar reintentos y entregas con un receptor de pruebas.
-5. Aplicar `shared_auth_rate_limit` y `auth_rate_limit_health`, configurar `SUPABASE_SECRET_KEY` solo en backend y activar `CLIENT_ONE_SHARED_AUTH_RATE_LIMIT=true`; el RPC privado usa buckets SHA-256 en PostgreSQL y solo `service_role` puede ejecutarlo. La readiness verifica también el RPC de salud; si falla, el backend devuelve 503 en lugar de degradar a límites locales.
+5. Las migraciones `shared_auth_rate_limit` y `auth_rate_limit_health` ya están aplicadas. Se ha probado la sonda y el bloqueo atómico. Para activarlo en producción, configurar `SUPABASE_SECRET_KEY` solo en backend y `CLIENT_ONE_SHARED_AUTH_RATE_LIMIT=true`; el RPC usa buckets SHA-256 en PostgreSQL y solo `service_role` puede ejecutarlo. La readiness verifica el RPC de salud; si falla, el backend devuelve 503 en lugar de degradar silenciosamente a límites locales.
 6. Incorporar API de disponibilidad, horarios individuales, excepciones de calendario y gestión avanzada de recursos.
 7. Configurar invitaciones verificadas de miembros con Supabase Auth Admin y SMTP; no se ha habilitado porque requiere una clave privilegiada de servidor y pruebas de entrega.
 8. Probar RLS con usuarios reales de dos empresas, incluida separación cross-tenant y roles viewer/operator/admin/owner.
