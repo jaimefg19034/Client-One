@@ -76,7 +76,8 @@ El backend FastAPI mantiene los datos multiempresa, permisos por rol, catálogo 
 - WhatsApp inbox API and storage: `docs/whatsapp-integration.md`; Supabase storage and service-only RPCs are applied and verified, but Meta is not connected and outbound sending is not implemented.
 - Supabase security: RLS is enabled on all private operational tables; shared PostgreSQL auth rate limiting and its readiness probe are installed but await backend secret/flag configuration.
 - `docs/product-status.md` — matriz real de capacidades, bloqueos de producción y criterios de piloto/lanzamiento.
-- `docs/whatsapp-integration.md`, `docs/whatsapp-webhook-security.md`, `docs/whatsapp-outbound-policy.md` y `docs/whatsapp-consent-ledger.md` — arquitectura del canal, seguridad del webhook, política saliente y resolución fail-closed del historial de consentimiento.
+- `docs/whatsapp-integration.md`, `docs/whatsapp-webhook-security.md`, `docs/whatsapp-outbound-policy.md
+- [WhatsApp outbound queue and worker contract](docs/whatsapp-outbound-queue.md)` y `docs/whatsapp-consent-ledger.md` — arquitectura del canal, seguridad del webhook, política saliente y resolución fail-closed del historial de consentimiento.
 
 ## Estado funcional actual
 
