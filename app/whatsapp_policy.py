@@ -60,7 +60,7 @@ def evaluate_whatsapp_send_policy(
         age = now - last_inbound_at
         if age < timedelta(0):
             return WhatsAppSendDecision(False, "customer_message_timestamp_in_future")
-        if age > service_window:
+        if age >= service_window:
             return WhatsAppSendDecision(False, "service_window_expired")
         return WhatsAppSendDecision(True, "inside_customer_service_window")
 
