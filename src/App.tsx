@@ -11,8 +11,9 @@ import {
 } from 'lucide-react';
 import { api, ApiError, Config, formatDate, orgPath, rows } from './api';
 import VoiceTest from './VoiceTest';
+import WhatsAppWorkspace from './WhatsAppWorkspace';
 
-type Page = 'overview' | 'calls' | 'requests' | 'calendar' | 'contacts' | 'assistant' | 'services' | 'team' | 'automations' | 'settings';
+type Page = 'overview' | 'calls' | 'requests' | 'whatsapp' | 'calendar' | 'contacts' | 'assistant' | 'services' | 'team' | 'automations' | 'settings';
 type RecordItem = Record<string, any>;
 type OrganizationOption = { id: string; name: string; slug?: string; role: string };
 const navigation: { group: string; items: { id: Page; label: string; icon: any; hint?: string }[] }[] = [
@@ -20,6 +21,7 @@ const navigation: { group: string; items: { id: Page; label: string; icon: any; 
     { id: 'overview', label: 'Centro de mando', icon: LayoutDashboard },
     { id: 'calls', label: 'Llamadas', icon: Phone },
     { id: 'requests', label: 'Solicitudes', icon: MessageSquareText },
+    { id: 'whatsapp', label: 'WhatsApp Business', icon: MessageSquareText, hint: 'CANAL' },
     { id: 'calendar', label: 'Agenda', icon: CalendarDays },
     { id: 'contacts', label: 'Contactos', icon: ContactRound }
   ]},
@@ -68,7 +70,7 @@ const demoAppointments: RecordItem[] = [
 ];
 
 const titleMap: Record<Page, string> = {
-  overview: 'Centro de mando', calls: 'Llamadas', requests: 'Solicitudes', calendar: 'Agenda',
+  overview: 'Centro de mando', calls: 'Llamadas', requests: 'Solicitudes', whatsapp: 'WhatsApp Business', calendar: 'Agenda',
   contacts: 'Contactos', assistant: 'Recepcionista IA', services: 'Servicios',
   team: 'Equipo y recursos', automations: 'Automatizaciones', settings: 'Configuración'
 };
@@ -676,6 +678,7 @@ function App() {
         {page === 'overview' && <Overview calls={calls} requests={requests} activeRequests={activeRequests} todayCalls={todayCalls} pendingAppointments={pendingAppointments} companyName={companyName} connected={connected} canOperate={canOperate} profile={profile} services={services} livekitStatus={livekitStatus} onNavigate={changePage} onCreate={() => setModal('request')}/>}
         {page === 'calls' && <Calls calls={calls} query={query} setQuery={setQuery} connected={connected} onLoadCall={async callId => { const response = await api<{item:RecordItem}>(config,path('/calls/'+encodeURIComponent(callId))); return response.item; }}/>}
         {page === 'requests' && <Requests items={filteredRequests} filter={requestFilter} setFilter={setRequestFilter} query={query} setQuery={setQuery} canOperate={canOperate} onCreate={() => {setDraft({urgency:'normal'});setModal('request')}} onUpdate={updateRequest}/>}
+        {page === 'whatsapp' && <WhatsAppWorkspace config={config} connected={connected}/>}
         {page === 'calendar' && <Calendar appointments={appointments} exceptions={calendarExceptions} canManage={canManage} canOperate={canOperate} onAddClosure={addCalendarClosure} onRemoveClosure={removeCalendarClosure} onReschedule={async (item,startsAt,endsAt) => { if (!connected && !demoMode) { notify('La conexión con la API no está disponible. No se ha modificado la cita.', 'error'); throw new Error('API no disponible'); } if (demoMode) { setAppointments(current => current.map(appointment => getId(appointment) === getId(item) ? {...appointment,starts_at:startsAt,ends_at:endsAt} : appointment)); notify('Cita reprogramada solo en esta vista previa.'); return; } try { await api(config,path('/appointments/'+encodeURIComponent(getId(item))),{method:'PATCH',body:JSON.stringify({starts_at:startsAt,ends_at:endsAt})}); await loadData(); notify('Cita reprogramada.'); } catch(e) { const message=e instanceof Error?e.message:'No se pudo reprogramar la cita.'; notify(message,'error'); throw new Error(message); } }} onCreate={() => {const available=services.filter(item=>item.active!==false);if(!available.length){notify('Crea un servicio activo antes de programar una cita.','error');setPage('services');return;}setDraft({service_id:getId(available[0]),starts_at:'',notes:''});setModal('appointment')}} onCancel={async (item) => {
           if (!window.confirm('¿Cancelar la cita de '+(item.service_name || 'este servicio')+'?')) return;
           if (!connected && !demoMode) { notify('La conexión con la API no está disponible. No se ha cancelado la cita.', 'error'); return; }
