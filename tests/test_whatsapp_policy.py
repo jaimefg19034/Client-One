@@ -16,12 +16,13 @@ def test_service_reply_allowed_inside_24_hour_window():
     assert decision.reason == "inside_customer_service_window"
 
 
-def test_service_reply_denied_after_24_hour_window():
-    decision = evaluate_whatsapp_send_policy(
-        mode="service", now=NOW, last_inbound_at=NOW - timedelta(hours=24, seconds=1)
-    )
-    assert decision.allowed is False
-    assert decision.reason == "service_window_expired"
+def test_service_reply_denied_at_or_after_24_hour_boundary():
+    for age in (timedelta(hours=24), timedelta(hours=24, seconds=1)):
+        decision = evaluate_whatsapp_send_policy(
+            mode="service", now=NOW, last_inbound_at=NOW - age
+        )
+        assert decision.allowed is False
+        assert decision.reason == "service_window_expired"
 
 
 def test_service_reply_denied_without_customer_message():
