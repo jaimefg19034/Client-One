@@ -377,7 +377,7 @@ class WhatsAppOutboundCreate(BaseModel):
         if value is None:
             return None
         value = value.strip()
-        if not value or any(ord(char) < 32 and char not in "\\n\\t" for char in value):
+        if not value or any(ord(char) < 32 and char not in "\n\t" for char in value):
             raise ValueError("text_body must contain valid message text")
         return value
 
