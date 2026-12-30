@@ -6,6 +6,7 @@ The worker is a separate opt-in process, not part of FastAPI startup. It claims 
 
 - It cannot claim jobs unless Supabase server credentials and the AES-256-GCM vault key are configured.
 - The database claim RPC remains responsible for conversation state, active phone binding, 24-hour service window, template approval, consent and opt-out checks.
+- Inbound message timestamps and delivery-receipt timestamps more than five minutes in the future are rejected both by the webhook parser and at the relevant database write boundary. This prevents a forged or malformed provider clock from extending the customer-service window or advancing delivery history.
 - The provider adapter independently checks that the resolved credentials match the claimed tenant and phone.
 - A provider timeout, 5xx or malformed success response is ambiguous and non-retryable. Explicit HTTP 429 can be retried under the database backoff.
 - If Meta accepts a message but the completion RPC fails, the worker does not send it again. It leaves the lease for the database's ambiguous-expiry handling.
