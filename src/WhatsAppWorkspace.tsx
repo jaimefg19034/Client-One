@@ -15,28 +15,31 @@ const statusLabel: Record<string, string> = {
 export default function WhatsAppWorkspace({ config, connected }: { config: Config; connected: boolean }) {
   const [conversations, setConversations] = useState<Item[]>([]);
   const [outbound, setOutbound] = useState<Item[]>([]);
+  const [consents, setConsents] = useState<Item[]>([]);
   const [messages, setMessages] = useState<Item[]>([]);
   const [selected, setSelected] = useState<string>('');
   const [loading, setLoading] = useState(false);
   const [messageLoading, setMessageLoading] = useState(false);
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
-  const [tab, setTab] = useState<'inbox' | 'outbound'>('inbox');
+  const [tab, setTab] = useState<'inbox' | 'outbound' | 'consents'>('inbox');
 
   const load = useCallback(async () => {
     if (!connected || !config.token || !config.tenantId) {
-      setConversations([]); setOutbound([]); setMessages([]); setSelected('');
+      setConversations([]); setOutbound([]); setConsents([]); setMessages([]); setSelected('');
       return;
     }
     setLoading(true); setError('');
     try {
-      const [inbox, queue] = await Promise.all([
+      const [inbox, queue, consent] = await Promise.all([
         api<any>(config, orgPath(config.tenantId, '/whatsapp/conversations?status=open&limit=100')),
-        api<any>(config, orgPath(config.tenantId, '/whatsapp/outbound?limit=100'))
+        api<any>(config, orgPath(config.tenantId, '/whatsapp/outbound?limit=100')),
+        api<any>(config, orgPath(config.tenantId, '/whatsapp/consents?limit=200'))
       ]);
       const nextConversations = rows<Item>(inbox);
       setConversations(nextConversations);
       setOutbound(rows<Item>(queue));
+      setConsents(rows<Item>(consent));
       setSelected(current => nextConversations.some(item => String(item.id) === current) ? current : String(nextConversations[0]?.id || ''));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'No se pudo cargar el canal de WhatsApp.');
@@ -94,6 +97,7 @@ export default function WhatsAppWorkspace({ config, connected }: { config: Confi
       <div className="wa-tabs" role="tablist" aria-label="Secciones de WhatsApp">
         <button type="button" role="tab" aria-selected={tab === 'inbox'} className={tab === 'inbox' ? 'active' : ''} onClick={() => setTab('inbox')}>Bandeja de entrada</button>
         <button type="button" role="tab" aria-selected={tab === 'outbound'} className={tab === 'outbound' ? 'active' : ''} onClick={() => setTab('outbound')}>Cola de salida <span>{pending}</span></button>
+        <button type="button" role="tab" aria-selected={tab === 'consents'} className={tab === 'consents' ? 'active' : ''} onClick={() => setTab('consents')}>Consentimientos <span>{consents.length}</span></button>
       </div>
       {tab === 'inbox' ? <div className="wa-inbox">
         <aside className="wa-conversation-list">
@@ -124,6 +128,14 @@ export default function WhatsAppWorkspace({ config, connected }: { config: Confi
           <span className={'wa-status wa-status-' + item.status}>{statusLabel[item.status] || item.status}</span>
         </article>)}
         {!outbound.length && <div className="wa-empty"><CheckCheck size={24}/><b>La cola está vacía</b><p>Los mensajes salientes aparecerán aquí cuando se habilite el flujo de envío.</p></div>}
+      </div> : <div className="wa-consent-list">
+        <div className="wa-consent-intro"><ShieldCheck size={17}/><p>Registro efectivo de las últimas decisiones de consentimiento por destinatario y finalidad. Un consentimiento no abre por sí solo la ventana de servicio.</p></div>
+        {consents.map(item => <article key={item.consent_event_id} className="wa-consent-row">
+          <div className={'wa-consent-decision ' + (item.decision === 'opt_in' ? 'allowed' : 'blocked')}>{item.decision === 'opt_in' ? 'OPT-IN' : 'OPT-OUT'}</div>
+          <div className="wa-consent-copy"><b>{item.customer_wa_id}</b><small>{item.purpose === 'marketing' ? 'Marketing' : 'Utilidad'} · {item.source} · {formatDate(item.occurred_at)}</small><em>Evidencia: {item.evidence_ref}</em></div>
+          <span className="wa-consent-phone">{item.phone_number_id}</span>
+        </article>)}
+        {!consents.length && <div className="wa-empty"><ShieldCheck size={24}/><b>No hay consentimientos registrados</b><p>Cuando se registren decisiones verificables, aparecerán aquí. La ausencia de registro nunca se interpreta como consentimiento.</p></div>}
       </div>}
     </>}
   </section>;

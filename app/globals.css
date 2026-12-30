@@ -629,3 +629,18 @@ img,svg,video,canvas{max-width:100%}
 .wa-error{display:flex;align-items:center;gap:8px;padding:10px 12px;border:1px solid #e8797933;border-radius:9px;background:#e879790d;color:#e7aaaa;font-size:11px}
 @media(max-width:760px){.wa-heading{align-items:flex-start;flex-direction:column}.wa-heading .wa-refresh{align-self:flex-start}.wa-readiness{align-items:flex-start;flex-wrap:wrap}.wa-readiness>div:nth-child(2){flex-basis:calc(100% - 55px)}.wa-readiness-state{margin-left:49px}.wa-metrics{gap:7px}.wa-metrics>div{padding:11px}.wa-metrics span{font-size:9px}.wa-metrics b{font-size:20px}.wa-inbox{grid-template-columns:1fr;min-height:0}.wa-conversation-list{border-right:0;border-bottom:1px solid #ffffff12;max-height:270px;overflow:auto}.wa-thread-messages{min-height:240px;max-height:420px}.wa-outbound-row{align-items:flex-start;flex-wrap:wrap}.wa-status{margin-left:46px}.wa-message{max-width:88%}}
 @media(max-width:420px){.wa-metrics span{line-height:1.35}.wa-metrics>div{padding:9px}.wa-tabs button{padding:10px 9px;font-size:11px}.wa-readiness p{font-size:10px}}
+
+
+.wa-consent-list{display:flex;flex-direction:column;border:1px solid #ffffff12;border-radius:13px;overflow:hidden;background:#0b0f18}
+.wa-consent-intro{display:flex;align-items:flex-start;gap:10px;padding:13px 15px;border-bottom:1px solid #ffffff12;background:#101722;color:#81dce4}
+.wa-consent-intro p{margin:0;color:#a6afbd;font-size:10px;line-height:1.6}
+.wa-consent-row{display:flex;align-items:center;gap:12px;padding:13px 15px;border-bottom:1px solid #ffffff0d;min-width:0}
+.wa-consent-row:last-child{border-bottom:0}
+.wa-consent-decision{flex:0 0 62px;padding:7px 5px;text-align:center;border-radius:6px;font-size:9px;font-weight:750;letter-spacing:.5px}
+.wa-consent-decision.allowed{color:#7ed7b4;background:#48c99712;border:1px solid #48c99735}
+.wa-consent-decision.blocked{color:#e5a0a0;background:#e8797912;border:1px solid #e8797935}
+.wa-consent-copy{display:flex;flex:1;min-width:0;flex-direction:column;gap:4px}
+.wa-consent-copy b{font-size:11px;color:#e3e8f1}
+.wa-consent-copy small,.wa-consent-copy em{font-size:9px;color:#929bad;font-style:normal;overflow-wrap:anywhere}
+.wa-consent-phone{font-size:9px;color:#8f9aaa;white-space:nowrap}
+@media(max-width:600px){.wa-consent-row{align-items:flex-start;flex-wrap:wrap;padding:12px}.wa-consent-copy{flex-basis:calc(100% - 78px)}.wa-consent-phone{margin-left:74px}}
