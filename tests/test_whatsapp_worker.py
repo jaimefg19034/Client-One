@@ -1,0 +1,101 @@
+from __future__ import annotations
+
+import asyncio
+from types import SimpleNamespace
+from uuid import uuid4
+
+from app.whatsapp_worker import WhatsAppOutboundWorker
+
+
+class Gateway:
+    def __init__(self, job):
+        self.job = job
+        self.calls = []
+
+    async def service_rpc(self, name, args):
+        self.calls.append((name, args))
+        if name == "client_one_whatsapp_claim_outbound":
+            return [self.job] if self.job else []
+        return {"status": "sent"}
+
+
+class Vault:
+    async def resolve(self, tenant_id, phone_number_id):
+        return SimpleNamespace(
+            tenant_id=tenant_id, phone_number_id=phone_number_id, access_token="X" * 64
+        )
+
+
+class Provider:
+    def __init__(self, failure=None):
+        self.failure = failure
+        self.calls = []
+
+    async def send(self, **kwargs):
+        self.calls.append(kwargs)
+        if self.failure:
+            raise self.failure
+        return SimpleNamespace(message_id="wamid.worker-test")
+
+
+def make_job():
+    return {
+        "outbound_id": str(uuid4()),
+        "lease_token": str(uuid4()),
+        "tenant_id": str(uuid4()),
+        "phone_number_id": "123456789",
+        "recipient_wa_id": "34600111222",
+        "send_mode": "service",
+        "text_body": "Hola",
+        "template_parameters": [],
+    }
+
+
+def test_worker_claims_sends_and_completes_one_job():
+    async def run():
+        job = make_job()
+        gateway = Gateway(job)
+        provider = Provider()
+        worker = WhatsAppOutboundWorker(gateway, Vault(), provider)
+        stats = await worker.run_batch()
+        assert stats.claimed == 1 and stats.sent == 1 and stats.failed == 0
+        assert provider.calls[0]["expected_tenant_id"] == job["tenant_id"]
+        names = [name for name, _ in gateway.calls]
+        assert names == [
+            "client_one_whatsapp_claim_outbound",
+            "client_one_whatsapp_complete_outbound",
+        ]
+    asyncio.run(run())
+
+
+def test_worker_does_not_retry_ambiguous_provider_failure():
+    from app.whatsapp_provider import WhatsAppProviderError
+
+    async def run():
+        job = make_job()
+        gateway = Gateway(job)
+        provider = Provider(WhatsAppProviderError(
+            "provider_outcome_unknown", retryable=False, ambiguous=True
+        ))
+        worker = WhatsAppOutboundWorker(gateway, Vault(), provider)
+        stats = await worker.run_batch()
+        assert stats.failed == 1 and stats.sent == 0
+        name, args = gateway.calls[-1]
+        assert name == "client_one_whatsapp_fail_outbound"
+        assert args["p_retryable"] is False
+        assert args["p_error_code"] == "provider_outcome_unknown"
+    asyncio.run(run())
+
+
+def test_worker_rejects_out_of_range_batch_limit():
+    async def run():
+        gateway = Gateway(None)
+        worker = WhatsAppOutboundWorker(gateway, Vault(), Provider())
+        try:
+            await worker.run_batch(26)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("invalid batch size accepted")
+        assert gateway.calls == []
+    asyncio.run(run())

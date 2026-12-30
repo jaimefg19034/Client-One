@@ -1,0 +1,25 @@
+# WhatsApp outbound worker
+
+The worker is a separate opt-in process, not part of FastAPI startup. It claims up to 25 jobs through the service-only database RPC, resolves a credential bound to the exact tenant and phone-number ID, sends via the Meta adapter, and completes/fails using the matching lease token.
+
+## Safety behavior
+
+- It cannot claim jobs unless Supabase server credentials and the AES-256-GCM vault key are configured.
+- The database claim RPC remains responsible for conversation state, active phone binding, 24-hour service window, template approval, consent and opt-out checks.
+- The provider adapter independently checks that the resolved credentials match the claimed tenant and phone.
+- A provider timeout, 5xx or malformed success response is ambiguous and non-retryable. Explicit HTTP 429 can be retried under the database backoff.
+- If Meta accepts a message but the completion RPC fails, the worker does not send it again. It leaves the lease for the database's ambiguous-expiry handling.
+- Logs contain only generic operational messages, not recipient numbers, message bodies, access tokens, ciphertext or provider response bodies.
+
+## Explicit activation
+
+The process is disabled unless `CLIENT_ONE_WHATSAPP_WORKER_ENABLED=true`. Required server-only configuration:
+
+- `SUPABASE_URL`
+- `SUPABASE_PUBLISHABLE_KEY`
+- `SUPABASE_SECRET_KEY`
+- `CLIENT_ONE_WHATSAPP_ENCRYPTION_KEY` (base64url 32-byte key)
+- `CLIENT_ONE_WHATSAPP_KEY_VERSION`
+- `WHATSAPP_GRAPH_API_VERSION` (explicitly pinned)
+
+No production secret or Meta credential is present in the repository. The worker has not been started and must not be enabled until Meta onboarding, a verified business number, encrypted token provisioning, delivery-status webhook reconciliation and operational monitoring are ready.

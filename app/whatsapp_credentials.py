@@ -25,6 +25,11 @@ from app.whatsapp_provider import WhatsAppProviderError, WhatsAppTenantCredentia
 class WhatsAppCredentialVaultError(RuntimeError):
     """Sanitized vault error. Never includes ciphertext, tokens or provider bodies."""
 
+    def __init__(self, code: str, *, retryable: bool = False):
+        super().__init__(code)
+        self.code = code
+        self.retryable = retryable
+
 
 class WhatsAppCredentialVault:
     def __init__(
@@ -136,7 +141,7 @@ class WhatsAppCredentialVault:
                 {"p_tenant_id": tenant, "p_phone_number_id": phone},
             )
         except Exception as exc:
-            raise WhatsAppCredentialVaultError("whatsapp_credential_lookup_failed") from exc
+            raise WhatsAppCredentialVaultError("whatsapp_credential_lookup_failed", retryable=True) from exc
         rows = result if isinstance(result, list) else ([result] if isinstance(result, dict) else [])
         if len(rows) != 1 or not isinstance(rows[0], dict):
             raise WhatsAppProviderError("tenant_credentials_unavailable", retryable=False)
