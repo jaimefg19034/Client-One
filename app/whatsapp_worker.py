@@ -178,6 +178,16 @@ class WhatsAppOutboundWorker:
                 await asyncio.sleep(poll_interval)
 
 
+def _configured_poll_interval() -> float:
+    raw_value = os.getenv("CLIENT_ONE_WHATSAPP_POLL_INTERVAL_SECONDS", "2").strip()
+    try:
+        return float(raw_value)
+    except ValueError as exc:
+        raise RuntimeError(
+            "CLIENT_ONE_WHATSAPP_POLL_INTERVAL_SECONDS must be numeric"
+        ) from exc
+
+
 async def _main() -> None:
     if os.getenv("CLIENT_ONE_WHATSAPP_WORKER_ENABLED", "").strip().lower() != "true":
         raise RuntimeError("WhatsApp worker is disabled; set CLIENT_ONE_WHATSAPP_WORKER_ENABLED=true explicitly")
@@ -192,16 +202,7 @@ async def _main() -> None:
     provider = WhatsAppMetaClient(api_version=api_version)
     worker = WhatsAppOutboundWorker(gateway, vault, provider)
     try:
-        raw_poll_interval = os.getenv(
-            "CLIENT_ONE_WHATSAPP_POLL_INTERVAL_SECONDS", "2"
-        ).strip()
-        try:
-            poll_interval = float(raw_poll_interval)
-        except ValueError as exc:
-            raise RuntimeError(
-                "CLIENT_ONE_WHATSAPP_POLL_INTERVAL_SECONDS must be numeric"
-            ) from exc
-        await worker.run_forever(poll_interval=poll_interval)
+        await worker.run_forever(poll_interval=_configured_poll_interval())
     finally:
         await provider.close()
         await gateway.close()
