@@ -125,3 +125,34 @@ def test_meta_client_rejects_credentials_for_another_tenant_before_network():
         assert called is False
         await http.aclose()
     asyncio.run(run())
+
+def test_meta_client_rejects_unexpected_or_unsafe_template_parameter_shapes():
+    async def run(parameters):
+        called = False
+        async def handler(request: httpx.Request) -> httpx.Response:
+            nonlocal called
+            called = True
+            return httpx.Response(200, json={"messages": [{"id": "wamid.should-not-send"}]})
+        http = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+        client = WhatsAppMetaClient(api_version="v23.0", client=http)
+        with pytest.raises(WhatsAppProviderError) as caught:
+            await client.send(
+                credentials=CREDENTIALS,
+                expected_tenant_id=CREDENTIALS.tenant_id,
+                expected_phone_number_id=CREDENTIALS.phone_number_id,
+                recipient_wa_id="34600111222",
+                send_mode="template",
+                template_name="appointment_reminder",
+                template_language="es_ES",
+                template_parameters=parameters,
+            )
+        assert caught.value.code == "invalid_template_payload"
+        assert called is False
+        await http.aclose()
+
+    asyncio.run(run([{"type": "text", "text": "mañana", "unexpected": "field"}]))
+    asyncio.run(run([{"type": "image", "image": {"link": "https://example.com/a.png"}}]))
+    asyncio.run(run([{"type": "text", "text": " " }]))
+    asyncio.run(run([{"type": "text", "text": "x" * 4097}]))
+    asyncio.run(run([{"type": "text", "text": "bad\\x00value"}]))
+
