@@ -155,4 +155,6 @@ def test_meta_client_rejects_unexpected_or_unsafe_template_parameter_shapes():
     asyncio.run(run([{"type": "text", "text": " " }]))
     asyncio.run(run([{"type": "text", "text": "x" * 4097}]))
     asyncio.run(run([{"type": "text", "text": "bad\x00value"}]))
+    asyncio.run(run([{"type": "text", "text": "bad\x7fvalue"}]))
+    asyncio.run(run([{"type": "text", "text": "bad\nvalue"}]))
 
