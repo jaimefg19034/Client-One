@@ -158,7 +158,7 @@ def test_whatsapp_credential_payload_redacts_secret_in_repr():
     assert token not in repr(payload)
 
 
-@pytest.mark.parametrize("token", ["short", "x" * 8193, "bad\\n" + "x" * 60])
+@pytest.mark.parametrize("token", ["short", "x" * 8193, "bad" + chr(10) + "x" * 60])
 def test_whatsapp_credential_payload_rejects_invalid_tokens(token):
     with pytest.raises(ValidationError):
         WhatsAppCredentialProvision(access_token=token)
