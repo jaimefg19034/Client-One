@@ -430,6 +430,59 @@ class WhatsAppOutboundCreate(BaseModel):
         return self
 
 
+class WhatsAppConsentCreate(BaseModel):
+    """Auditable consent evidence; tenant scope is resolved from the active phone binding."""
+    model_config = ConfigDict(extra="forbid")
+
+    phone_number_id: str = Field(min_length=1, max_length=32)
+    customer_wa_id: str = Field(min_length=6, max_length=20)
+    purpose: Literal["utility", "marketing"]
+    decision: Literal["opt_in", "opt_out"]
+    source: Literal["whatsapp_inbound", "web_form", "paper_form", "verbal", "imported", "other"]
+    evidence_ref: str = Field(min_length=1, max_length=256)
+    idempotency_key: str = Field(min_length=8, max_length=160)
+    occurred_at: datetime
+
+    @field_validator("phone_number_id")
+    @classmethod
+    def validate_consent_phone_id(cls, value: str) -> str:
+        value = value.strip()
+        if not re.fullmatch(r"[0-9]{1,32}", value):
+            raise ValueError("invalid phone_number_id")
+        return value
+
+    @field_validator("customer_wa_id")
+    @classmethod
+    def validate_consent_recipient(cls, value: str) -> str:
+        value = value.strip()
+        if not re.fullmatch(r"[0-9]{6,20}", value):
+            raise ValueError("invalid customer_wa_id")
+        return value
+
+    @field_validator("evidence_ref")
+    @classmethod
+    def validate_consent_evidence(cls, value: str) -> str:
+        value = value.strip()
+        if not value or any(ord(char) < 32 or ord(char) == 127 for char in value):
+            raise ValueError("evidence_ref must be non-empty text without control characters")
+        return value
+
+    @field_validator("idempotency_key")
+    @classmethod
+    def validate_consent_idempotency(cls, value: str) -> str:
+        value = value.strip()
+        if not re.fullmatch(r"[A-Za-z0-9._:-]{8,160}", value):
+            raise ValueError("invalid idempotency key")
+        return value
+
+    @field_validator("occurred_at")
+    @classmethod
+    def require_consent_timezone(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("occurred_at must include a timezone")
+        return value
+
+
 class AgentBuilderCallReport(BaseModel):
     """Authenticated end-of-call payload sent by LiveKit Agent Builder."""
     model_config = ConfigDict(extra="forbid")
@@ -2415,6 +2468,98 @@ async def supabase_list_whatsapp_outbound(
     except SupabaseAuthError as exc:
         raise _supabase_error(exc) from exc
     return {"organization": access["membership"], "items": items, "count": len(items)}
+
+
+@app.get("/api/v2/organizations/{tenant_id}/whatsapp/consents", tags=["whatsapp"])
+async def supabase_list_whatsapp_consents(
+    tenant_id: str,
+    request: Request,
+    phone_number_id: str | None = Query(default=None, min_length=1, max_length=32),
+    customer_wa_id: str | None = Query(default=None, min_length=6, max_length=20),
+    purpose: Literal["utility", "marketing"] | None = Query(default=None),
+    limit: int = Query(default=100, ge=1, le=200),
+    access: dict[str, Any] = Depends(supabase_tenant_access),
+) -> dict[str, Any]:
+    """Return tenant-scoped latest consent decisions; RLS is still authoritative."""
+    params: dict[str, str] = {
+        "select": "tenant_id,phone_number_id,customer_wa_id,purpose,decision,source,evidence_ref,occurred_at,recorded_at,consent_event_id",
+        "tenant_id": "eq." + tenant_id,
+        "order": "occurred_at.desc,recorded_at.desc",
+        "limit": str(limit),
+    }
+    if phone_number_id is not None:
+        if not re.fullmatch(r"[0-9]{1,32}", phone_number_id):
+            raise HTTPException(status_code=422, detail="invalid phone_number_id")
+        params["phone_number_id"] = "eq." + phone_number_id
+    if customer_wa_id is not None:
+        if not re.fullmatch(r"[0-9]{6,20}", customer_wa_id):
+            raise HTTPException(status_code=422, detail="invalid customer_wa_id")
+        params["customer_wa_id"] = "eq." + customer_wa_id
+    if purpose is not None:
+        params["purpose"] = "eq." + purpose
+    try:
+        items = await _supabase_gateway(request).rest_select(
+            access["token"], "whatsapp_effective_consents", params
+        )
+    except SupabaseAuthError as exc:
+        raise _supabase_error(exc) from exc
+    return {"organization": access["membership"], "items": items, "count": len(items)}
+
+
+@app.post("/api/v2/organizations/{tenant_id}/whatsapp/consents", tags=["whatsapp"])
+async def supabase_record_whatsapp_consent(
+    tenant_id: str,
+    payload: WhatsAppConsentCreate,
+    request: Request,
+    access: dict[str, Any] = Depends(supabase_tenant_access),
+) -> dict[str, Any]:
+    """Append explicit consent evidence only after verifying the tenant's active number binding."""
+    if access["membership"]["role"] not in {"owner", "admin", "operator"}:
+        raise HTTPException(status_code=403, detail="insufficient permissions")
+    if payload.source == "imported" and access["membership"]["role"] not in {"owner", "admin"}:
+        raise HTTPException(status_code=403, detail="only an owner or admin can import consent evidence")
+    await _auth_rate_limit(
+        request,
+        f"whatsapp-consent:{tenant_id}:{access['user']['id']}",
+        limit=60, window=3600, block=600,
+    )
+    gateway = _supabase_gateway(request)
+    try:
+        bindings = await gateway.rest_select(
+            access["token"], "whatsapp_phone_bindings",
+            {
+                "select": "phone_number_id,status",
+                "tenant_id": "eq." + tenant_id,
+                "phone_number_id": "eq." + payload.phone_number_id,
+                "status": "eq.active",
+                "limit": "1",
+            },
+        )
+    except SupabaseAuthError as exc:
+        raise _supabase_error(exc) from exc
+    if not bindings:
+        raise HTTPException(status_code=404, detail="active WhatsApp phone binding not found")
+    if not gateway.service_rpc_ready:
+        raise HTTPException(status_code=503, detail="WhatsApp consent storage is not configured")
+    try:
+        result = await gateway.service_rpc("client_one_whatsapp_record_consent", {
+            "p_phone_number_id": payload.phone_number_id,
+            "p_customer_wa_id": payload.customer_wa_id,
+            "p_purpose": payload.purpose,
+            "p_decision": payload.decision,
+            "p_source": payload.source,
+            "p_evidence_ref": payload.evidence_ref,
+            "p_idempotency_key": payload.idempotency_key,
+            "p_occurred_at": payload.occurred_at.isoformat(),
+        })
+    except SupabaseAuthError as exc:
+        raise _supabase_error(exc) from exc
+    if isinstance(result, list) and len(result) == 1:
+        result = result[0]
+    if not isinstance(result, dict) or not isinstance(result.get("consent_event_id"), str) or not isinstance(result.get("duplicate"), bool):
+        logger.error("WhatsApp consent RPC returned an invalid result")
+        raise HTTPException(status_code=502, detail="WhatsApp consent storage returned an invalid result")
+    return {"organization": access["membership"], **result}
 
 
 @app.get("/api/v2/organizations/{tenant_id}/calls", tags=["supabase-business"])

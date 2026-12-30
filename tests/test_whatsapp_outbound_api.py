@@ -98,3 +98,51 @@ def test_service_text_allows_newlines_but_rejects_other_control_characters():
             mode="service", text_body="Hola\x01",
             idempotency_key="reply:12345678",
         )
+
+
+from datetime import datetime, timezone
+
+from app.main import WhatsAppConsentCreate
+
+
+def valid_consent_payload(**overrides):
+    values = {
+        "phone_number_id": "123456789",
+        "customer_wa_id": "34600111222",
+        "purpose": "utility",
+        "decision": "opt_in",
+        "source": "web_form",
+        "evidence_ref": "form-submission:abc123",
+        "idempotency_key": "consent:abc12345",
+        "occurred_at": datetime(2026, 12, 30, 9, 0, tzinfo=timezone.utc),
+    }
+    values.update(overrides)
+    return values
+
+
+def test_consent_payload_accepts_explicit_timezone_aware_evidence():
+    payload = WhatsAppConsentCreate(**valid_consent_payload())
+    assert payload.decision == "opt_in"
+    assert payload.purpose == "utility"
+    assert payload.occurred_at.tzinfo is not None
+
+
+@pytest.mark.parametrize("field,value", [
+    ("phone_number_id", "not-a-number"),
+    ("customer_wa_id", "123"),
+    ("evidence_ref", "  "),
+    ("idempotency_key", "short"),
+])
+def test_consent_payload_rejects_invalid_identifiers_and_evidence(field, value):
+    with pytest.raises(ValidationError):
+        WhatsAppConsentCreate(**valid_consent_payload(**{field: value}))
+
+
+def test_consent_payload_rejects_naive_timestamps():
+    with pytest.raises(ValidationError):
+        WhatsAppConsentCreate(**valid_consent_payload(occurred_at=datetime(2026, 12, 30, 9, 0)))
+
+
+def test_consent_payload_rejects_unexpected_fields():
+    with pytest.raises(ValidationError):
+        WhatsAppConsentCreate(**valid_consent_payload(tenant_id="another-tenant"))
