@@ -11,7 +11,7 @@ The worker is a separate opt-in process, not part of FastAPI startup. It claims 
 - The provider adapter independently checks that the resolved credentials match the claimed tenant and phone.
 - A provider timeout, 5xx or malformed success response is ambiguous and non-retryable. Explicit HTTP 429 can be retried under the database backoff.
 - If Meta accepts a message but the completion RPC fails, the worker does not send it again. It leaves the lease for the database's ambiguous-expiry handling.
-- Logs contain only generic operational messages, not recipient numbers, message bodies, access tokens, ciphertext or provider response bodies.
+- Logs contain only generic operational messages, not recipient numbers, message bodies, access tokens, ciphertext, exception payloads or provider response bodies. Transient batch-level infrastructure failures are retried after the configured polling delay; process cancellation is allowed to propagate for clean shutdown.
 
 ## Explicit activation
 
@@ -23,5 +23,6 @@ The process is disabled unless `CLIENT_ONE_WHATSAPP_WORKER_ENABLED=true`. Requir
 - `CLIENT_ONE_WHATSAPP_ENCRYPTION_KEY` (base64url 32-byte key)
 - `CLIENT_ONE_WHATSAPP_KEY_VERSION`
 - `WHATSAPP_GRAPH_API_VERSION` (explicitly pinned)
+- `CLIENT_ONE_WHATSAPP_POLL_INTERVAL_SECONDS` (optional; defaults to `2`, accepted range `0.1`–`300`)
 
 No production secret or Meta credential is present in the repository. The worker has not been started and must not be enabled until Meta onboarding, a verified business number, encrypted token provisioning, delivery-status webhook reconciliation and operational monitoring are ready.
