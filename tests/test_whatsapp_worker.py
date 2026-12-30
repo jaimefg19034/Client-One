@@ -4,7 +4,7 @@ import asyncio
 from types import SimpleNamespace
 from uuid import uuid4
 
-from app.whatsapp_worker import WhatsAppOutboundWorker
+from app.whatsapp_worker import WhatsAppOutboundWorker, _configured_poll_interval
 
 
 class Gateway:
@@ -122,3 +122,20 @@ def test_worker_counts_malformed_claimed_jobs_as_failures_for_backoff():
         assert stats.failed == 1
         assert stats.sent == 0
     asyncio.run(run())
+
+
+
+def test_worker_poll_interval_configuration(monkeypatch):
+    monkeypatch.delenv("CLIENT_ONE_WHATSAPP_POLL_INTERVAL_SECONDS", raising=False)
+    assert _configured_poll_interval() == 2
+
+    monkeypatch.setenv("CLIENT_ONE_WHATSAPP_POLL_INTERVAL_SECONDS", "1.5")
+    assert _configured_poll_interval() == 1.5
+
+    monkeypatch.setenv("CLIENT_ONE_WHATSAPP_POLL_INTERVAL_SECONDS", "fast")
+    try:
+        _configured_poll_interval()
+    except RuntimeError as exc:
+        assert "must be numeric" in str(exc)
+    else:
+        raise AssertionError("invalid poll interval accepted")
