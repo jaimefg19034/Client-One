@@ -1,0 +1,49 @@
+services:
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: client-one-api:local
+    init: true
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      APP_ENV: production
+      PORT: "8000"
+      DATABASE_PATH: /var/lib/client-one/client_one.sqlite3
+    ports:
+      - "${CLIENT_ONE_HOST_PORT:-8000}:8000"
+    volumes:
+      - client-one-data:/var/lib/client-one
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=4)"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    stop_grace_period: 30s
+
+  supabase-outbox-worker:
+    image: client-one-api:local
+    profiles:
+      - workers
+    init: true
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      APP_ENV: production
+      DATABASE_PATH: /var/lib/client-one/client_one.sqlite3
+    command: ["python", "-m", "app.supabase_automation_worker"]
+    volumes:
+      - client-one-data:/var/lib/client-one
+    stop_grace_period: 30s
+
+volumes:
+  client-one-data:
+    name: client-one-data
