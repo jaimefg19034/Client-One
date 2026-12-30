@@ -65,6 +65,14 @@ def test_vault_rejects_cross_tenant_ciphertext_replay():
         vault = WhatsAppCredentialVault(gateway, keys={1: KEY}, active_key_version=1)
         await vault.store(TENANT, PHONE, TOKEN)
         gateway.row["tenant_id"] = str(uuid4())
+        original_rpc = gateway.service_rpc
+
+        async def replay_row(name, args):
+            if name == "client_one_whatsapp_get_tenant_credential":
+                return [gateway.row]
+            return await original_rpc(name, args)
+
+        gateway.service_rpc = replay_row
         with pytest.raises(WhatsAppCredentialVaultError):
             await vault.resolve(TENANT, PHONE)
     asyncio.run(run())
