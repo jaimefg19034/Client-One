@@ -146,3 +146,24 @@ def test_consent_payload_rejects_naive_timestamps():
 def test_consent_payload_rejects_unexpected_fields():
     with pytest.raises(ValidationError):
         WhatsAppConsentCreate(**valid_consent_payload(tenant_id="another-tenant"))
+
+
+from app.main import WhatsAppCredentialProvision
+
+
+def test_whatsapp_credential_payload_redacts_secret_in_repr():
+    token = "A" * 64
+    payload = WhatsAppCredentialProvision(access_token=token)
+    assert payload.access_token.get_secret_value() == token
+    assert token not in repr(payload)
+
+
+@pytest.mark.parametrize("token", ["short", "x" * 8193, "bad\\n" + "x" * 60])
+def test_whatsapp_credential_payload_rejects_invalid_tokens(token):
+    with pytest.raises(ValidationError):
+        WhatsAppCredentialProvision(access_token=token)
+
+
+def test_whatsapp_credential_payload_rejects_extra_fields():
+    with pytest.raises(ValidationError):
+        WhatsAppCredentialProvision(access_token="A" * 64, tenant_id="other-tenant")

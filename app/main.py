@@ -20,7 +20,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, PlainTextResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator, model_validator
 
 from app.storage import (AuthenticationError, ClientOneStore, ConflictError, NotFoundError, validate_opening_hours)
 from app.livekit_sessions import LiveKitNotConfigured, start_livekit_session, start_supabase_livekit_session
@@ -31,6 +31,7 @@ from app.service_catalog import ServiceCatalogStore
 from app.resource_catalog import ResourceCatalogStore
 from app.supabase_gateway import SupabaseAuthError, SupabaseGateway, SupabaseNotConfigured, SupabaseSettings, valid_email
 from app.whatsapp_security import (WhatsAppWebhookError, parse_meta_whatsapp_payload, verify_meta_webhook_challenge, verify_meta_webhook_signature)
+from app.whatsapp_credentials import WhatsAppCredentialVault, WhatsAppCredentialVaultError
 
 bearer_scheme = HTTPBearer(auto_error=False)
 logger = logging.getLogger("client_one.api")
@@ -428,6 +429,25 @@ class WhatsAppOutboundCreate(BaseModel):
         elif self.text_body is not None or self.template_name is None or self.template_language is None or self.purpose is None:
             raise ValueError("template messages require an approved template, language and purpose")
         return self
+
+
+
+class WhatsAppCredentialProvision(BaseModel):
+    """Write-only Meta credential payload. SecretStr redacts accidental model reprs."""
+    model_config = ConfigDict(extra="forbid")
+
+    access_token: SecretStr
+
+    @field_validator("access_token")
+    @classmethod
+    def validate_meta_access_token(cls, value: SecretStr) -> SecretStr:
+        token = value.get_secret_value()
+        if (
+            len(token) < 40 or len(token) > 8192
+            or any(ord(char) < 33 or ord(char) > 126 for char in token)
+        ):
+            raise ValueError("invalid WhatsApp access token")
+        return value
 
 
 class WhatsAppConsentCreate(BaseModel):
@@ -2560,6 +2580,82 @@ async def supabase_record_whatsapp_consent(
         logger.error("WhatsApp consent RPC returned an invalid result")
         raise HTTPException(status_code=502, detail="WhatsApp consent storage returned an invalid result")
     return {"organization": access["membership"], **result}
+
+
+
+@app.put("/api/v2/organizations/{tenant_id}/whatsapp/credentials/{phone_number_id}", tags=["whatsapp"])
+async def supabase_store_whatsapp_credential(
+    tenant_id: str,
+    phone_number_id: str,
+    payload: WhatsAppCredentialProvision,
+    request: Request,
+    access: dict[str, Any] = Depends(supabase_tenant_access),
+) -> dict[str, str]:
+    """Encrypt and store a tenant's Meta token; never return or log the plaintext."""
+    if access["membership"]["role"] not in {"owner", "admin"}:
+        raise HTTPException(status_code=403, detail="insufficient permissions")
+    if not re.fullmatch(r"[0-9]{1,32}", phone_number_id):
+        raise HTTPException(status_code=422, detail="invalid phone_number_id")
+    await _auth_rate_limit(
+        request, f"whatsapp-credential-write:{tenant_id}:{access['user']['id']}",
+        limit=10, window=3600, block=900,
+    )
+    gateway = _supabase_gateway(request)
+    try:
+        bindings = await gateway.rest_select(
+            access["token"], "whatsapp_phone_bindings",
+            {
+                "select": "phone_number_id,status",
+                "tenant_id": "eq." + tenant_id,
+                "phone_number_id": "eq." + phone_number_id,
+                "status": "eq.active",
+                "limit": "1",
+            },
+        )
+    except SupabaseAuthError as exc:
+        raise _supabase_error(exc) from exc
+    if not bindings:
+        raise HTTPException(status_code=404, detail="active WhatsApp phone binding not found")
+    if not gateway.service_rpc_ready:
+        raise HTTPException(status_code=503, detail="WhatsApp credential storage is not configured")
+    try:
+        vault = WhatsAppCredentialVault.from_env(gateway)
+        await vault.store(tenant_id, phone_number_id, payload.access_token.get_secret_value())
+    except WhatsAppCredentialVaultError as exc:
+        logger.warning("WhatsApp credential provisioning failed (%s)", exc.code)
+        raise HTTPException(status_code=503, detail="WhatsApp credential storage is unavailable") from exc
+    return {"status": "stored", "phone_number_id": phone_number_id}
+
+
+@app.delete("/api/v2/organizations/{tenant_id}/whatsapp/credentials/{phone_number_id}", tags=["whatsapp"])
+async def supabase_delete_whatsapp_credential(
+    tenant_id: str,
+    phone_number_id: str,
+    request: Request,
+    access: dict[str, Any] = Depends(supabase_tenant_access),
+) -> dict[str, str]:
+    """Revoke the encrypted credential for one tenant-bound Meta number."""
+    if access["membership"]["role"] not in {"owner", "admin"}:
+        raise HTTPException(status_code=403, detail="insufficient permissions")
+    if not re.fullmatch(r"[0-9]{1,32}", phone_number_id):
+        raise HTTPException(status_code=422, detail="invalid phone_number_id")
+    await _auth_rate_limit(
+        request, f"whatsapp-credential-delete:{tenant_id}:{access['user']['id']}",
+        limit=10, window=3600, block=900,
+    )
+    gateway = _supabase_gateway(request)
+    if not gateway.service_rpc_ready:
+        raise HTTPException(status_code=503, detail="WhatsApp credential storage is not configured")
+    try:
+        deleted = await gateway.service_rpc(
+            "client_one_whatsapp_delete_tenant_credential",
+            {"p_tenant_id": tenant_id, "p_phone_number_id": phone_number_id},
+        )
+    except SupabaseAuthError as exc:
+        raise _supabase_error(exc) from exc
+    if not isinstance(deleted, bool):
+        raise HTTPException(status_code=502, detail="WhatsApp credential storage returned an invalid result")
+    return {"status": "deleted" if deleted else "not_found", "phone_number_id": phone_number_id}
 
 
 @app.get("/api/v2/organizations/{tenant_id}/calls", tags=["supabase-business"])
