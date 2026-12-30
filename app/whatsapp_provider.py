@@ -105,7 +105,7 @@ class WhatsAppMetaClient:
                     or not item["text"].strip()
                     or len(item["text"]) > 4096
                     or any(
-                        ord(char) < 32 and char not in "\\n\\r\\t"
+                        ord(char) < 32 or ord(char) == 127
                         for char in item["text"]
                     )
                     for item in parameters
