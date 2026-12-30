@@ -1,1 +1,0 @@
-revoke execute on function private.enqueue_automation_event(uuid,text,jsonb,text) from public,anon,authenticated;
