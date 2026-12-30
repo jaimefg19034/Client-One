@@ -38,7 +38,7 @@ class WhatsAppMetaClient:
     """Send only already-authorized queue payloads through a tenant-specific token."""
 
     def __init__(self, *, api_version: str, client: httpx.AsyncClient | None = None):
-        if not re.fullmatch(r"v[0-9]{1,2}\\.[0-9]{1,2}", api_version):
+        if not re.fullmatch(r"v[0-9]{1,2}[.][0-9]{1,2}", api_version):
             raise ValueError("a pinned WhatsApp Graph API version is required")
         self.api_version = api_version
         self._client = client or httpx.AsyncClient(
