@@ -171,7 +171,7 @@ class WhatsAppOutboundWorker:
                 raise
             except Exception:
                 # Exception text can contain URLs or provider response fragments.
-                logger.exception("WhatsApp worker batch failed; retrying after backoff")
+                logger.error("WhatsApp worker batch failed; retrying after backoff")
                 await asyncio.sleep(poll_interval)
                 continue
             if stats.claimed == 0 or stats.failed or stats.completion_pending:
