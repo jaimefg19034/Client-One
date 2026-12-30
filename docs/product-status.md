@@ -1,6 +1,6 @@
 # Estado de producto y criterios de salida
 
-Última revisión: 29 de diciembre de 2026.
+Última revisión: 30 de diciembre de 2026.
 
 Este documento separa lo que existe en el repositorio de lo que ya está operativo para un cliente real. Un endpoint implementado no equivale a un servicio desplegado, y una configuración documentada no equivale a una integración verificada.
 

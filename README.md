@@ -73,11 +73,10 @@ El backend FastAPI mantiene los datos multiempresa, permisos por rol, catálogo 
 - `docs/no-cost-development.md`
 - `docs/cancellation-and-billing.md`
 - `docs/supabase.md`
-- WhatsApp inbox API and storage: `docs/whatsapp-integration.md`; Supabase storage and service-only RPCs are applied and verified, but Meta is not connected and outbound sending is not implemented.
+- WhatsApp inbox, outbound queue and consent ledger: `docs/whatsapp-integration.md`, `docs/whatsapp-outbound-queue.md` and `docs/whatsapp-consent-ledger.md`. Supabase storage and service-only RPCs are applied; tenant-scoped consent read/write API is implemented. Meta is not connected and outbound sending is not implemented.
 - Supabase security: RLS is enabled on all private operational tables; shared PostgreSQL auth rate limiting and its readiness probe are installed but await backend secret/flag configuration.
 - `docs/product-status.md` — matriz real de capacidades, bloqueos de producción y criterios de piloto/lanzamiento.
-- `docs/whatsapp-integration.md`, `docs/whatsapp-webhook-security.md`, `docs/whatsapp-outbound-policy.md
-- [WhatsApp outbound queue and worker contract](docs/whatsapp-outbound-queue.md)` y `docs/whatsapp-consent-ledger.md` — arquitectura del canal, seguridad del webhook, política saliente y resolución fail-closed del historial de consentimiento.
+- `docs/whatsapp-integration.md`, `docs/whatsapp-webhook-security.md`, `docs/whatsapp-outbound-policy.md`, `docs/whatsapp-outbound-queue.md` y `docs/whatsapp-consent-ledger.md` — arquitectura del canal, seguridad del webhook, cola de salida y consentimiento auditable.
 
 ## Estado funcional actual
 
