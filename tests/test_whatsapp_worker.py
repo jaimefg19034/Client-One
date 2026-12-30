@@ -99,3 +99,26 @@ def test_worker_rejects_out_of_range_batch_limit():
             raise AssertionError("invalid batch size accepted")
         assert gateway.calls == []
     asyncio.run(run())
+
+def test_worker_rejects_invalid_poll_interval_before_starting():
+    async def run():
+        worker = WhatsAppOutboundWorker(Gateway(None), Vault(), Provider())
+        try:
+            await worker.run_forever(0)
+        except ValueError as exc:
+            assert "poll interval" in str(exc)
+        else:
+            raise AssertionError("invalid poll interval accepted")
+        assert worker.gateway.calls == []
+    asyncio.run(run())
+
+
+def test_worker_counts_malformed_claimed_jobs_as_failures_for_backoff():
+    async def run():
+        gateway = Gateway({"outbound_id": "not-a-uuid"})
+        worker = WhatsAppOutboundWorker(gateway, Vault(), Provider())
+        stats = await worker.run_batch()
+        assert stats.claimed == 1
+        assert stats.failed == 1
+        assert stats.sent == 0
+    asyncio.run(run())
