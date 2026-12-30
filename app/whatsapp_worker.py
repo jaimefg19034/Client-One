@@ -130,7 +130,7 @@ class WhatsAppOutboundWorker:
             # untouched. The database will mark it ambiguous at lease expiry and
             # will not automatically send it again.
             try:
-                await self.gateway.service_rpc(
+                completion = await self.gateway.service_rpc(
                     "client_one_whatsapp_complete_outbound",
                     {
                         "p_outbound_id": outbound_id,
@@ -139,6 +139,10 @@ class WhatsAppOutboundWorker:
                         "p_provider_timestamp": int(time.time()),
                     },
                 )
+                if not isinstance(completion, dict) or completion.get("status") != "sent":
+                    completion_pending += 1
+                    logger.error("WhatsApp provider accepted a message but completion was not confirmed")
+                    continue
                 sent += 1
             except Exception:
                 completion_pending += 1
