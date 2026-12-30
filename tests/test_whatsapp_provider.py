@@ -89,3 +89,20 @@ def test_meta_client_requires_pinned_api_version_and_valid_credentials():
     with pytest.raises(WhatsAppProviderError):
         client._validate_credentials(WhatsAppTenantCredentials(
             tenant_id="tenant-a", phone_number_id="not-numeric", access_token="x" * 64))
+
+
+def test_meta_429_is_retryable_but_5xx_is_ambiguous():
+    async def run(status_code):
+        async def handler(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(status_code, json={"error": {"message": "provider detail"}})
+        http = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+        client = WhatsAppMetaClient(api_version="v23.0", client=http)
+        with pytest.raises(WhatsAppProviderError) as caught:
+            await client.send(credentials=CREDENTIALS, recipient_wa_id="34600111222",
+                              send_mode="service", text_body="Hola")
+        await http.aclose()
+        return caught.value
+    rate_limited = asyncio.run(run(429))
+    assert rate_limited.retryable is True and rate_limited.ambiguous is False
+    server_error = asyncio.run(run(500))
+    assert server_error.retryable is False and server_error.ambiguous is True

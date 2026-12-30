@@ -121,8 +121,13 @@ class WhatsAppMetaClient:
                 "provider_transport_error", retryable=False, ambiguous=True
             ) from exc
 
-        if response.status_code == 429 or response.status_code >= 500:
-            raise WhatsAppProviderError("provider_temporarily_unavailable", retryable=True)
+        if response.status_code == 429:
+            raise WhatsAppProviderError("provider_rate_limited", retryable=True)
+        if response.status_code >= 500:
+            # A server error can be returned after the provider has accepted work.
+            raise WhatsAppProviderError(
+                "provider_outcome_unknown", retryable=False, ambiguous=True
+            )
         if response.status_code < 200 or response.status_code >= 300:
             raise WhatsAppProviderError("provider_rejected_message", retryable=False)
         try:
