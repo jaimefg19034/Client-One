@@ -60,10 +60,26 @@ class WhatsAppCredentialVault:
             version = int(version_text)
             padded = encoded + "=" * (-len(encoded) % 4)
             key = base64.urlsafe_b64decode(padded.encode("ascii"))
+            keys: dict[int, bytes] = {version: key}
+            # Keep previous key versions available during gradual re-encryption.
+            # Format: "1:base64url;2:base64url". The active key above wins only
+            # when no duplicate version is supplied; duplicates fail closed.
+            previous = os.getenv("CLIENT_ONE_WHATSAPP_PREVIOUS_ENCRYPTION_KEYS", "")
+            for item in previous.split(";"):
+                if not item:
+                    continue
+                key_version_text, separator, key_encoded = item.partition(":")
+                if not separator or not key_version_text or not key_encoded:
+                    raise ValueError("invalid previous key entry")
+                old_version = int(key_version_text)
+                if old_version in keys:
+                    raise ValueError("duplicate WhatsApp key version")
+                old_padded = key_encoded + "=" * (-len(key_encoded) % 4)
+                keys[old_version] = base64.urlsafe_b64decode(old_padded.encode("ascii"))
         except (ValueError, UnicodeEncodeError) as exc:
             raise WhatsAppCredentialVaultError("whatsapp_credential_encryption_invalid") from exc
         try:
-            return cls(gateway, keys={version: key}, active_key_version=version)
+            return cls(gateway, keys=keys, active_key_version=version)
         except ValueError as exc:
             raise WhatsAppCredentialVaultError("whatsapp_credential_encryption_invalid") from exc
 
