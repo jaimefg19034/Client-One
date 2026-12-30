@@ -10,6 +10,7 @@ import hashlib
 import hmac
 import json
 import re
+import time
 from dataclasses import dataclass
 
 
@@ -106,6 +107,9 @@ def _timestamp(value: object) -> int:
     parsed = int(value)
     if parsed <= 0:
         raise WhatsAppWebhookError("invalid provider event timestamp")
+    # Future inbound timestamps would incorrectly extend the 24-hour service window.
+    if parsed > int(time.time()) + 300:
+        raise WhatsAppWebhookError("future provider event timestamp")
     return parsed
 
 
