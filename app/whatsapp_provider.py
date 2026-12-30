@@ -93,8 +93,24 @@ class WhatsAppMetaClient:
                 or not re.fullmatch(r"[a-z]{2,3}(_[A-Z]{2})?", template_language)
             ):
                 raise WhatsAppProviderError("invalid_template_payload", retryable=False)
-            parameters = template_parameters or []
-            if not isinstance(parameters, list) or len(parameters) > 50:
+            parameters = [] if template_parameters is None else template_parameters
+            if (
+                not isinstance(parameters, list)
+                or len(parameters) > 50
+                or any(
+                    not isinstance(item, dict)
+                    or set(item) != {"type", "text"}
+                    or item.get("type") != "text"
+                    or not isinstance(item.get("text"), str)
+                    or not item["text"].strip()
+                    or len(item["text"]) > 4096
+                    or any(
+                        ord(char) < 32 and char not in "\\n\\r\\t"
+                        for char in item["text"]
+                    )
+                    for item in parameters
+                )
+            ):
                 raise WhatsAppProviderError("invalid_template_payload", retryable=False)
             template: dict[str, Any] = {
                 "name": template_name, "language": {"code": template_language},
