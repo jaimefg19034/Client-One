@@ -17,3 +17,7 @@ Authenticated additional data binds every ciphertext to the canonical tenant UUI
 ## Not enabled
 
 No credentials have been inserted, no encryption key has been configured, and the vault is not exposed as a public API or connected to a worker. There is still no Meta app onboarding, verified business number or live message sending. This is intentionally a storage/resolution primitive, not a way to activate sending from the dashboard.
+
+## Rotación de claves sin perder credenciales
+
+Configura `CLIENT_ONE_WHATSAPP_ENCRYPTION_KEY` y `CLIENT_ONE_WHATSAPP_KEY_VERSION` con la nueva clave y versión activa. Mantén temporalmente las claves anteriores en `CLIENT_ONE_WHATSAPP_PREVIOUS_ENCRYPTION_KEYS`, con formato `1:BASE64URL;2:BASE64URL`. El vault puede descifrar sobres antiguos y `rotate()` vuelve a cifrarlos con la clave activa. No retires una clave anterior hasta haber re-cifrado todos los registros que dependan de ella y verificado que ya no quedan filas con esa versión. Guarda las claves en el gestor de secretos del despliegue; nunca en Git ni en la base de datos.
