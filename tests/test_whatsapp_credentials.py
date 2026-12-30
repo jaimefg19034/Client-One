@@ -126,3 +126,40 @@ def test_vault_reencrypts_using_active_key_version():
         assert gateway.row["key_version"] == 2
         assert (await rotated.resolve(TENANT, PHONE)).access_token == TOKEN
     asyncio.run(run())
+
+def test_vault_from_env_loads_previous_keys_and_reencrypts(monkeypatch):
+    async def run():
+        gateway = FakeGateway()
+        original = WhatsAppCredentialVault(gateway, keys={1: KEY}, active_key_version=1)
+        await original.store(TENANT, PHONE, TOKEN)
+        new_key = b"Z" * 32
+        monkeypatch.setenv(
+            "CLIENT_ONE_WHATSAPP_ENCRYPTION_KEY",
+            base64.urlsafe_b64encode(new_key).decode().rstrip("="),
+        )
+        monkeypatch.setenv("CLIENT_ONE_WHATSAPP_KEY_VERSION", "2")
+        monkeypatch.setenv(
+            "CLIENT_ONE_WHATSAPP_PREVIOUS_ENCRYPTION_KEYS",
+            "1:" + base64.urlsafe_b64encode(KEY).decode().rstrip("="),
+        )
+        rotated = WhatsAppCredentialVault.from_env(gateway)
+        assert (await rotated.resolve(TENANT, PHONE)).access_token == TOKEN
+        await rotated.rotate(TENANT, PHONE)
+        assert gateway.row["key_version"] == 2
+        assert (await rotated.resolve(TENANT, PHONE)).access_token == TOKEN
+    asyncio.run(run())
+
+
+def test_vault_from_env_rejects_duplicate_previous_key_version(monkeypatch):
+    monkeypatch.setenv(
+        "CLIENT_ONE_WHATSAPP_ENCRYPTION_KEY",
+        base64.urlsafe_b64encode(KEY).decode().rstrip("="),
+    )
+    monkeypatch.setenv("CLIENT_ONE_WHATSAPP_KEY_VERSION", "1")
+    monkeypatch.setenv(
+        "CLIENT_ONE_WHATSAPP_PREVIOUS_ENCRYPTION_KEYS",
+        "1:" + base64.urlsafe_b64encode(KEY).decode().rstrip("="),
+    )
+    with pytest.raises(WhatsAppCredentialVaultError):
+        WhatsAppCredentialVault.from_env(FakeGateway())
+
