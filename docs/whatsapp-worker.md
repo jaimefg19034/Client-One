@@ -26,3 +26,6 @@ The process is disabled unless `CLIENT_ONE_WHATSAPP_WORKER_ENABLED=true`. Requir
 - `CLIENT_ONE_WHATSAPP_POLL_INTERVAL_SECONDS` (optional; defaults to `2`, accepted range `0.1`–`300`)
 
 No production secret or Meta credential is present in the repository. The worker has not been started and must not be enabled until Meta onboarding, a verified business number, encrypted token provisioning, delivery-status webhook reconciliation and operational monitoring are ready.
+Template payloads are validated again by the Meta adapter immediately before the HTTP request. The current supported parameter shape is deliberately limited to text parameters with a non-empty bounded string; unexpected keys, media parameter types, control characters and oversized values are rejected before network I/O.
+
+A successful provider HTTP response is not counted as a completed send until the database completion RPC confirms `status=sent`. If Meta accepts the message but completion cannot be confirmed, the worker leaves the lease untouched; the database later marks the outcome ambiguous instead of risking a duplicate send.
