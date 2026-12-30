@@ -62,12 +62,19 @@ class WhatsAppMetaClient:
             raise WhatsAppProviderError("tenant_credentials_unavailable", retryable=False)
 
     async def send(
-        self, *, credentials: WhatsAppTenantCredentials, recipient_wa_id: str,
-        send_mode: str, text_body: str | None = None, template_name: str | None = None,
+        self, *, credentials: WhatsAppTenantCredentials,
+        expected_tenant_id: str, expected_phone_number_id: str,
+        recipient_wa_id: str, send_mode: str, text_body: str | None = None,
+        template_name: str | None = None,
         template_language: str | None = None,
         template_parameters: list[dict[str, Any]] | None = None,
     ) -> WhatsAppProviderReceipt:
         self._validate_credentials(credentials)
+        if (
+            credentials.tenant_id != expected_tenant_id
+            or credentials.phone_number_id != expected_phone_number_id
+        ):
+            raise WhatsAppProviderError("tenant_credentials_mismatch", retryable=False)
         if not re.fullmatch(r"[0-9]{6,20}", recipient_wa_id):
             raise WhatsAppProviderError("invalid_recipient", retryable=False)
         if send_mode == "service":

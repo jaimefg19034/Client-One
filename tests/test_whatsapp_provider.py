@@ -21,7 +21,7 @@ def test_meta_client_sends_service_text_with_tenant_token():
             return httpx.Response(200, json={"messages": [{"id": "wamid.abc123"}]})
         http = httpx.AsyncClient(transport=httpx.MockTransport(handler))
         client = WhatsAppMetaClient(api_version="v23.0", client=http)
-        result = await client.send(credentials=CREDENTIALS, recipient_wa_id="34600111222",
+        result = await client.send(credentials=CREDENTIALS, expected_tenant_id=CREDENTIALS.tenant_id, expected_phone_number_id=CREDENTIALS.phone_number_id, recipient_wa_id="34600111222",
                                    send_mode="service", text_body="Hola, hemos recibido tu solicitud.")
         assert result.message_id == "wamid.abc123"
         request = requests[0]
@@ -42,7 +42,7 @@ def test_meta_client_sends_template_parameters():
             return httpx.Response(200, json={"messages": [{"id": "wamid.template123"}]})
         http = httpx.AsyncClient(transport=httpx.MockTransport(handler))
         client = WhatsAppMetaClient(api_version="v23.0", client=http)
-        result = await client.send(credentials=CREDENTIALS, recipient_wa_id="34600111222",
+        result = await client.send(credentials=CREDENTIALS, expected_tenant_id=CREDENTIALS.tenant_id, expected_phone_number_id=CREDENTIALS.phone_number_id, recipient_wa_id="34600111222",
             send_mode="template", template_name="appointment_reminder", template_language="es_ES",
             template_parameters=[{"type": "text", "text": "mañana"}])
         assert result.message_id == "wamid.template123"
@@ -59,7 +59,7 @@ def test_meta_client_never_exposes_provider_error_body():
         http = httpx.AsyncClient(transport=httpx.MockTransport(handler))
         client = WhatsAppMetaClient(api_version="v23.0", client=http)
         with pytest.raises(WhatsAppProviderError) as caught:
-            await client.send(credentials=CREDENTIALS, recipient_wa_id="34600111222",
+            await client.send(credentials=CREDENTIALS, expected_tenant_id=CREDENTIALS.tenant_id, expected_phone_number_id=CREDENTIALS.phone_number_id, recipient_wa_id="34600111222",
                               send_mode="service", text_body="Hola")
         assert caught.value.code == "provider_rejected_message"
         assert "secret or customer data" not in str(caught.value)
@@ -74,7 +74,7 @@ def test_ambiguous_network_timeout_is_not_retryable():
         http = httpx.AsyncClient(transport=httpx.MockTransport(handler))
         client = WhatsAppMetaClient(api_version="v23.0", client=http)
         with pytest.raises(WhatsAppProviderError) as caught:
-            await client.send(credentials=CREDENTIALS, recipient_wa_id="34600111222",
+            await client.send(credentials=CREDENTIALS, expected_tenant_id=CREDENTIALS.tenant_id, expected_phone_number_id=CREDENTIALS.phone_number_id, recipient_wa_id="34600111222",
                               send_mode="service", text_body="Hola")
         assert caught.value.ambiguous is True and caught.value.retryable is False
         assert str(caught.value) == "provider_outcome_unknown"
@@ -98,7 +98,7 @@ def test_meta_429_is_retryable_but_5xx_is_ambiguous():
         http = httpx.AsyncClient(transport=httpx.MockTransport(handler))
         client = WhatsAppMetaClient(api_version="v23.0", client=http)
         with pytest.raises(WhatsAppProviderError) as caught:
-            await client.send(credentials=CREDENTIALS, recipient_wa_id="34600111222",
+            await client.send(credentials=CREDENTIALS, expected_tenant_id=CREDENTIALS.tenant_id, expected_phone_number_id=CREDENTIALS.phone_number_id, recipient_wa_id="34600111222",
                               send_mode="service", text_body="Hola")
         await http.aclose()
         return caught.value
@@ -106,3 +106,22 @@ def test_meta_429_is_retryable_but_5xx_is_ambiguous():
     assert rate_limited.retryable is True and rate_limited.ambiguous is False
     server_error = asyncio.run(run(500))
     assert server_error.retryable is False and server_error.ambiguous is True
+
+
+def test_meta_client_rejects_credentials_for_another_tenant_before_network():
+    async def run():
+        called = False
+        async def handler(request: httpx.Request) -> httpx.Response:
+            nonlocal called
+            called = True
+            return httpx.Response(200, json={"messages": [{"id": "wamid.abc"}]})
+        http = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+        client = WhatsAppMetaClient(api_version="v23.0", client=http)
+        with pytest.raises(WhatsAppProviderError) as caught:
+            await client.send(credentials=CREDENTIALS, expected_tenant_id="tenant-b",
+                expected_phone_number_id=CREDENTIALS.phone_number_id,
+                recipient_wa_id="34600111222", send_mode="service", text_body="Hola")
+        assert caught.value.code == "tenant_credentials_mismatch"
+        assert called is False
+        await http.aclose()
+    asyncio.run(run())
