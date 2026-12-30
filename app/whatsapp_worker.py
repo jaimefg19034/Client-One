@@ -192,7 +192,16 @@ async def _main() -> None:
     provider = WhatsAppMetaClient(api_version=api_version)
     worker = WhatsAppOutboundWorker(gateway, vault, provider)
     try:
-        await worker.run_forever()
+        raw_poll_interval = os.getenv(
+            "CLIENT_ONE_WHATSAPP_POLL_INTERVAL_SECONDS", "2"
+        ).strip()
+        try:
+            poll_interval = float(raw_poll_interval)
+        except ValueError as exc:
+            raise RuntimeError(
+                "CLIENT_ONE_WHATSAPP_POLL_INTERVAL_SECONDS must be numeric"
+            ) from exc
+        await worker.run_forever(poll_interval=poll_interval)
     finally:
         await provider.close()
         await gateway.close()
