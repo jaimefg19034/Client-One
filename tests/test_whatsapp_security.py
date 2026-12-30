@@ -254,3 +254,21 @@ def test_parse_meta_whatsapp_rejects_future_timestamp_that_could_extend_service_
 
     with pytest.raises(WhatsAppWebhookError, match="future provider event timestamp"):
         parse_meta_whatsapp_payload(raw)
+
+
+def test_parse_meta_whatsapp_rejects_future_delivery_status_timestamp():
+    from app.whatsapp_security import parse_meta_whatsapp_payload
+    import time
+
+    raw = _meta_payload({
+        "metadata": {"phone_number_id": "1234567890"},
+        "statuses": [{
+            "id": "wamid.outbound-future",
+            "status": "delivered",
+            "timestamp": str(int(time.time()) + 301),
+            "recipient_id": "34600111222",
+        }],
+    })
+
+    with pytest.raises(WhatsAppWebhookError, match="future provider event timestamp"):
+        parse_meta_whatsapp_payload(raw)
