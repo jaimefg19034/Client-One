@@ -139,3 +139,27 @@ def test_worker_poll_interval_configuration(monkeypatch):
         assert "must be numeric" in str(exc)
     else:
         raise AssertionError("invalid poll interval accepted")
+
+def test_worker_does_not_count_send_when_completion_rpc_is_not_confirmed():
+    async def run():
+        job = make_job()
+
+        class UnconfirmedGateway(Gateway):
+            async def service_rpc(self, name, args):
+                self.calls.append((name, args))
+                if name == "client_one_whatsapp_claim_outbound":
+                    return [job]
+                if name == "client_one_whatsapp_complete_outbound":
+                    return {"status": "processing"}
+                return {"status": "sent"}
+
+        gateway = UnconfirmedGateway(None)
+        provider = Provider()
+        worker = WhatsAppOutboundWorker(gateway, Vault(), provider)
+        stats = await worker.run_batch()
+        assert stats.claimed == 1
+        assert stats.sent == 0
+        assert stats.completion_pending == 1
+        assert provider.calls
+    asyncio.run(run())
+
