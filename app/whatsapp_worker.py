@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 import os
 import time
 from dataclasses import dataclass
@@ -76,6 +77,7 @@ class WhatsAppOutboundWorker:
         for job in jobs:
             if not isinstance(job, dict):
                 logger.error("Skipping malformed WhatsApp queue item")
+                failed += 1
                 continue
             try:
                 outbound_id = str(UUID(self._required_text(job, "outbound_id")))
@@ -88,6 +90,7 @@ class WhatsAppOutboundWorker:
                     raise ValueError("invalid claimed WhatsApp send mode")
             except (ValueError, TypeError):
                 logger.error("Skipping malformed WhatsApp queue item")
+                failed += 1
                 continue
 
             try:
@@ -148,9 +151,30 @@ class WhatsAppOutboundWorker:
         )
 
     async def run_forever(self, poll_interval: float = 2.0) -> None:
+        """Keep the worker alive across transient infrastructure failures.
+
+        Cancellation is intentionally not swallowed so process supervisors can
+        stop the worker cleanly. Polling slows after empty/error-heavy batches
+        to avoid a hot loop when a provider or database is unhealthy.
+        """
+        if (
+            isinstance(poll_interval, bool)
+            or not isinstance(poll_interval, (int, float))
+            or not math.isfinite(poll_interval)
+            or not 0.1 <= poll_interval <= 300
+        ):
+            raise ValueError("poll interval must be between 0.1 and 300 seconds")
         while True:
-            stats = await self.run_batch()
-            if stats.claimed == 0:
+            try:
+                stats = await self.run_batch()
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                # Exception text can contain URLs or provider response fragments.
+                logger.exception("WhatsApp worker batch failed; retrying after backoff")
+                await asyncio.sleep(poll_interval)
+                continue
+            if stats.claimed == 0 or stats.failed or stats.completion_pending:
                 await asyncio.sleep(poll_interval)
 
 
