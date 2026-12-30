@@ -121,7 +121,7 @@ export default function WhatsAppWorkspace({ config, connected }: { config: Confi
             <div className="wa-thread-footer"><ShieldCheck size={15}/> El envío se habilitará cuando Meta y el worker estén configurados.</div>
           </> : <div className="wa-empty"><MessageSquareText size={24}/><b>Selecciona una conversación</b><p>El historial aparecerá aquí.</p></div>}
         </section>
-      </div> : <div className="wa-outbound-list">
+      </div> : tab === 'outbound' ? <div className="wa-outbound-list">
         {outbound.map(item => <article key={item.id} className="wa-outbound-row">
           <div className="wa-outbound-icon"><MessageSquareText size={17}/></div>
           <div className="wa-outbound-copy"><b>{item.text_body || item.template_name || 'Mensaje de plantilla'}</b><small>{item.send_mode === 'service' ? 'Respuesta de servicio' : 'Plantilla · ' + (item.purpose || '—')} · {formatDate(item.created_at)}</small>{item.last_error_code && <em>{item.last_error_code}</em>}</div>
