@@ -8,7 +8,7 @@ The module app/whatsapp_provider.py is a narrow Meta Cloud API transport adapter
 - Pin the supported Graph API version explicitly when constructing the client. Do not silently use latest.
 - Text and approved-template payloads are mapped to the Cloud API message schema.
 - The provider response is reduced to a validated message ID. Provider response bodies, access tokens and raw transport exceptions are never returned as error text.
-- Explicit HTTP 429/5xx responses are retryable. A timeout, network failure or malformed success response is treated as ambiguous and non-retryable because Meta may have accepted the message. Reconcile delivery status before any manual retry.
+- HTTP 429 is marked retryable. HTTP 5xx, a timeout, network failure or malformed success response is treated as ambiguous and non-retryable because Meta may have accepted the message. Reconcile delivery status before any manual retry.
 - Redirects are disabled so a bearer token cannot be forwarded to another host.
 - The database claim RPC remains the authoritative final policy gate. The adapter does not replace the 24-hour window, approved-template, consent, opt-out or tenant-binding checks.
 
